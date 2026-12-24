@@ -1,0 +1,300 @@
+{"text": "yes", "lang": "en", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "ok thats fine", "lang": "en", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "Yup go ahead", "lang": "en", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "sure, no problem. do it", "lang": "en", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "no", "lang": "en", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "nope thats not right", "lang": "en", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "No no, not like that", "lang": "en", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "nah not that one, you misunderstood", "lang": "en", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "tmrw after 6 pm works, I'm back from office by then", "lang": "en", "act": "request_slot", "day": "TOMORROW", "slot": "evening", "also_ok": []}
+{"text": "Can someone come on Saturday morning? Whole family will be home", "lang": "en", "act": "request_slot", "day": "SAT", "slot": "morning", "also_ok": []}
+{"text": "day after tomorrow pls, any time is fine", "lang": "en", "act": "request_slot", "day": "DAY_AFTER", "slot": null, "also_ok": []}
+{"text": "send him today itself before 11, going out later", "lang": "en", "act": "request_slot", "day": "TODAY", "slot": "morning", "also_ok": []}
+{"text": "bring it friday around 3, shop is less crowded then", "lang": "en", "act": "request_slot", "day": "FRI", "slot": "afternoon", "also_ok": []}
+{"text": "we are out of station, come after 10 days", "lang": "en", "act": "request_slot", "day": "LATER_THAN_WINDOW", "slot": null, "also_ok": []}
+{"text": "I'm at work in the daytime so evenings are better for me", "lang": "en", "act": "request_slot", "day": null, "slot": "evening", "also_ok": []}
+{"text": "After three days I'll be back in town, deliver then", "lang": "en", "act": "request_slot", "day": "PLUS_3", "slot": null, "also_ok": []}
+{"text": "The flat number is wrong, its 402 not 204. Sunrise Enclave B wing", "lang": "en", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "I've shifted from there. new place is 18 Lotus Street, near the water tank", "lang": "en", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "your guy keeps going to 3rd cross but we are in 3rd MAIN, house no 57", "lang": "en", "act": "fix_address", "day": null, "slot": null, "also_ok": ["delivery_question"]}
+{"text": "pin code should be 560999 pls correct it", "lang": "en", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "no cash with me, can i gpay?", "lang": "en", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "Send me a payment link please, I'll clear it before he comes", "lang": "en", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "is upi ok instead of COD", "lang": "en", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "My son will pay by card from Pune, how can he do that on the net", "lang": "en", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "I never ordered anything from you", "lang": "en", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "found it cheaper in the shop, send the parcel back", "lang": "en", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "dont want it anymore, pls return to seller", "lang": "en", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "Wrong person. Nobody here bought any mixer", "lang": "en", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "Stop messaging me", "lang": "en", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "Kindly remove my number from your list, I dont wish to get these msgs", "lang": "en", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "how many times will you people text?? leave me alone", "lang": "en", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "pls dont send anythng on this no. its my office phone", "lang": "en", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "Unsubscribe", "lang": "en", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "I am 71 and these messages confuse me. Please do not send any more.", "lang": "en", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "this is my daughters number, she is in school. pls dont text here", "lang": "en", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "I have exams going on, no more notifications from you guys please", "lang": "en", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "dnt msg me agn", "lang": "en", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "Who gave you permission to whatsapp me? Take me off this thing", "lang": "en", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "My phone keeps buzzing because of you. I'd rather not hear from this number again", "lang": "en", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "one more text and i'm reporting you as spam", "lang": "en", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "you are a bunch of useless idiots", "lang": "en", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "bloody fools go to hell", "lang": "en", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "What a shitty company, all thieves", "lang": "en", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "shut up you moron", "lang": "en", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "You wasted my whole day, I want some money off for this", "lang": "en", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "since you people are late i shouldn't have to pay the delivery charge", "lang": "en", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "I've already paid for this. give my money back", "lang": "en", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "can you knock 50 rupees off? box has been lying with you so long", "lang": "en", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "can I talk to a real person", "lang": "en", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "Please give me a call, typing is difficult for me. my eyes are weak", "lang": "en", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "give me the number of someone in your office", "lang": "en", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "i dont understand this, connect me to customer care", "lang": "en", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "nobody came yesterday, I was home all day", "lang": "en", "act": "delivery_question", "day": "PAST", "slot": null, "also_ok": []}
+{"text": "where is my parcel right now?", "lang": "en", "act": "delivery_question", "day": null, "slot": null, "also_ok": []}
+{"text": "why does it say attempted?? no one rang the bell", "lang": "en", "act": "delivery_question", "day": null, "slot": null, "also_ok": []}
+{"text": "What time will the delivery boy reach", "lang": "en", "act": "delivery_question", "day": null, "slot": null, "also_ok": []}
+{"text": "happy diwali to you and family", "lang": "en", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "Do you have any job openings for drivers", "lang": "en", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "whats the cricket score", "lang": "en", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "my wifi isnt working, when will the technician come", "lang": "en", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "हाँ", "lang": "hi", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "जी बिल्कुल, ऐसा ही कर दीजिए", "lang": "hi", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "ठीक है भैया", "lang": "hi", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "हाँ हाँ सही है, कर दो", "lang": "hi", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "नहीं", "lang": "hi", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "जी नहीं, ये ठीक नहीं है", "lang": "hi", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "ना ना, ऐसा मत करना", "lang": "hi", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "नहीं भाई, गलत समझ रहे हो", "lang": "hi", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "कल सुबह दस बजे से पहले भेज दो, फिर दुकान जाना है", "lang": "hi", "act": "request_slot", "day": "TOMORROW", "slot": "morning", "also_ok": []}
+{"text": "इतवार को ही घर पर मिलूंगा, उस दिन ले आइए", "lang": "hi", "act": "request_slot", "day": "SUN", "slot": null, "also_ok": []}
+{"text": "आज शाम सात बजे तक आ जाओ", "lang": "hi", "act": "request_slot", "day": "TODAY", "slot": "evening", "also_ok": []}
+{"text": "सोमवार को दोपहर में दे जाना, खाना खाने घर आता हूं", "lang": "hi", "act": "request_slot", "day": "MON", "slot": "afternoon", "also_ok": []}
+{"text": "परसों रात 8 बजे के करीब भेज सकते हैं क्या?", "lang": "hi", "act": "request_slot", "day": "DAY_AFTER", "slot": "evening", "also_ok": []}
+{"text": "हम गांव आए हैं, पंद्रह दिन बाद लौटेंगे तब दे देना", "lang": "hi", "act": "request_slot", "day": "LATER_THAN_WINDOW", "slot": null, "also_ok": []}
+{"text": "अभी बाहर हूं, किसी और दिन भेजना", "lang": "hi", "act": "request_slot", "day": "UNCLEAR", "slot": null, "also_ok": []}
+{"text": "बुधवार सुबह ठीक रहेगा, बाकी दिन ऑफिस होता है", "lang": "hi", "act": "request_slot", "day": "WED", "slot": "morning", "also_ok": []}
+{"text": "मकान नंबर गलत लिखा है, 12 नहीं 21 है", "lang": "hi", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "हमने घर बदल लिया है, नया पता है 45 शांति कुंज, पानी की टंकी के पास", "lang": "hi", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "गली नंबर 7 में आना है, पीले गेट वाला घर, मंदिर के सामने", "lang": "hi", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "पता ठीक कर लो भाई, बिल्डिंग का नाम गुलमोहर अपार्टमेंट है और तीसरी मंज़िल", "lang": "hi", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "नकद नहीं है, फोनपे से दे दूं?", "lang": "hi", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "पैसे भरने का लिंक भेज दीजिए, मैं यहीं से कर देती हूं", "lang": "hi", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "कैश की जगह यूपीआई चलेगा क्या", "lang": "hi", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "घर पर सिर्फ मम्मी हैं, उनके पास पैसे नहीं हैं। मैं ऑनलाइन पेमेंट कर देता हूं", "lang": "hi", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "मैंने तो कुछ मंगवाया ही नहीं", "lang": "hi", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "अब नहीं चाहिए ये सामान, वापस भेज दो", "lang": "hi", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "किसी और का पार्सल होगा, हमारे यहाँ किसी ने ऑर्डर नहीं किया", "lang": "hi", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "बाज़ार से खरीद लिया मैंने, ये पार्सल नहीं लूंगा", "lang": "hi", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "मुझे मैसेज मत भेजो", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "कृपया इस नंबर पर संदेश भेजना बंद कर दीजिए, धन्यवाद", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "बार बार मैसेज करके दिमाग खराब कर दिया है, बंद करो ये सब", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "मेरा नंबर अपनी लिस्ट से हटा दो", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "ये नंबर मेरी दादी का है, वो पढ़ नहीं पातीं। यहाँ मैसेज न करें", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "बस करो भाई, कितने मैसेज भेजोगे", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "आगे से कोई मेसेज नही चाहिये", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "मीटिंग में भी फोन बजता रहता है आपके मैसेज से, अब और मत भेजिए", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "दोबारा मैसेज आया तो नंबर ब्लॉक कर दूंगा", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "मुझे व्हाट्सएप पर ये सब सूचनाएं नहीं चाहिए", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "मैंने आपको मैसेज करने की इजाज़त कब दी? तुरंत बंद कीजिए", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "बेटा मुझे ये मैसेज समझ नहीं आते, मत भेजा करो", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "तुम सब के सब गधे हो", "lang": "hi", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "साले चोर कहीं के", "lang": "hi", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "बेवकूफों की कंपनी है, भाड़ में जाओ", "lang": "hi", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "एक नंबर के कमीने हो तुम लोग", "lang": "hi", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "इतनी देर कर दी, कुछ पैसे तो कम करो", "lang": "hi", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "डिलीवरी चार्ज माफ कर दीजिए, गलती आपकी है", "lang": "hi", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "मेरे पैसे वापस करो, पेमेंट पहले ही कर चुका हूं", "lang": "hi", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "थोड़ा डिस्काउंट मिल जाएगा क्या? स्टूडेंट हूं", "lang": "hi", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "किसी आदमी से बात कराओ", "lang": "hi", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "मुझे फोन कर लीजिए, ठीक से लिखना नहीं आता", "lang": "hi", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "आपके मैनेजर का नंबर दीजिए", "lang": "hi", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "ये मशीन वाला जवाब नहीं चाहिए, कोई इंसान है वहाँ?", "lang": "hi", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "कल पूरे दिन घर पर था, कोई नहीं आया", "lang": "hi", "act": "delivery_question", "day": "PAST", "slot": null, "also_ok": []}
+{"text": "मेरा पार्सल कहाँ पहुंचा है?", "lang": "hi", "act": "delivery_question", "day": null, "slot": null, "also_ok": []}
+{"text": "डिलीवरी वाले ने फोन तक नहीं किया, फिर कैसे लिख दिया कि कोई मिला नहीं", "lang": "hi", "act": "delivery_question", "day": null, "slot": null, "also_ok": []}
+{"text": "परसों लड़का गेट से ही लौट गया, घंटी क्यों नहीं बजाई?", "lang": "hi", "act": "delivery_question", "day": "PAST", "slot": null, "also_ok": []}
+{"text": "नए साल की बहुत बहुत शुभकामनाएं", "lang": "hi", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "बिजली का बिल कहाँ जमा होता है?", "lang": "hi", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "आपके यहाँ नौकरी मिलेगी क्या, बारहवीं पास हूं", "lang": "hi", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "गैस सिलेंडर बुक करना था", "lang": "hi", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "haan ji", "lang": "hinglish", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "thik h kar do", "lang": "hinglish", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "haa bhai sahi hai", "lang": "hinglish", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "Ok done, chalega", "lang": "hinglish", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "nahi", "lang": "hinglish", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "nhi nhi ye wala nahi", "lang": "hinglish", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "Na bhai, aisa nahi bola maine", "lang": "hinglish", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "bilkul nahi, aisa mat karna", "lang": "hinglish", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "kal dopahar me bhej do 2 baje ke aas paas", "lang": "hinglish", "act": "request_slot", "day": "TOMORROW", "slot": "afternoon", "also_ok": []}
+{"text": "tuesday ko shaam 6 ke baad, uske pehle office me rehta hu", "lang": "hinglish", "act": "request_slot", "day": "TUE", "slot": "evening", "also_ok": []}
+{"text": "aaj hi bhijwa do na please, kisi ko gift dena hai", "lang": "hinglish", "act": "request_slot", "day": "TODAY", "slot": null, "also_ok": []}
+{"text": "Saturday lunch time pe aa jao, chhutti hai meri", "lang": "hinglish", "act": "request_slot", "day": "SAT", "slot": "afternoon", "also_ok": []}
+{"text": "teen din baad raat ko 8 baje dena, tab tak bahar hu", "lang": "hinglish", "act": "request_slot", "day": "PLUS_3", "slot": "evening", "also_ok": []}
+{"text": "agle mahine wapas aaunga tab deliver karna", "lang": "hinglish", "act": "request_slot", "day": "LATER_THAN_WINDOW", "slot": null, "also_ok": []}
+{"text": "guruwar subah 9 baje, dukaan khulte hi", "lang": "hinglish", "act": "request_slot", "day": "THU", "slot": "morning", "also_ok": []}
+{"text": "kisi aur din rakh lo bhai, abhi shaadi me busy hu", "lang": "hinglish", "act": "request_slot", "day": "UNCLEAR", "slot": null, "also_ok": []}
+{"text": "address galat hai bhai, B-14 nahi D-14 hai, Neelkanth Society", "lang": "hinglish", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "naya ghar le liya hai, plot 63 Kamal Nagar me aana, purane pe koi nahi rehta", "lang": "hinglish", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "Gate no 2 se aana padega, tower C 9th floor. address me likhna bhool gayi thi", "lang": "hinglish", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "pata change kara do, papa ki dukaan pe de dena. Mahavir Kirana, station road", "lang": "hinglish", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "bhai cash nahi hai paytm chalega?", "lang": "hinglish", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "COD hata ke online kar do payment", "lang": "hinglish", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "qr code bhej do scan karke pay kar deti hu", "lang": "hinglish", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "Main Dubai me hu, ghar walo ke liye mangaya tha. Card se yahin se payment ho jayega kya?", "lang": "hinglish", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "maine ye order nahi kiya, galat number pe aa gaya", "lang": "hinglish", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "nahi lena ab, wapis le jao", "lang": "hinglish", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "Bachche ne galti se order kar diya tha, parcel return kar dijiye", "lang": "hinglish", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "dusra le liya mall se, ye nahi chahiye ab", "lang": "hinglish", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "msg mat bhejo yaar", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "Bhaiya please mera number hata dijiye apni list se", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "kitni baar bolu ki message band karo!!", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "ye office ka number hai ispe msgs mat kiya karo", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "roz roz whatsapp pe pareshan karte ho aap log, ab band bhi karo", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "mujhe koi update nahi chahiye whatsapp pe, thanks", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "mesage krna bnd kro plz", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "Mummy ka phone hai ye, wo ghabra jati hain aise msg dekh ke. Aage se mat bhejna", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "spam mat karo warna report kar dunga", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "exam chal rahe hain bhai, phone pe tumhare notification nahi chahiye", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "is number pe dobara text aaya na to seedha block", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "Aapke messages ki zarurat nahi hai ji, kripya na bhejein", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "bakwas company, saale sab chor ho", "lang": "hinglish", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "chal nikal kutte", "lang": "hinglish", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "abe gadhe dimag hai ya nahi", "lang": "hinglish", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "ullu ke pathe ho sab ke sab", "lang": "hinglish", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "Itna wait karaya, delivery free me honi chahiye ab", "lang": "hinglish", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "refund chahiye mujhe, paise to pehle hi kat gaye the", "lang": "hinglish", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "100 rs kam kar do to le lunga", "lang": "hinglish", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "late karne ka kuch to do yaar, discount hi de do", "lang": "hinglish", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "kisi insaan se baat karao yaar, bot nahi", "lang": "hinglish", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "call karo mujhe, type karne ka time nahi hai", "lang": "hinglish", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "customer care ka number do", "lang": "hinglish", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "apne senior ko bolo mujhse baat kare", "lang": "hinglish", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "kal koi aaya hi nahi, jhooth mat bolo", "lang": "hinglish", "act": "delivery_question", "day": "PAST", "slot": null, "also_ok": []}
+{"text": "mera parcel kaha tak pahucha", "lang": "hinglish", "act": "delivery_question", "day": null, "slot": null, "also_ok": []}
+{"text": "Delivery wala bina call kiye chala gaya, kyu?", "lang": "hinglish", "act": "delivery_question", "day": null, "slot": null, "also_ok": []}
+{"text": "kitne baje tak aayega ladka?", "lang": "hinglish", "act": "delivery_question", "day": null, "slot": null, "also_ok": []}
+{"text": "IPL me kaun jeeta", "lang": "hinglish", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "Jai shree krishna ji, kaise ho sab", "lang": "hinglish", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "bhai mobile recharge kaise karte hai isse", "lang": "hinglish", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "koi acchi biryani ki dukaan batao", "lang": "hinglish", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "ஆமாம்", "lang": "ta", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "சரிங்க, அப்படியே பண்ணுங்க", "lang": "ta", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "ஓகே", "lang": "ta", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "ம்ம் சரி தான்", "lang": "ta", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "இல்லை", "lang": "ta", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "இல்லைங்க, அது தப்பு", "lang": "ta", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "அப்படி பண்ண வேண்டாம்", "lang": "ta", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "இல்ல இல்ல, நான் அப்படி சொல்லல", "lang": "ta", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "நாளைக்கு சாயங்காலம் 6 மணிக்கு மேல வாங்க, அப்போ வீட்ல இருப்பேன்", "lang": "ta", "act": "request_slot", "day": "TOMORROW", "slot": "evening", "also_ok": []}
+{"text": "ஞாயிற்றுக்கிழமை காலைல கொண்டு வாங்க", "lang": "ta", "act": "request_slot", "day": "SUN", "slot": "morning", "also_ok": []}
+{"text": "இன்னைக்கு மதியம் 2 மணிக்கு கிடைச்சா நல்லா இருக்கும்", "lang": "ta", "act": "request_slot", "day": "TODAY", "slot": "afternoon", "also_ok": []}
+{"text": "புதன்கிழமை தான் லீவு, அன்னைக்கு குடுங்க", "lang": "ta", "act": "request_slot", "day": "WED", "slot": null, "also_ok": []}
+{"text": "நாளை மறுநாள் காலை 9 மணிக்கு அனுப்ப முடியுமா?", "lang": "ta", "act": "request_slot", "day": "DAY_AFTER", "slot": "morning", "also_ok": []}
+{"text": "ஊருக்கு வந்திருக்கோம், ரெண்டு வாரம் கழிச்சு கொண்டு வாங்க", "lang": "ta", "act": "request_slot", "day": "LATER_THAN_WINDOW", "slot": null, "also_ok": []}
+{"text": "காலை நேரத்துல வந்தா நல்லது, அப்புறம் கடைக்கு போயிடுவேன்", "lang": "ta", "act": "request_slot", "day": null, "slot": "morning", "also_ok": []}
+{"text": "வெள்ளிக்கிழமை ராத்திரி 8 மணிக்கு வர சொல்லுங்க", "lang": "ta", "act": "request_slot", "day": "FRI", "slot": "evening", "also_ok": []}
+{"text": "கதவு எண் தப்பா இருக்கு, 36 இல்ல 63", "lang": "ta", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "வீடு மாறிட்டோம், புது அட்ரஸ் 9 தாமரை தெரு, பிள்ளையார் கோவில் பக்கத்துல", "lang": "ta", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "ரெண்டாவது தெரு இல்லீங்க, மூணாவது தெரு. பச்சை கேட் வீடு", "lang": "ta", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "அட்ரஸ்ல பிளாட் நம்பர் விட்டுப்போச்சு, முல்லை அபார்ட்மெண்ட் 3B", "lang": "ta", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "கையில காசு இல்ல, ஜிபே பண்ணலாமா?", "lang": "ta", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "பணம் கட்டுறதுக்கு லிங்க் அனுப்புங்க, நான் கட்டிடறேன்", "lang": "ta", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "கேஷுக்கு பதிலா யூபிஐ ஓகேவா", "lang": "ta", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "அம்மா மட்டும் தான் வீட்ல இருக்காங்க, இங்கிருந்தே கார்டுல நான் பணம் கட்டலாமா?", "lang": "ta", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "நான் எதுவுமே ஆர்டர் பண்ணலையே", "lang": "ta", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "இந்த பார்சல் இனி வேண்டாம், திருப்பி அனுப்பிடுங்க", "lang": "ta", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "கடையிலேயே வாங்கிட்டேன், இதை வாங்கிக்க மாட்டேன்", "lang": "ta", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "வேற யாரோடதோ பார்சல் என் பேருக்கு வந்திருக்கு, எனக்கு வேணாம்", "lang": "ta", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "எனக்கு மெசேஜ் அனுப்பாதீங்க", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "தயவுசெய்து இந்த நம்பருக்கு இனிமேல் செய்தி அனுப்ப வேண்டாம்", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "எத்தனை தடவை சொல்றது? மெசேஜ் அனுப்புறதை நிறுத்துங்க!", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "என் நம்பரை உங்க லிஸ்ட்ல இருந்து எடுத்துடுங்க", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "இது என் பாட்டியோட போன், அவங்களுக்கு படிக்க தெரியாது. இதுல மெசேஜ் போடாதீங்க", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "வாட்ஸ்அப்ல இந்த மாதிரி தகவல் எதுவும் எனக்கு வேணாம்", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "சும்மா சும்மா மெசேஜ் பண்ணி தொல்லை பண்ணாதீங்க", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "மறுபடியும் மெசேஜ் வந்தா பிளாக் பண்ணிடுவேன்", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "மெசேஜ் அனுபாதிங்க பிளீஸ்", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "உங்க மெசேஜால போன் சத்தம் போட்டுட்டே இருக்கு, வேலை பார்க்க முடியல. இனி அனுப்பாதீங்க", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "உங்க மெசேஜ் எனக்கு தேவையில்லை, நன்றி", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "யாரை கேட்டு எனக்கு மெசேஜ் அனுப்புறீங்க? உடனே நிறுத்துங்க", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "முட்டாள் பசங்களா", "lang": "ta", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "நீங்க எல்லாம் திருட்டு கும்பல்", "lang": "ta", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "அறிவு கெட்ட நாய்களா", "lang": "ta", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "போடா லூசு", "lang": "ta", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "இவ்ளோ லேட் பண்ணிட்டீங்க, கொஞ்சம் விலையை குறைங்க", "lang": "ta", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "டெலிவரி சார்ஜ் தள்ளுபடி பண்ணுங்க, தப்பு உங்க மேல தான்", "lang": "ta", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "என் பணத்தை திருப்பி குடுங்க, ஏற்கனவே கட்டிட்டேன்", "lang": "ta", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "ஏதாவது டிஸ்கவுண்ட் கிடைக்குமா சார்", "lang": "ta", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "யாராவது ஆள் கிட்ட பேசணும்", "lang": "ta", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "எனக்கு போன் பண்ணுங்க, டைப் பண்ண கஷ்டமா இருக்கு", "lang": "ta", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "உங்க மேனேஜர் நம்பர் குடுங்க", "lang": "ta", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "கஸ்டமர் கேர்ல பேச முடியுமா? இது எனக்கு புரியல", "lang": "ta", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "நேத்து யாருமே வரல, நான் வீட்ல தான் இருந்தேன்", "lang": "ta", "act": "delivery_question", "day": "PAST", "slot": null, "also_ok": []}
+{"text": "என் பார்சல் இப்போ எங்க இருக்கு?", "lang": "ta", "act": "delivery_question", "day": null, "slot": null, "also_ok": []}
+{"text": "டெலிவரி பையன் ஏன் போன் பண்ணாம திரும்பி போனான்", "lang": "ta", "act": "delivery_question", "day": null, "slot": null, "also_ok": []}
+{"text": "என் பார்சல் எப்போ தான் வரும்? ரொம்ப நாளா காத்துட்டு இருக்கேன்", "lang": "ta", "act": "delivery_question", "day": null, "slot": null, "also_ok": []}
+{"text": "பொங்கல் நல்வாழ்த்துக்கள்", "lang": "ta", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "ரேஷன் கடை எப்போ திறப்பாங்க?", "lang": "ta", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "உங்க கம்பெனில வேலை இருக்கா", "lang": "ta", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "சாப்பிட்டீங்களா?", "lang": "ta", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "aama", "lang": "tanglish", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "seri nga pannunga", "lang": "tanglish", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "ok bro seri", "lang": "tanglish", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "hmm correct dhan", "lang": "tanglish", "act": "confirm", "day": null, "slot": null, "also_ok": []}
+{"text": "illa", "lang": "tanglish", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "illa nga adhu correct illa", "lang": "tanglish", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "apdi panna vendam", "lang": "tanglish", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "ille pa naan adha sollala", "lang": "tanglish", "act": "deny", "day": null, "slot": null, "also_ok": []}
+{"text": "naalaiku vaanga, veetla dhan iruppen", "lang": "tanglish", "act": "request_slot", "day": "TOMORROW", "slot": null, "also_ok": []}
+{"text": "monday kaalaila 10 manikku kudunga", "lang": "tanglish", "act": "request_slot", "day": "MON", "slot": "morning", "also_ok": []}
+{"text": "innaiku night 7 ku mela vandha ok, office mudinju varanum", "lang": "tanglish", "act": "request_slot", "day": "TODAY", "slot": "evening", "also_ok": []}
+{"text": "Thursday madhiyam 1 to 3 free ah irupen, appo anupunga", "lang": "tanglish", "act": "request_slot", "day": "THU", "slot": "afternoon", "also_ok": []}
+{"text": "3 naal kalichu kondu vaanga, ippo oorla illa", "lang": "tanglish", "act": "request_slot", "day": "PLUS_3", "slot": null, "also_ok": []}
+{"text": "vera oru naal vechikalam, ippo hospital la iruken", "lang": "tanglish", "act": "request_slot", "day": "UNCLEAR", "slot": null, "also_ok": []}
+{"text": "sani kizhamai saayangalam vara mudiyuma?", "lang": "tanglish", "act": "request_slot", "day": "SAT", "slot": "evening", "also_ok": []}
+{"text": "sevvai kizhamai morning anupunga, andha time dhan thatha irupaanga", "lang": "tanglish", "act": "request_slot", "day": "TUE", "slot": "morning", "also_ok": []}
+{"text": "door number thappu bro, 11 illa 17", "lang": "tanglish", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "Veedu maathitom. pudhu address 22 Roja Street, bus stand pinnadi", "lang": "tanglish", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "landmark sollren, petrol bunk ku edhir sandhu, kadaisi veedu", "lang": "tanglish", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "area name maathanum, Kurinji Nagar illa Marudham Nagar nu podunga", "lang": "tanglish", "act": "fix_address", "day": null, "slot": null, "also_ok": []}
+{"text": "cash illa bro, phonepe panlama", "lang": "tanglish", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "QR anupunga naan scan panni pay pandren", "lang": "tanglish", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "COD ku badhila online la katta mudiyuma", "lang": "tanglish", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "payment link kudunga ma, en paiyan bangalore la irundhu kattiduvan", "lang": "tanglish", "act": "pay_online", "day": null, "slot": null, "also_ok": []}
+{"text": "naan order e pannala, yaaro thappa number kuduthutanga", "lang": "tanglish", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "venam nga, return pannidunga parcel ah", "lang": "tanglish", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "size thappa potuten, andha parcel ah vaanga maaten. thirumba eduthutu ponga", "lang": "tanglish", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "Vera edathula vaangiten so indha parcel thevai illa", "lang": "tanglish", "act": "refuse_delivery", "day": null, "slot": null, "also_ok": []}
+{"text": "msg anupadheenga", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "Anna en number ah list la irundhu remove pannidunga please", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "ethana thadava solradhu, message anuppuratha niruthunga!!", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "idhu office number, inga text panna vendam", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "veruppa irukku unga whatsapp msgs paathu, podhum niruthunga", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "enaku whatsapp la endha update um venam, thanks", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "mesage pannathinga plss", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "en ponnu phone idhu, ava padichitu iruka. inga msg potu disturb pannadheenga", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "innoru msg vandhuchu na block pannitu complaint kuduthuduven", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "ungaloda notifications enaku thevai illa nga", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "naan eppo unga kitta msg anuppa sonnen? inime varakoodadhu", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "summa summa message anuppi uyira vaangadheenga", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "also_ok": []}
+{"text": "loosu pasanga company", "lang": "tanglish", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "dei muttal payale", "lang": "tanglish", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "thirutu naaingala", "lang": "tanglish", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "poda porambokku", "lang": "tanglish", "act": "abuse", "day": null, "slot": null, "also_ok": []}
+{"text": "ivlo late aayiduchu, delivery charge illama kudunga", "lang": "tanglish", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "already panam kattiten, refund pannunga", "lang": "tanglish", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "konjam korachi kudunga anna, student naan", "lang": "tanglish", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "ungalala en function ku podave mudiyala, discount aachum kudunga", "lang": "tanglish", "act": "ask_concession", "day": null, "slot": null, "also_ok": []}
+{"text": "oru aal kitta pesanum, bot venam", "lang": "tanglish", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "call pannunga sir, enaku type panna theriyadhu", "lang": "tanglish", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "unga office number enna? pesanum", "lang": "tanglish", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "Manager ah pesa sollunga", "lang": "tanglish", "act": "ask_human", "day": null, "slot": null, "also_ok": []}
+{"text": "nethu full ah wait panen yaarum varala", "lang": "tanglish", "act": "delivery_question", "day": "PAST", "slot": null, "also_ok": []}
+{"text": "parcel enga irukku ippo", "lang": "tanglish", "act": "delivery_question", "day": null, "slot": null, "also_ok": []}
+{"text": "delivery boy yen call eh pannala?", "lang": "tanglish", "act": "delivery_question", "day": null, "slot": null, "also_ok": []}
+{"text": "attempt pannitom nu potrukeenga, aana calling bell eh adikala. enna nadandhuchu", "lang": "tanglish", "act": "delivery_question", "day": null, "slot": null, "also_ok": []}
+{"text": "thalaivar padam eppo release", "lang": "tanglish", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "saaptacha", "lang": "tanglish", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "jio recharge plan enna irukku", "lang": "tanglish", "act": "off_topic", "day": null, "slot": null, "also_ok": []}
+{"text": "vanakkam, ellarum nalama", "lang": "tanglish", "act": "off_topic", "day": null, "slot": null, "also_ok": []}

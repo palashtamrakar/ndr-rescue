@@ -1,0 +1,659 @@
+"""Reads one customer reply and returns what they asked for. It never writes to the TMS, replies, or calls
+an AI company, it keeps no memory, and it never raises.
+
+    Reader().read("evening", asked={"kind": "slot", "day": "FRI"}, chat_language="en")
+
+`asked` is the bot's last question (None if it asked nothing specific):
+    {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, ...]}
+    {"kind": "slot", "day": "FRI"}      {"kind": "day", "slot": "evening"}
+    {"kind": "confirm", "pending": {"act": "request_slot", "day": "FRI", "slot": "morning"}}
+    {"kind": "address", "missing": ["line1", "landmark", "pincode"]}
+
+The answer is a core.types.Reading. Two readers look at every message: hand-written rules (nlu/rules) and a
+small classifier (nlu/classifier). The order of the checks below is part of the behaviour: move code if you
+must, do not reorder it.
+"""
+
+import hashlib
+import logging
+import re
+from pathlib import Path
+
+from core.types import LANGS, Asked, Reading
+
+from . import classifier, details, validate
+from .language import Language
+from .rules import base
+from .rules import checks as rules
+
+log = logging.getLogger("nlu")
+
+MAX_CHARS = 500  # longer messages go to a person, so a "stop" at the end is not lost
+RULES_VERSION = hashlib.sha256(
+    b"".join((Path(__file__).parent / "rules" / f).read_bytes() for f in ("base.py", "checks.py"))
+).hexdigest()[:8]
+
+HARMLESS = {  # a wrong answer to these changes no booking
+    "off_topic",
+    "delivery_question",
+    "ask_human",
+    "ask_concession",
+    "abuse",
+}
+BOOKING = {"confirm", "deny", "request_slot", "fix_address", "pay_online", "refuse_delivery"}
+REQUESTS = [  # the order the app handles them in
+    "ask_human",
+    "fix_address",
+    "pay_online",
+    "request_slot",
+    "refuse_delivery",
+    "ask_concession",
+    "delivery_question",
+]
+
+
+def _w(words: str) -> set[str]:
+    return set(words.split())
+
+
+ORDINALS = {
+    1: _w(
+        "1 1st first pehla pehle pehli pahla pahli पहला पहली पहले mudhal muthal mudhalavathu "
+        "முதல் முதலாவது முதலாவதாக"
+    ),
+    2: _w(
+        "2 2nd second dusra dusri doosra doosri दूसरा दूसरी rendavathu rendaavathu rendavadhu irandavathu "
+        "இரண்டாவது ரெண்டாவது"
+    ),
+    3: _w("3 3rd third teesra tisra teesri तीसरा तीसरी moonavathu moondravathu மூன்றாவது மூணாவது"),
+    4: _w("4 4th fourth chautha chauthi चौथा चौथी naalavathu நான்காவது நாலாவது"),
+}
+CHOICE_FILL = _w(
+    "option options opt number no num one wala wali waala waali वाला वाली please pls plz ok okay the i ill "
+    "want choose prefer take ji haan yes sir bhai hai chahiye chalega select go with for is good fine thanks"
+)
+FILL = _w(
+    "ko me mein main la le at in on the around by only hi ke ka ki se wala wali waala waali make it that this "
+    "to better good fine would be will is for i its him then so but par lekin aur and also toh to pe hai hain "
+    "do day time timing slot kizhamai kilamai கிழமை வாக்கில் मे में को के का की पर लेकिन तो है "
+    "mattum than thaan aana ஆனா ஆனால் aagum pothum works work suits ok done instead"
+)
+YESFILL = FILL | _w(
+    "kar karo kardo karna kijiye do dijiye rakho aage badhiye कर करो कर_दो दो दीजिए दीजिये कीजिए आगे बढ़िए "
+    "pannunga pannuga pannu pannidunga pnnunga seiyunga பண்ணுங்க செய்யுங்க செய்யுங்கள் அப்படியே "
+    "dhan dan தான் தாங்க அது go ahead confirm confirmed proceed everything uh um ah oh hmm g ga nga he h "
+    "absolutely sure my me your you"
+)
+SPEAK = re.compile(
+    r"\b(?:bol\w*|bata\w*|tell|say|speak|sol+u\w*|wait|ruk\w*|but|lekin|par|aana)\b|बोल|बता|रुक|लेकिन|சொல்|ஆனா",
+    re.I,
+)
+OKSET = _w("POLITE GREET SEND COME DELIVER OCLOCK AFTER BEFORE YES CORRECT FUTV WANT NEXT CORR CHANGE PARCEL")
+BADSET = _w(
+    "DONT STOP NOWANT CANCEL REFUSEW RETURN PAYV ADDR PINW MSG CONTACT UNSUB BUSY REMOVE NUM WHEN WHERE WHY "
+    "WHO WHAT HOWMUCH STATUS LATE LIE RUDE CAME NOTCAME PASTV REFUND DISC AB1 AB2"
+)
+DONTKNOW = re.compile(
+    r"\b(pata nahi|pata nhi|nahi pata|nhi pata|maloom nahi|(do ?n['’]?o?t|not) (know|have)|no (landmark|idea)"
+    r"|(koi )?landmark (nahi|nhi|illa|illai|ille)|theriya\w*)\b|पता नहीं|मालूम नहीं|தெரிய(ாது|ல)",
+    re.I,
+)
+BUSSTOP = re.compile(r"\bbus[ -]?stop\b", re.I)
+NONE = re.compile(
+    r"^\W*(?:none|neither)(?: of (?:these|them|those|the (?:two|above)))?\W*$"
+    r"|^\W*(?:not (?:these|those|them)|(?:dono|koi(?: bhi)?) (?:nahi|nhi|nahin)|rendum (?:vendam|venam))\W*$"
+    r"|^\W*(?:दोनों|कोई) नहीं\W*$|^\W*(?:இரண்டும்|ரெண்டும்) (?:வேண்டாம்|வேணாம்)\W*$",
+    re.I,
+)
+EITHER = re.compile(
+    r"\b(?:both|either|dono|any ?thing|any(?: ?one)?|rendu(?:m|me)|koi bhi)\b"
+    r"|दोनों|कोई भी|இரண்டும்|ரெண்டும்|எதுனாலும்",
+    re.I,
+)
+MUMBLE = re.compile(r"\bsame to\b|^\W*h+m+\W*$|^\W*m+h*m+\W*$|ம்ம்|हम्म", re.I)
+THINKING = re.compile(
+    r"^\W*(?:maybe|may be|perhaps|not sure|shayad)\W*$|\blet me (?:check|see|think|ask)\b"
+    r"|\b(?:dekh|soch) ?(?:ta|ti|kar|ke)\b|\byosi\w*|शायद|सोच कर|யோசி",
+    re.I,
+)
+PLACEWORD = re.compile(
+    r"\b(?:church|school|college|temple|mandir|masjid|mosque|gurudwara|gurdwara|kovil|koil|hospital|clinic"
+    r"|pharmacy|bus stand|station|mall|park|bank|atm|gate|signal|tank|hall|office|market|shop|store|hotel"
+    r"|restaurant|theatre|circle|chowk)\b|मंदिर|स्कूल|अस्पताल|கோவில்|பள்ளி|நிலையம்",
+    re.I,
+)
+STOPPISH = _w("STOP DONT ENOUGH UNSUB MSG CONTACT DISTURB SPAM NUM REMOVE LISTW CALL")
+SPLIT = re.compile(
+    r"(?<!\d)[,.;!\n।]+|[,.;!\n।]+(?!\d)|(?<=\?)"
+    r"|\s(?:and|also|aur|plus|but|lekin|magar|और|लेकिन|मगर|மற்றும்|ஆனால்|&)\s",
+    re.I,
+)
+
+# Words for "I", used to tell "I want it" from "don't want it".
+SELF = _w(
+    "i we me mujhe mujhko muje mjhe mujhay mereko merko hume humein hamein hamko humko main mai hum naan nan "
+    "enaku enakku yenaku yenakku engaluku நான் எனக்கு எங்களுக்கு मुझे मुझको मुझ हमें हमको मेरे मैं हम"
+)
+# Tamil says "don't want" with another word, so a "no" before these belongs to the bot's question.
+TAWANT = re.compile(r"^(?:v[ae]n+um|vendum|ve+num|வேணும்|வேண்டும்)")
+
+
+def _tokens(t: str) -> list[str]:
+    return [x for x in re.split(r"[\s.,!?;:()\"'।#\-]+", details.digits(t).lower()) if x]
+
+
+def _when(w: str) -> bool:
+    return any(c[:2] in ("D_", "S_") for c in base._concepts(w))
+
+
+def _swap(t: str) -> str:
+    """'evening not morning' -> 'not morning, evening': the rules read 'evening not' as a no to the evening"""
+    return re.sub(
+        r"\b([a-z]+),? not (?:the |in the |on )?([a-z]+)\b",
+        lambda q: f"not {q[2]}, {q[1]}" if _when(q[1].lower()) and _when(q[2].lower()) else q[0],
+        t,
+        flags=re.I,
+    )
+
+
+def _timed(x: str) -> bool:
+    """Does this part really ask for a delivery time? 'No cash today' does not."""
+    k = base.Msg(x)
+    return k.has("COME", "SEND", "DELIVER") or not k.has("CASH", "MONEY", "PAYV", "HOME", "BUSY", "OFFICEW")
+
+
+def _wants(m) -> bool | None:
+    """Does the customer say they want the parcel? True, False, or None when it could be read both ways."""
+    toks = m.toks
+    wanting = [
+        i
+        for i, k in enumerate(toks)
+        if "NOTNEEDTA" not in k.c
+        and (
+            k.c & {"WANT", "NEEDH"}
+            or "TAKE" in k.c  # "I will take it"
+            and any(q.w in SELF for q in toks[max(0, i - 3) : i])
+        )
+    ]
+    other = ("STOP", "UNSUB", "MSG", "CONTACT", "SPAM", "DISTURB", "HUMAN", "NUM", "MONEY", "REFUND", "DISC")
+    if not wanting or m.has(*other, "CALL"):
+        return False
+    j = wanting[-1]
+
+    def no(k) -> bool:
+        return bool(k.c & {"NEG", "DONT"})
+
+    nos = [i for i in range(j) if no(toks[i])]
+    tamil = bool(TAWANT.match(toks[j].w))
+    if any(no(k) for k in toks[j + 1 : j + 3]) and not tamil:
+        return False  # "chahiye nahi", "zarurat nahi hai"
+    if nos and not tamil and not any(k.w in SELF for k in toks[nos[-1] + 1 : j]):  # "don't want"
+        verbs = ("want", "wann", "need", "like", "take", "acce", "rece", "coll")
+        if toks[j].w.isascii() and toks[j].w[:4] in verbs:
+            return False
+        # "nahi nahi chahiye" and "nahi bhai order chahiye" are two-sided
+        return None if nos[-1] < j - 1 or len(nos) > 1 and nos[-2] == j - 2 else False
+    back = [i for i, k in enumerate(toks) if k.c & {"RETURN", "CANCEL", "REFUSEW"}]
+    if back and (back[-1] > j or not any(k.w in SELF for k in toks[back[-1] + 1 : j])):
+        return False  # "I want to return it", "order cancel karna chahta hu"
+    return None if m.has("NOWANT", "NOTNEEDTA", "CANCEL", "RETURN", "REFUSEW") else True
+
+
+def _ok(act: str, why: str, **more) -> dict:
+    return dict(status="ok", acts=[act], why=why, **more)
+
+
+def _unsure(why: str) -> dict:
+    return dict(status="unsure", acts=[], why=why)
+
+
+class Reader:
+    def __init__(self, model_dir: Path = classifier.MODEL_DIR) -> None:
+        """Loads both model files. Raises if one does not match its fingerprint."""
+        self.model = classifier.load(Path(model_dir) / "model.json.gz")
+        self.language = Language(classifier.load(Path(model_dir) / "language.json.gz"))
+        self.model_version = self.model.version
+        self.fingerprint = self.model.fingerprint
+        cut = self.model.cutoffs
+        self.sure = cut["off_topic_alone"]
+        self.over = cut["off_topic_over_booking"]
+        self.stop_hint = cut["stop_hint"]
+        self.yes_sure = cut["clear_yes"]
+        self.stop_in_address = cut["stop_in_address"]
+
+    def classify(self, text: str) -> tuple[str, float, float]:
+        """-> (type, confidence, chance it is a 'stop')"""
+        return self.model.classify(text)
+
+    # ---- the outer check. Nothing that comes in may make read() raise.
+    def read(self, text: str, asked: Asked | None = None, chat_language: str = "en") -> Reading:
+        language = "en"
+        try:
+            if chat_language in LANGS:
+                language = chat_language
+            if text is None:
+                text = ""
+            if not isinstance(text, str):
+                return self._nothing("unsure", "bad_text", language)
+            language = self.language.reply(text[:MAX_CHARS], language)
+            if len(text) > MAX_CHARS:
+                return self._nothing("pause", "too_long", language)
+            if validate.bad_question(asked):
+                # A bad question must never hide a STOP, so the text is still read, as if nothing was asked.
+                out = self._answer(text, {}, language)
+                if out["status"] in ("stop", "pause"):
+                    return out
+                return self._nothing("unsure", "bad_question", language, out["signals"])
+            return self._answer(text, asked or {}, language)
+        except Exception as error:
+            log.error("reader error: %s", type(error).__name__)  # never the text
+            return self._nothing("unsure", "reader_error", language)
+
+    def _nothing(self, status: str, why: str, language: str, signals: dict | None = None) -> Reading:
+        """A Reading that asks for nothing."""
+        return {
+            "status": status,
+            "acts": [],
+            "day": None,
+            "slot": None,
+            "choice": None,
+            "address": None,
+            "missing": [],
+            "maybe": [],
+            "stop_hint": status in ("stop", "pause"),
+            "ai_allowed": False,
+            "why": why,
+            "language": language,
+            "model_version": self.model_version,
+            "signals": signals or {},
+        }
+
+    # ---- the reader
+    def _answer(self, text: str, asked: dict, language: str) -> Reading:
+        kind = asked.get("kind")
+        clean = BUSSTOP.sub("bus stand", text) if kind == "address" else text
+        clean = _swap(clean)
+        m = base.Msg(clean)
+        p = rules.predict(clean)
+        c = self.classify(clean)
+        out = self._context(text, clean, m, p, c, asked) if kind else None
+        if out is None:
+            out = self._open(clean, m, p, c)
+            # Asked something, and a short reply of known words with no stop word in it:
+            # ask again instead of pausing.
+            if (
+                kind
+                and out["status"] == "pause"
+                and p["act"] != "opt_out"
+                and (c[0] != "opt_out" or THINKING.search(text))
+                and not m.all & STOPPISH
+                and (THINKING.search(text) or len(m.toks) <= 8 and all(k.c or k.w in FILL for k in m.toks))
+            ):
+                out = _unsure("short_reply")
+            # A yes can lead to a booking, so only _yes() may give one: every word must be understood.
+            # The only other way is both readers agreeing, the classifier very sure,
+            # and no question, change, time or number.
+            if (
+                kind == "confirm"
+                and out["acts"] == ["confirm"]
+                and not (
+                    c[1] >= self.yes_sure
+                    and "?" not in text
+                    and not SPEAK.search(text)
+                    and not MUMBLE.search(text)
+                    and not any(x.isdigit() for x in text)
+                    and not m.has("WHO", "WHAT", "WHY", "WHEN", "WHERE", "HOWMUCH")
+                    and not m.has("NEG", "DONT", "NOWANT", "WRONG", "CHANGE", "LATE", "STATUS")
+                    and not any(c2[:2] in ("D_", "S_") for c2 in m.all)
+                )
+            ):
+                out = _unsure("not_a_clear_yes")
+        signals = {
+            "rules_act": p["act"],
+            "clf_act": c[0],
+            "clf_conf": round(c[1], 4),
+            "clf_stop": round(c[2], 4),
+            "rules_version": RULES_VERSION,
+        }
+        return self._finish(text, m, out, asked, language, signals)
+
+    # ---- small parsers that must explain the whole message
+    @staticmethod
+    def _choice(text: str, n: int) -> int | None:
+        """-> option number, 0 if a number is given that cannot be used, None if this is not a plain choice"""
+        hit = set()
+        rest = []
+        for x in _tokens(text):
+            k = next((k for k, s in ORDINALS.items() if x in s), None)
+            if k:
+                hit.add(k)
+            elif x == "last":
+                hit.add(n)
+            elif x.isdigit():
+                hit.add(99)
+            else:
+                rest.append(x)
+        if not hit or any(x not in CHOICE_FILL for x in rest):
+            return None
+        return hit.pop() if len(hit) == 1 and max(hit, default=99) <= n else 0
+
+    @staticmethod
+    def _dayslot(m, neg: bool = False) -> tuple[str | None, str | None] | None:
+        """-> (day, slot) if the message holds nothing but a day or a slot"""
+        for k in m.toks:
+            d = {c for c in k.c if c[:2] in ("D_", "S_") and c not in ("D_PAST", "D_WEEKEND")}
+            if d or k.w in FILL or k.n is not None and k.n <= 23 or neg and "NEG" in k.c:
+                continue
+            if k.c & BADSET or not k.c & OKSET:
+                return None
+        if neg and m.has("NEG") and m.has("COME", "SEND", "DELIVER"):
+            return None
+        d, s = base._day(m), base._slot(m)
+        d = None if d in ("PAST", "UNCLEAR") else d
+        return (d, s) if d or s else None
+
+    @staticmethod
+    def _yes(m, text: str, pend: str | None) -> bool:
+        ok = _w("YES CORRECT SAMEW POLITE") | (
+            {"ADDR", "PINW"}
+            if pend == "fix_address"
+            else {"SEND", "LINK", "PAYV", "UPI", "ONLINE"}
+            if pend == "pay_online"
+            else {"RETURN", "SEND", "TAKE"}
+            if pend == "refuse_delivery"
+            else {"SEND", "COME", "DELIVER"}
+        )
+        return (
+            "?" not in text
+            and not MUMBLE.search(text)
+            and m.has("YES", "CORRECT", "SAMEW")
+            and all(k.c & ok or k.w in YESFILL for k in m.toks)
+            and not m.has("NEG", "DONT", "WRONG", "CHANGE", "STOP")
+        )
+
+    @staticmethod
+    def _no(m, text: str) -> bool:
+        return (
+            "?" not in text
+            and m.has("NEG")
+            and all(k.c & {"NEG", "POLITE"} or k.w in FILL for k in m.toks)
+            and not m.has("YES")
+        )
+
+    # ---- answers that only make sense because of what the bot asked
+    def _context(self, text, clean, m, p, c, asked) -> dict | None:
+        kind = asked["kind"]
+        act = p["act"]
+        pend = asked.get("pending", {})
+        if act == "opt_out":
+            return None
+        if kind == "choice":
+            options = asked["options"]
+            n = self._choice(text, len(options))
+            if n:
+                picked = options[n - 1]
+                return _ok(
+                    picked["act"],
+                    "picked_option",
+                    day=picked.get("day"),
+                    slot=picked.get("slot"),
+                    choice=n,
+                )
+            if n == 0:
+                return _unsure("bad_option_number")
+            if NONE.search(text):
+                return _ok("deny", "none_of_the_options")
+            if EITHER.search(text) and len(m.toks) <= 6 and not m.all & STOPPISH:
+                return _unsure("either_is_fine")
+            if self._yes(m, text, None):
+                return _unsure("yes_to_which_one")
+            if self._no(m, text):
+                return _ok("deny", "none_of_the_options")
+            q = re.match(
+                r"^\W*(?:option )?(\d)\W*\s(?:but|and|also|lekin|par|aur)\s+(.+)$", details.digits(text), re.I
+            )
+            if q and 1 <= int(q[1]) <= len(options):
+                r = self._open(q[2], base.Msg(q[2]), rules.predict(q[2]), self.classify(q[2]))
+                o = options[int(q[1]) - 1]
+                if r["status"] != "ok" or set(r["acts"]) & {"refuse_delivery", "request_slot"}:
+                    return r if r["status"] in ("stop", "pause") else _unsure("choice_plus_unclear")
+                return dict(
+                    r,
+                    acts=[o["act"]] + r["acts"],
+                    day=o.get("day"),
+                    slot=o.get("slot"),
+                    choice=int(q[1]),
+                    why="option_and_more",
+                )
+        ds = self._dayslot(m, neg=kind == "confirm")
+        if kind == "slot" and not ds:
+            toks = _tokens(text)
+            h = [int(x) for x in toks if x.isdigit()]
+            if len(h) == 1 and 1 <= h[0] <= 12 and all(x.isdigit() or x in FILL | CHOICE_FILL for x in toks):
+                ds = (None, "morning" if 9 <= h[0] < 12 else "evening" if 5 <= h[0] < 9 else "afternoon")
+        if kind == "confirm":
+            if pend.get("act") == "refuse_delivery":
+                if rules.NOTCANCEL.search(text.replace("’", "'")):
+                    return None if p["day"] else _ok("deny", "keep_the_parcel")
+                w = _wants(m)
+                if (
+                    w
+                    and act in ("refuse_delivery", "deny", "unclear", "request_slot", "delivery_question")
+                    and not p["day"]
+                    and not p["slot"]
+                    and all(k.c or k.w in FILL | SELF for k in m.toks)
+                ):
+                    return _ok("deny", "wants_parcel")
+                if w is not False and act in ("refuse_delivery", "deny", "unclear"):
+                    return _unsure("keep_or_return")
+                if act == "refuse_delivery":
+                    if (m.has("YES", "RETURN") or m.has("NOWANT", "NOTNEEDTA")) and not m.has("NEG", "DONT"):
+                        return _ok("confirm", "repeats_return")
+                    return _unsure("cancel_what") if m.has("CANCEL") else None
+            if self._yes(m, text, pend.get("act")):
+                return _ok("confirm", "plain_yes")
+            if self._no(m, text):
+                return _ok("deny", "plain_no")
+            if ds and pend.get("act") == "request_slot":
+                if (
+                    m.has("YES", "CORRECT")
+                    and ds[0] in (None, pend.get("day"))
+                    and ds[1] in (None, pend.get("slot"))
+                ):
+                    return _ok("confirm", "yes_same_time")
+                return _ok(
+                    "request_slot",
+                    "changes_time",
+                    day=ds[0] or pend.get("day"),
+                    slot=ds[1] or pend.get("slot"),
+                )
+            if "?" in text and self._yes(m, text.replace("?", ""), pend.get("act")):
+                return _unsure("question_not_yes")
+        if kind == "address":
+            miss = asked.get("missing") or ["line1", "landmark", "pincode"]
+            if DONTKNOW.search(text):
+                return _ok("deny", "part_unknown")
+            e = details.extract(text)
+            part = e["pincode"] or e["rejected"] or e["problem"] or e["line1"] or e["landmark"]
+            # A misspelt "stop" or a refusal must never be saved as part of an address.
+            if re.match(r"\W*(how|what|why|when|who|where)\b", text, re.I):
+                return None
+            place = (
+                PLACEWORD.search(clean)
+                and len(m.toks) <= 5
+                and not m.all & (STOPPISH | {"RETURN", "CANCEL", "NOWANT", "NEG", "SEND"})
+                and act != "opt_out"
+            )
+            if not place and (
+                c[0] == "opt_out"
+                and (c[1] >= self.stop_in_address or not part)
+                or not part
+                and (c[2] >= self.stop_hint or c[0] == "refuse_delivery")
+            ):
+                return None
+            if (
+                act in ("fix_address", "unclear", "off_topic", "deny", "request_slot", "delivery_question")
+                and (e["pincode"] or e["rejected"] or e["problem"])
+                or act == "fix_address"
+            ):
+                return _ok("fix_address", "address_answer")
+            asks = "?" in text or m.has("WHEN", "WHERE", "WHY", "WHO", "WHAT", "HOWMUCH")
+            if (
+                (place or act in ("unclear", "off_topic", "deny", "request_slot"))
+                and not asks
+                and not ds
+                and len(m.toks) <= 8
+                and not m.has("NEG", "NOWANT", "CANCEL", "DONT", "YES", "SAMEW")
+                and (len(miss) == 1 and miss[0] != "pincode" or e["line1"])
+            ):
+                return _ok("fix_address", "address_answer")
+        elif ds and kind != "confirm":
+            d, s = ds
+            if kind == "choice":
+                fits = [
+                    (i, o)
+                    for i, o in enumerate(asked["options"], 1)
+                    if o["act"] == "request_slot"
+                    and (o.get("day") or o.get("slot"))
+                    and d in (None, o.get("day"))
+                    and s in (None, o.get("slot"))
+                ]
+                if len(fits) == 1:
+                    i, o = fits[0]
+                    return _ok(
+                        "request_slot", "described_option", day=o.get("day"), slot=o.get("slot"), choice=i
+                    )
+                if fits:
+                    return _unsure("fits_several_options")
+            else:
+                d, s = d or asked.get("day"), s or asked.get("slot")
+            return _ok("request_slot", "names_time", day=d, slot=s)
+        if kind in ("slot", "day", "choice") and self._yes(m, text, None):
+            return _unsure("yes_to_which_one")
+        return None
+
+    # ---- what the two readers make of the message by itself
+    def _open(self, text, m, p, c) -> dict:
+        a, b = p["act"], c[0]
+        parts = [x.strip() for x in SPLIT.split(text) if x and len(x.split()) > 1 or x and len(x.strip()) > 3]
+        sides = []  # (what the rules say, what the classifier says) about each part of the message
+        if len(parts) > 1:
+            sides = [
+                (q, self.classify(x))
+                for x in parts
+                for q in [rules.predict(x)]
+                if (q["act"] != "request_slot" or _timed(x))
+                and (len(x.split()) > 1 or q["act"] not in ("delivery_question", "ask_human"))
+            ]
+        if a == b == "opt_out":
+            return dict(status="stop", acts=["opt_out"], why="both_say_stop")
+        if (
+            a == "opt_out"
+            or b == "opt_out"
+            or c[2] >= self.stop_hint
+            or any(r["act"] == "opt_out" for r, _ in sides)
+        ):
+            if a == b and a in ("abuse", "ask_human"):
+                # one reply, then silence until a person checks
+                return _ok(a, "agree_with_stop_hint", stop_hint=True)
+            return dict(status="pause", acts=[], why="stop_hint")
+        if "refuse_delivery" in (a, b) and _wants(m) is not False and not rules.NOTCANCEL.search(text):
+            return dict(status="unsure", acts=[], maybe=["request_slot"], why="may_want_parcel")
+        firm = {r["act"] for r, q in sides if r["act"] == q[0]} & set(REQUESTS)
+        hint = {r["act"] for r, q in sides if r["act"] != q[0]} & set(REQUESTS)
+        if a == b != "unclear":
+            acts = {a} | (firm if a not in ("confirm", "deny") or firm else set())
+            why = "readers_agree"
+        elif len(firm) > 1 and {a, b} <= firm:
+            acts = firm
+            why = "readers_agree_on_parts"
+        # Only off-topic may be settled by the classifier alone, with a stricter cutoff
+        # when the rules read a booking type.
+        elif b == "off_topic" and c[1] >= (self.sure if a == "unclear" else self.over if a in BOOKING else 2):
+            acts = {b}
+            why = "classifier_alone"
+        else:
+            return dict(
+                status="unsure",
+                acts=[],
+                maybe=sorted({a, b, *firm} - {"unclear"}),
+                why="readers_disagree" if a != b else "readers_lost",
+            )
+        if len(acts) > 1:
+            acts -= {"confirm", "deny", "off_topic", "abuse"}
+        if "refuse_delivery" in acts and (len(acts) > 1 or "request_slot" in hint | firm):
+            return dict(status="unsure", acts=[], maybe=sorted(acts), why="refuses_and_asks")
+        day, slot = p["day"], p["slot"]
+        if "request_slot" in acts and not day and not slot:
+            for r, _ in sides:
+                if r["act"] == "request_slot":
+                    day, slot = day or r["day"], slot or r["slot"]
+        if (
+            "request_slot" not in acts
+            and day not in (None, "PAST", "UNCLEAR")
+            and a in ("fix_address", "pay_online", "ask_concession")
+            and m.has("COME", "SEND", "DELIVER")
+        ):
+            hint.add("request_slot")
+        return dict(
+            status="ok",
+            acts=sorted(acts, key=lambda x: REQUESTS.index(x) if x in REQUESTS else -1),
+            day=day,
+            slot=slot,
+            maybe=sorted(hint - acts - {"delivery_question"}),
+            why=why,
+        )
+
+    def _finish(self, text, m, out, asked, language, signals) -> Reading:
+        status, acts, maybe = out["status"], out["acts"], out.get("maybe", [])
+        day, slot = out.get("day"), out.get("slot")
+        missing: list[str] = []
+        address = None
+        if "request_slot" not in acts + maybe:
+            day = slot = None
+        if "request_slot" in acts:
+            if asked.get("kind") == "slot" and day in (None, "UNCLEAR"):
+                day = asked.get("day")
+            if asked.get("kind") == "day" and not slot:
+                slot = asked.get("slot")
+            missing = [k for k, v in (("day", day), ("slot", slot)) if v in (None, "UNCLEAR", "PAST")]
+        if "fix_address" in acts:
+            e = details.extract(text)
+            w = asked.get("missing") if asked.get("kind") == "address" else None
+            plain = re.sub(r"\s+", " ", text).strip(" .,")
+            if (
+                w
+                and len(w) == 1
+                and not e["pincode"]
+                and not e["rejected"]
+                and not e[w[0]]
+                and (w[0] == "landmark" or w[0] == "line1" and any(x.isdigit() for x in plain))
+            ):
+                e.update(line1=None, landmark=None)
+                e[w[0]] = plain
+            address = {k: e[k] for k in ("line1", "landmark", "pincode", "rejected", "problem")}
+            missing += [k for k in w or ("line1", "landmark", "pincode") if not e[k]]
+        # Anything that might hold an address or phone number stays on our server.
+        ai_allowed = (
+            status == "unsure"
+            and asked.get("kind") != "address"
+            and len(text) <= 160
+            and not any(x.isdigit() for x in text)
+            and not m.has("ADDR", "PINW", "APART", "LANDMARK", "PLACE")
+        )
+        return {
+            "status": status,
+            "acts": acts,
+            "day": day,
+            "slot": slot,
+            "choice": out.get("choice"),
+            "address": address,
+            "missing": missing,
+            "maybe": maybe,
+            "stop_hint": status in ("stop", "pause") or out.get("stop_hint", False),
+            "ai_allowed": ai_allowed,
+            "why": out["why"],
+            "language": language,
+            "model_version": self.model_version,
+            "signals": signals,
+        }

@@ -1,0 +1,55 @@
+{
+  "ours": {
+    "title": "AI-written delivery replies",
+    "kind": "commit",
+    "rows": 4028,
+    "licence": "CC BY 4.0",
+    "file": "data/ours/rows.jsonl",
+    "sha256": "16889f4ce2b35d339a1527451ec9e068932d75b6368c6e754c41cc04d20760ed"
+  },
+  "everyday": {
+    "title": "IndicVoices, Tamil everyday tasks",
+    "kind": "fetch",
+    "rows": 137,
+    "licence": "CC BY 4.0 per the paper; the repository states none",
+    "url": "https://raw.githubusercontent.com/AI4Bharat/IndicVoices/d50726d3123bc5066994b94bf6c0cfbc5ab961d8/artifacts/text-resources/Tamil/Everyday%20tasks.xlsx",
+    "local": "tamil/indicvoices_sheets/everyday_tasks.xlsx",
+    "sha256": "07504cb7e4506ddc945708eab46680f1bcc68deb376f220a78a4a011c4b1ae10"
+  },
+  "grocery": {
+    "title": "IndicVoices, Tamil grocery transactions",
+    "kind": "fetch",
+    "rows": 40,
+    "licence": "CC BY 4.0 per the paper; the repository states none",
+    "url": "https://raw.githubusercontent.com/AI4Bharat/IndicVoices/d50726d3123bc5066994b94bf6c0cfbc5ab961d8/artifacts/text-resources/Tamil/Grocery%20transactions.xlsx",
+    "local": "tamil/indicvoices_sheets/grocery_transactions.xlsx",
+    "sha256": "e724db1c8295aaf2af31e0582fb63e824c14ba0b3f0769d879b5f302ad709443"
+  },
+  "hint3": {
+    "title": "HINT3 training files, our labels",
+    "kind": "commit",
+    "rows": 611,
+    "licence": "ODbL 1.0",
+    "url": "https://github.com/hellohaptik/HINT3",
+    "file": "data/hint3/rows.jsonl",
+    "sha256": "bea3ec08faab55202fa9db0e8f12cd564a42c80d26cf67703a8bd170f12c1621"
+  },
+  "youtube": {
+    "title": "Hinglish YouTube comments",
+    "kind": "fetch",
+    "rows": 150,
+    "licence": "CC BY 4.0 as labelled; commenters keep their own rights",
+    "url": "https://huggingface.co/datasets/shae2977/hinglish-youtube-sentiments-dataset/resolve/84abda5e30d082a66c251fc46513cb89ce866cbb/yt_hinglish_comments_dataset.csv",
+    "local": "hinglish/hinglish_youtube/yt_hinglish_comments_dataset.csv",
+    "sha256": "07de7acda7aad8dde6e55797711c6d5de6b1380a142b1a348cc7b0ab07f19fc6"
+  },
+  "tanglish": {
+    "title": "Tanglish-Corpus-185k comments",
+    "kind": "fetch",
+    "rows": 150,
+    "licence": "CC BY 4.0 as labelled; commenters keep their own rights",
+    "url": "https://huggingface.co/datasets/vishnu-n/Tanglish-Corpus-185k/resolve/927f5b497b9f9e35ffc2a10b621a97f6e02ac9c2/tanglish_corpus.jsonl",
+    "local": "tamil/tanglish_corpus/tanglish_corpus.jsonl",
+    "sha256": "cd1f7d589cf89f6f59be81099dfda928f9e9dd0e47b6c95a3ba0d7df7f2b02bd"
+  }
+}

@@ -1,0 +1,275 @@
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "1", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "2", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "2.", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "option 1", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "first one", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "dusra wala", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "pehla", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "दूसरा", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "2 ok", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "१", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "rendavathu", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "முதல்", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "evening", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "friday", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "kal wala", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "3", "expect": ["unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "ok", "expect": ["unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "yes", "expect": ["unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "haan", "expect": ["unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "both", "expect": ["unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "1 or 2 anything", "expect": ["unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "friday evening", "expect": ["request_slot FRI evening"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "saturday morning", "expect": ["request_slot SAT morning"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "neither", "expect": ["deny", "unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "dono nahi", "expect": ["deny", "unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "stop", "expect": ["stop"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "1 baje", "expect": ["unsure", "request_slot - afternoon"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "cancel the order", "expect": ["refuse_delivery"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot"}, {"act": "fix_address"}, {"act": "pay_online"}, {"act": "refuse_delivery"}]}, "text": "1", "expect": ["request_slot"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot"}, {"act": "fix_address"}, {"act": "pay_online"}, {"act": "refuse_delivery"}]}, "text": "3", "expect": ["pay_online"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot"}, {"act": "fix_address"}, {"act": "pay_online"}, {"act": "refuse_delivery"}]}, "text": "4", "expect": ["refuse_delivery"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot"}, {"act": "fix_address"}, {"act": "pay_online"}, {"act": "refuse_delivery"}]}, "text": "kal subah", "expect": ["request_slot TOMORROW morning"], "details": null}
+{"part": "dev", "asked": {"kind": "choice", "options": [{"act": "request_slot"}, {"act": "fix_address"}, {"act": "pay_online"}, {"act": "refuse_delivery"}]}, "text": "2 and 3", "expect": ["fix_address+pay_online", "unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "slot", "day": "FRI"}, "text": "evening", "expect": ["request_slot FRI evening"], "details": null}
+{"part": "dev", "asked": {"kind": "slot", "day": "TOMORROW"}, "text": "subah", "expect": ["request_slot TOMORROW morning"], "details": null}
+{"part": "dev", "asked": {"kind": "slot", "day": "TOMORROW"}, "text": "5 baje ke baad", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "dev", "asked": {"kind": "slot", "day": "SAT"}, "text": "மாலை", "expect": ["request_slot SAT evening"], "details": null}
+{"part": "dev", "asked": {"kind": "slot", "day": "FRI"}, "text": "any time", "expect": ["unsure", "request_slot FRI -"], "details": null}
+{"part": "dev", "asked": {"kind": "slot", "day": "FRI"}, "text": "make it saturday evening", "expect": ["request_slot SAT evening"], "details": null}
+{"part": "dev", "asked": {"kind": "slot", "day": "FRI"}, "text": "ok", "expect": ["unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "slot", "day": "FRI"}, "text": "madhiyam", "expect": ["request_slot FRI afternoon"], "details": null}
+{"part": "dev", "asked": {"kind": "day", "slot": "evening"}, "text": "tomorrow", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "dev", "asked": {"kind": "day", "slot": "morning"}, "text": "parso", "expect": ["request_slot DAY_AFTER morning"], "details": null}
+{"part": "dev", "asked": {"kind": "day", "slot": "evening"}, "text": "வெள்ளிக்கிழமை", "expect": ["request_slot FRI evening"], "details": null}
+{"part": "dev", "asked": {"kind": "day", "slot": "evening"}, "text": "tomorrow morning", "expect": ["request_slot TOMORROW morning"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "yes", "expect": ["confirm"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "haan ji sahi hai", "expect": ["confirm"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "wahi", "expect": ["confirm"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "ஆமா", "expect": ["confirm"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "👍", "expect": ["confirm"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "no", "expect": ["deny"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "nahi", "expect": ["deny"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "ok but evening not morning", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "haan par shaam ko", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "yes but friday", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "seri aana evening vaanga", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "haan cancel kar do", "expect": ["refuse_delivery", "unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "yes but the address is wrong", "expect": ["fix_address"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "yes, stop messaging me", "expect": ["stop"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "1", "expect": ["unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "yes, any discount?", "expect": ["ask_concession", "confirm+ask_concession"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "refuse_delivery"}}, "text": "yes", "expect": ["confirm"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "refuse_delivery"}}, "text": "haan wapas le jao", "expect": ["confirm"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "refuse_delivery"}}, "text": "no", "expect": ["deny"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "refuse_delivery"}}, "text": "don't cancel", "expect": ["deny"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "refuse_delivery"}}, "text": "cancel", "expect": ["unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "refuse_delivery"}}, "text": "no, deliver it tomorrow", "expect": ["request_slot TOMORROW -", "deny+request_slot TOMORROW -"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "fix_address"}}, "text": "yes correct", "expect": ["confirm"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "fix_address"}}, "text": "same address", "expect": ["confirm"], "details": null}
+{"part": "dev", "asked": {"kind": "confirm", "pending": {"act": "fix_address"}}, "text": "no the pincode is wrong", "expect": ["fix_address"], "details": null}
+{"part": "dev", "asked": {"kind": "address", "missing": ["line1", "landmark", "pincode"]}, "text": "Flat 9 Rose Villa, near metro, 400021", "expect": ["fix_address"], "details": {"line1": "Flat 9 Rose Villa", "landmark": "metro", "pincode": "400021"}}
+{"part": "dev", "asked": {"kind": "address", "missing": ["line1", "landmark", "pincode"]}, "text": "12 gandhi street", "expect": ["fix_address"], "details": {"line1": "12 gandhi street"}}
+{"part": "dev", "asked": {"kind": "address", "missing": ["line1", "landmark", "pincode"]}, "text": "why do you need it?", "expect": ["delivery_question", "unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "address", "missing": ["line1", "landmark", "pincode"]}, "text": "same address", "expect": ["confirm", "unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "address", "missing": ["line1", "landmark", "pincode"]}, "text": "stop", "expect": ["stop"], "details": null}
+{"part": "dev", "asked": {"kind": "address", "missing": ["pincode"]}, "text": "400021", "expect": ["fix_address"], "details": {"pincode": "400021"}}
+{"part": "dev", "asked": {"kind": "address", "missing": ["pincode"]}, "text": "Sorry, 400021 hai", "expect": ["fix_address"], "details": {"pincode": "400021"}}
+{"part": "dev", "asked": {"kind": "address", "missing": ["pincode"]}, "text": "40002", "expect": ["fix_address", "unsure"], "details": {"pincode": null}}
+{"part": "dev", "asked": {"kind": "address", "missing": ["pincode"]}, "text": "pata nahi", "expect": ["deny", "unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "SBI ATM", "expect": ["fix_address"], "details": {"landmark": "SBI ATM"}}
+{"part": "dev", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "near water tank", "expect": ["fix_address"], "details": {"landmark": "water tank"}}
+{"part": "dev", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "mandir ke paas", "expect": ["fix_address"], "details": {"landmark": "mandir"}}
+{"part": "dev", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "no landmark", "expect": ["deny", "unsure"], "details": null}
+{"part": "dev", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "when will it come?", "expect": ["delivery_question"], "details": null}
+{"part": "dev", "asked": {"kind": "address", "missing": ["line1"]}, "text": "flat 302", "expect": ["fix_address"], "details": {"line1": "flat 302"}}
+{"part": "dev", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "near bus stop", "expect": ["fix_address"], "details": {"landmark": "bus stop"}}
+{"part": "dev", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "bus stop", "expect": ["fix_address"], "details": {"landmark": "bus stop"}}
+{"part": "dev", "asked": null, "text": "deliver tomorrow and I will pay by upi", "expect": ["request_slot+pay_online TOMORROW -"], "details": null}
+{"part": "dev", "asked": null, "text": "kal shaam ko aana aur address bhi galat hai", "expect": ["request_slot+fix_address TOMORROW evening"], "details": null}
+{"part": "dev", "asked": null, "text": "send it friday, also is there any discount", "expect": ["request_slot+ask_concession FRI -"], "details": null}
+{"part": "dev", "asked": null, "text": "nalaiku vaanga, address um maathanum", "expect": ["request_slot+fix_address TOMORROW -"], "details": null}
+{"part": "dev", "asked": null, "text": "upi link bhejo aur parso subah dena", "expect": ["request_slot+pay_online DAY_AFTER morning"], "details": null}
+{"part": "dev", "asked": null, "text": "address is wrong, and I want to pay online", "expect": ["fix_address+pay_online"], "details": null}
+{"part": "dev", "asked": null, "text": "cancel it, no wait send tomorrow", "expect": ["unsure", "request_slot TOMORROW -"], "details": null}
+{"part": "dev", "asked": null, "text": "where is my parcel? bring it tomorrow evening", "expect": ["request_slot+delivery_question TOMORROW evening"], "details": null}
+{"part": "dev", "asked": null, "text": "कल शाम को आना, और पता भी गलत है", "expect": ["request_slot+fix_address TOMORROW evening"], "details": null}
+{"part": "dev", "asked": null, "text": "I was not at home, please come tomorrow", "expect": ["request_slot TOMORROW -"], "details": null}
+{"part": "dev", "asked": null, "text": "no cash today, send upi link", "expect": ["pay_online"], "details": null}
+{"part": "dev", "asked": null, "text": "don't need it, return it", "expect": ["refuse_delivery"], "details": null}
+{"part": "dev", "asked": null, "text": "stop messaging me and bring it tomorrow", "expect": ["stop"], "details": null}
+{"part": "dev", "asked": null, "text": "நாளைக்கு வாங்க, upi ல pay பண்றேன்", "expect": ["request_slot+pay_online TOMORROW -"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "1.", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "2nd one please", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "no. 2", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "number 1", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "pehla wala", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "doosra option", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "पहला", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "२", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "mudhal option", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "இரண்டாவது", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "morning", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "kal shaam", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "velli kizhamai", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "1 please", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "last one", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "5", "expect": ["unsure"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "theek hai", "expect": ["unsure"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "seri", "expect": ["unsure"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "either is fine", "expect": ["unsure"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "dono chalega", "expect": ["unsure"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "tomorrow morning", "expect": ["request_slot TOMORROW morning"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "sunday", "expect": ["request_slot SUN -"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "none of these", "expect": ["deny", "unsure"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "2 din baad", "expect": ["request_slot DAY_AFTER -"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "don't message me again", "expect": ["stop"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "I don't want the parcel", "expect": ["refuse_delivery"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "1 but my address is wrong", "expect": ["request_slot+fix_address TOMORROW evening", "unsure"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot"}, {"act": "fix_address"}, {"act": "pay_online"}, {"act": "refuse_delivery"}]}, "text": "2", "expect": ["fix_address"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot"}, {"act": "fix_address"}, {"act": "pay_online"}, {"act": "refuse_delivery"}]}, "text": "4.", "expect": ["refuse_delivery"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot"}, {"act": "fix_address"}, {"act": "pay_online"}, {"act": "refuse_delivery"}]}, "text": "option 3", "expect": ["pay_online"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot"}, {"act": "fix_address"}, {"act": "pay_online"}, {"act": "refuse_delivery"}]}, "text": "address galat hai", "expect": ["fix_address"], "details": null}
+{"part": "test", "asked": {"kind": "choice", "options": [{"act": "request_slot"}, {"act": "fix_address"}, {"act": "pay_online"}, {"act": "refuse_delivery"}]}, "text": "discount milega?", "expect": ["ask_concession"], "details": null}
+{"part": "test", "asked": {"kind": "slot", "day": "TOMORROW"}, "text": "afternoon", "expect": ["request_slot TOMORROW afternoon"], "details": null}
+{"part": "test", "asked": {"kind": "slot", "day": "SAT"}, "text": "shaam ko", "expect": ["request_slot SAT evening"], "details": null}
+{"part": "test", "asked": {"kind": "slot", "day": "FRI"}, "text": "after 6 pm", "expect": ["request_slot FRI evening"], "details": null}
+{"part": "test", "asked": {"kind": "slot", "day": "TOMORROW"}, "text": "காலை", "expect": ["request_slot TOMORROW morning"], "details": null}
+{"part": "test", "asked": {"kind": "slot", "day": "TOMORROW"}, "text": "whenever", "expect": ["unsure"], "details": null}
+{"part": "test", "asked": {"kind": "slot", "day": "TOMORROW"}, "text": "friday morning better", "expect": ["request_slot FRI morning"], "details": null}
+{"part": "test", "asked": {"kind": "slot", "day": "SAT"}, "text": "yes", "expect": ["unsure"], "details": null}
+{"part": "test", "asked": {"kind": "slot", "day": "SAT"}, "text": "dopahar", "expect": ["request_slot SAT afternoon"], "details": null}
+{"part": "test", "asked": {"kind": "day", "slot": "morning"}, "text": "kal", "expect": ["request_slot TOMORROW morning"], "details": null}
+{"part": "test", "asked": {"kind": "day", "slot": "evening"}, "text": "saturday", "expect": ["request_slot SAT evening"], "details": null}
+{"part": "test", "asked": {"kind": "day", "slot": "afternoon"}, "text": "நாளைக்கு", "expect": ["request_slot TOMORROW afternoon"], "details": null}
+{"part": "test", "asked": {"kind": "day", "slot": "morning"}, "text": "monday evening", "expect": ["request_slot MON evening"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "correct", "expect": ["confirm"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "yes please", "expect": ["confirm"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "हाँ, सही है", "expect": ["confirm"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "ஆம், சரி", "expect": ["confirm"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "ok done", "expect": ["confirm"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "no no", "expect": ["deny"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "வேண்டாம்", "expect": ["deny", "refuse_delivery", "unsure"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "yes but afternoon", "expect": ["request_slot TOMORROW afternoon"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "haan but parso", "expect": ["request_slot DAY_AFTER morning"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "theek hai lekin shaam mein", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "ok but change the pincode", "expect": ["fix_address"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "yes and I will pay online", "expect": ["confirm+pay_online", "pay_online"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "no, I don't want it anymore", "expect": ["refuse_delivery"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "ok bye, don't text me again", "expect": ["stop"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "2", "expect": ["unsure"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "haan? kaun?", "expect": ["unsure"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "refuse_delivery"}}, "text": "haan", "expect": ["confirm"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "refuse_delivery"}}, "text": "yes return it", "expect": ["confirm"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "refuse_delivery"}}, "text": "nahi, mujhe chahiye", "expect": ["deny", "unsure"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "refuse_delivery"}}, "text": "return mat karo", "expect": ["deny"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "refuse_delivery"}}, "text": "cancel karo", "expect": ["unsure"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "refuse_delivery"}}, "text": "wait, bring it tomorrow evening", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "fix_address"}}, "text": "haan sahi hai", "expect": ["confirm"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "fix_address"}}, "text": "address is correct", "expect": ["confirm"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "fix_address"}}, "text": "nahi galat hai", "expect": ["deny", "fix_address"], "details": null}
+{"part": "test", "asked": {"kind": "confirm", "pending": {"act": "pay_online"}}, "text": "yes send the link", "expect": ["confirm"], "details": null}
+{"part": "test", "asked": {"kind": "address", "missing": ["line1", "landmark", "pincode"]}, "text": "House 22, Lake Road, opposite SBI, 641012", "expect": ["fix_address"], "details": {"line1": "House 22, Lake Road", "landmark": "SBI", "pincode": "641012"}}
+{"part": "test", "asked": {"kind": "address", "missing": ["line1", "landmark", "pincode"]}, "text": "b-17 green park, 110016", "expect": ["fix_address"], "details": {"line1": "b-17 green park", "pincode": "110016"}}
+{"part": "test", "asked": {"kind": "address", "missing": ["line1", "landmark", "pincode"]}, "text": "who are you?", "expect": ["off_topic", "unsure"], "details": null}
+{"part": "test", "asked": {"kind": "address", "missing": ["line1", "landmark", "pincode"]}, "text": "unsubscribe", "expect": ["stop"], "details": null}
+{"part": "test", "asked": {"kind": "address", "missing": ["line1", "landmark", "pincode"]}, "text": "I don't want it now, cancel", "expect": ["refuse_delivery"], "details": null}
+{"part": "test", "asked": {"kind": "address", "missing": ["pincode"]}, "text": "pin 641012", "expect": ["fix_address"], "details": {"pincode": "641012"}}
+{"part": "test", "asked": {"kind": "address", "missing": ["pincode"]}, "text": "400 063", "expect": ["fix_address"], "details": {"pincode": "400063"}}
+{"part": "test", "asked": {"kind": "address", "missing": ["pincode"]}, "text": "6410123", "expect": ["fix_address", "unsure"], "details": {"pincode": null}}
+{"part": "test", "asked": {"kind": "address", "missing": ["pincode"]}, "text": "don't know", "expect": ["deny", "unsure"], "details": null}
+{"part": "test", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "Reliance Fresh", "expect": ["fix_address"], "details": {"landmark": "Reliance Fresh"}}
+{"part": "test", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "opposite police station", "expect": ["fix_address"], "details": {"landmark": "police station"}}
+{"part": "test", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "பள்ளி அருகில்", "expect": ["fix_address"], "details": {"landmark": "பள்ளி"}}
+{"part": "test", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "koi landmark nahi hai", "expect": ["deny", "unsure"], "details": null}
+{"part": "test", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "talk to a person please", "expect": ["ask_human"], "details": null}
+{"part": "test", "asked": {"kind": "address", "missing": ["line1"]}, "text": "door no 7 anna street", "expect": ["fix_address"], "details": {"line1": "door no 7 anna street"}}
+{"part": "test", "asked": null, "text": "bring it on saturday and send me the upi link", "expect": ["request_slot+pay_online SAT -"], "details": null}
+{"part": "test", "asked": null, "text": "address change karna hai aur kal subah bhejna", "expect": ["request_slot+fix_address TOMORROW morning"], "details": null}
+{"part": "test", "asked": null, "text": "parso shaam ko dena, kuch discount milega?", "expect": ["request_slot+ask_concession DAY_AFTER evening"], "details": null}
+{"part": "test", "asked": null, "text": "my pincode is wrong and I have no cash, can I pay online", "expect": ["fix_address+pay_online"], "details": null}
+{"part": "test", "asked": null, "text": "velli kizhamai vaanga, gpay panren", "expect": ["request_slot+pay_online FRI -"], "details": null}
+{"part": "test", "asked": null, "text": "nobody came yesterday. come tomorrow morning", "expect": ["request_slot+delivery_question TOMORROW morning"], "details": null}
+{"part": "test", "asked": null, "text": "मुझे ऑनलाइन पेमेंट करना है और कल सुबह दे दो", "expect": ["request_slot+pay_online TOMORROW morning"], "details": null}
+{"part": "test", "asked": null, "text": "நாளை மாலை வாங்க, முகவரி தவறு", "expect": ["request_slot+fix_address TOMORROW evening"], "details": null}
+{"part": "test", "asked": null, "text": "I don't want it, but if there is a discount I will take it", "expect": ["ask_concession", "refuse_delivery+ask_concession", "unsure"], "details": null}
+{"part": "test", "asked": null, "text": "sorry I was in office, come after 6 pm tomorrow", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "test", "asked": null, "text": "money is not there now, bring it on monday", "expect": ["request_slot MON -"], "details": null}
+{"part": "test", "asked": null, "text": "not interested anymore, take it back", "expect": ["refuse_delivery"], "details": null}
+{"part": "test", "asked": null, "text": "remove my number, and deliver friday", "expect": ["stop"], "details": null}
+{"part": "test", "asked": null, "text": "let me talk to someone and also change the address", "expect": ["ask_human+fix_address"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "yes? who is this", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "haan bolo", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "ok who are you", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "haan kya hai", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "yes what", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "ok wait", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "let me check and tell you", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "sure about the time?", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "ok, how much do I pay?", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "हाँ कौन बोल रहा है", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "ஆமா யாரு", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "seri aana enna parcel", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "is that ok?", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "hmm", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "maybe", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "yes that works", "expect": ["confirm"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "haan bhai theek hai", "expect": ["confirm"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "ok sure", "expect": ["confirm"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "yes go ahead", "expect": ["confirm"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "சரி", "expect": ["confirm"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "ठीक है", "expect": ["confirm"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "haan bhej do", "expect": ["confirm"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "seri anna", "expect": ["confirm"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "nope", "expect": ["deny"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "no that's wrong", "expect": ["deny"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "नहीं", "expect": ["deny"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "illa", "expect": ["deny"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "not this", "expect": ["deny"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "no, evening", "expect": ["request_slot TOMORROW evening"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "nahi parso", "expect": ["request_slot DAY_AFTER morning"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "morning"}}, "text": "yes but not in the morning", "expect": ["deny", "unsure", "request_slot TOMORROW -"], "details": null}
+{"part": "fresh", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "none", "expect": ["deny", "unsure"], "details": null}
+{"part": "fresh", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "dono mein se koi bhi", "expect": ["unsure"], "details": null}
+{"part": "fresh", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "anything is fine", "expect": ["unsure"], "details": null}
+{"part": "fresh", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "இரண்டும் வேண்டாம்", "expect": ["deny", "unsure"], "details": null}
+{"part": "fresh", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "not these", "expect": ["deny", "unsure"], "details": null}
+{"part": "fresh", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "stop it", "expect": ["stop"], "details": null}
+{"part": "fresh", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "msg bnd kro", "expect": ["stop"], "details": null}
+{"part": "fresh", "asked": {"kind": "choice", "options": [{"act": "request_slot", "day": "TOMORROW", "slot": "evening"}, {"act": "request_slot", "day": "FRI", "slot": "morning"}]}, "text": "no more texts", "expect": ["stop"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "refuse_delivery"}}, "text": "haan? kyun?", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "refuse_delivery"}}, "text": "yes", "expect": ["confirm"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "refuse_delivery"}}, "text": "no no I want it", "expect": ["deny", "unsure"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "pay_online"}}, "text": "ok but is it safe?", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "fix_address"}}, "text": "yes?", "expect": ["unsure", "off_topic", "delivery_question", "deny", "ask_human", "delivery_question+off_topic"], "details": null}
+{"part": "fresh", "asked": {"kind": "confirm", "pending": {"act": "fix_address"}}, "text": "haan yahi hai", "expect": ["confirm"], "details": null}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "Apollo pharmacy", "expect": ["fix_address"], "details": {"landmark": "Apollo pharmacy"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "near city hospital", "expect": ["fix_address"], "details": {"landmark": "city hospital"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "govt school", "expect": ["fix_address"], "details": {"landmark": "govt school"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "shiv mandir", "expect": ["fix_address"], "details": {"landmark": "shiv mandir"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "masjid ke samne", "expect": ["fix_address"], "details": {"landmark": "masjid"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "behind petrol pump", "expect": ["fix_address"], "details": {"landmark": "petrol pump"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "More supermarket", "expect": ["fix_address"], "details": {"landmark": "More supermarket"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "water tank", "expect": ["fix_address"], "details": {"landmark": "water tank"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "HDFC bank", "expect": ["fix_address"], "details": {"landmark": "HDFC bank"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "opp big bazaar", "expect": ["fix_address"], "details": {"landmark": "big bazaar"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "railway station", "expect": ["fix_address"], "details": {"landmark": "railway station"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "St Marys church", "expect": ["fix_address"], "details": {"landmark": "St Marys church"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "community hall", "expect": ["fix_address"], "details": {"landmark": "community hall"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "Metro pillar 45", "expect": ["fix_address"], "details": {"landmark": "Metro pillar 45"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "park gate", "expect": ["fix_address"], "details": {"landmark": "park gate"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "Cafe Coffee Day", "expect": ["fix_address"], "details": {"landmark": "Cafe Coffee Day"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "beside post office", "expect": ["fix_address"], "details": {"landmark": "post office"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "शिव मंदिर के पास", "expect": ["fix_address"], "details": {"landmark": "शिव मंदिर"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "सरकारी स्कूल", "expect": ["fix_address"], "details": {"landmark": "सरकारी स्कूल"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "பேருந்து நிலையம்", "expect": ["fix_address"], "details": {"landmark": "பேருந்து நிலையம்"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "முருகன் கோவில் அருகில்", "expect": ["fix_address"], "details": {"landmark": "முருகன் கோவில்"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "pillaiyar kovil pakkathula", "expect": ["fix_address"], "details": {"landmark": "pillaiyar kovil"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "ration kadai", "expect": ["fix_address"], "details": {"landmark": "ration kadai"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "Dominos", "expect": ["fix_address"], "details": {"landmark": "Dominos"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "lake view apartments", "expect": ["fix_address"], "details": {"landmark": "lake view apartments"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "police station", "expect": ["fix_address"], "details": {"landmark": "police station"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "gurudwara", "expect": ["fix_address"], "details": {"landmark": "gurudwara"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "main road signal", "expect": ["fix_address"], "details": {"landmark": "main road signal"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "anganwadi", "expect": ["fix_address"], "details": {"landmark": "anganwadi"}}
+{"part": "landmark", "asked": {"kind": "address", "missing": ["landmark"]}, "text": "old bus stand", "expect": ["fix_address"], "details": {"landmark": "old bus stand"}}
