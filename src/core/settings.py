@@ -25,6 +25,7 @@ class Settings:
     jobs_enabled: bool = True
     fakes: frozenset[str] = frozenset()
     turn_deadline_s: float = 25
+    hook_deadline_s: float = 65  # a tester may use up one key's calls, and the next is free after up to 61 s
     reminder_min: float = 45
     handoff_min: float = 45
     stop_popup_s: float = 10
@@ -68,7 +69,7 @@ def load(env: dict[str, str] | None = None) -> Settings:
     for name in ("eval_enabled", "poll_enabled", "jobs_enabled"):
         if env.get(name.upper()):
             kw[name] = env[name.upper()].lower() in ("1", "true", "yes", "on")
-    for name in ("turn_deadline_s", "reminder_min", "handoff_min", "stop_popup_s"):
+    for name in ("turn_deadline_s", "hook_deadline_s", "reminder_min", "handoff_min", "stop_popup_s"):
         if env.get(name.upper()):
             kw[name] = float(env[name.upper()])
     for name in ("cost_chat_inr", "cost_handoff_inr"):

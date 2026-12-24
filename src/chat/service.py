@@ -178,9 +178,10 @@ class ChatService:
         return mine.result
 
     def lease(self, conversation_id: UUID, wait_s: float):
-        return conversations.lease(
-            self.ctx.db, self.ctx.clock, conversation_id, uuid4().hex, max(0.0, wait_s)
-        )
+        """Waits up to `wait_s` for the chat, and holds it longer than one turn can take."""
+        wait_s = max(0.0, wait_s)
+        hold_s = max(40.0, wait_s + 15)
+        return conversations.lease(self.ctx.db, self.ctx.clock, conversation_id, uuid4().hex, wait_s, hold_s)
 
     def _busy(self, conversation_id: UUID, key: str = "busy") -> TurnResult:
         with self.ctx.db.tx() as conn:

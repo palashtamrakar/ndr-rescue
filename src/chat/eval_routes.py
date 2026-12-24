@@ -32,7 +32,7 @@ def build(ctx) -> APIRouter:
             raise HTTPException(401, "the TMS key was refused")
         if not awb or not awb.isascii() or not awb.isprintable():
             raise HTTPException(404, "no such shipment")
-        deadline = time.monotonic() + ctx.settings.turn_deadline_s
+        deadline = time.monotonic() + ctx.settings.hook_deadline_s
         with ctx.db.tx() as conn:
             tenant = ensure_tenant(conn, ctx.box, key, "eval")  # saved encrypted. Never logged
         ndr, ship = _read(ctx, tenant, awb, deadline)
@@ -42,7 +42,7 @@ def build(ctx) -> APIRouter:
 
     @router.post("/api/eval/conversations/{conversation_id}/messages")
     def message(conversation_id: str, body: Say) -> dict:
-        deadline = time.monotonic() + ctx.settings.turn_deadline_s
+        deadline = time.monotonic() + ctx.settings.hook_deadline_s
         cid = _find(ctx, conversation_id)
         result = ctx.chat.handle_customer_message(cid, body.text, deadline=deadline)
         return {"messages": _texts(ctx, cid, result)}

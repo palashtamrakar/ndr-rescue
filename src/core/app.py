@@ -5,6 +5,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from anyio import to_thread
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
@@ -14,6 +15,7 @@ from core.jobs import Runner
 from core.secrets import ensure_tenant
 
 web = logging.getLogger("web")
+WEB_THREADS = 100
 
 
 def create_app(ctx: context.Context | None = None) -> FastAPI:
@@ -37,6 +39,8 @@ def create_app(ctx: context.Context | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await run_in_threadpool(start)
+        # A test hook may wait a minute for a free courier call. The console and /healthz must not wait with it
+        to_thread.current_default_thread_limiter().total_tokens = WEB_THREADS
         yield
         await run_in_threadpool(stop)
 
