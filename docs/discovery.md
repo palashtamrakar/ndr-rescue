@@ -55,7 +55,8 @@
 | Slot, address, online payment, return, STOP | Open questions: a wrong change costs more than a stiff reply |
 | Changes after a booking go to the desk | Automatic rebooking: the TMS has no reschedule call |
 | One reminder after 45 minutes, then the desk | More reminders: "We don't spam" |
-| Desk screen, takeover, timeline, numbers | Voice calls: regulated, and not needed for the pilot |
+| Desk screen, takeover, timeline, numbers | Phone calls to customers: regulated, and not needed for the pilot |
+| Audio calls from the chat page to the desk, when the customer taps the button | Recording or reading what was said |
 
 ## Risks
 

@@ -95,4 +95,15 @@ def test_brands_and_phrases_are_well_formed():
     b = Brands()
     assert b.get("boAt").tone == "friendly" and b.get("never heard of it").tone == "formal"
     assert not b.get("Bombay Shaving Co").show_item and set(b.get(None).languages) == set(LANGS)
-    assert len(reader.PHRASES) >= 30 and len(EVENT_KINDS) == 23
+    assert len(reader.PHRASES) >= 30 and len(EVENT_KINDS) == 26
+
+
+def test_ice_servers_are_checked_at_the_start():
+    env = {k: "x" for k in settings.REQUIRED}
+    good = '[{"urls": "turn:relay.test", "username": "u", "credential": "s3cret"}]'
+    loaded = settings.load({**env, "ICE_SERVERS": good, "CALLS_ENABLED": "false"})
+    assert loaded.ice_servers[0]["urls"] == "turn:relay.test" and not loaded.calls_enabled
+    assert "s3cret" not in repr(loaded)
+    for bad in ("stun:x", "{}", '["stun:x"]', '[{"url": "stun:x"}]'):
+        with pytest.raises(SystemExit):
+            settings.load({**env, "ICE_SERVERS": bad})

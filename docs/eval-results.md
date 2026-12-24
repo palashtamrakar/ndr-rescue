@@ -65,12 +65,17 @@ More numbers are in [classifier/RESULTS.md](../classifier/RESULTS.md).
 
 ## Automatic tests
 
-1,004 tests pass: reader 135, courier 108, chat 594, console 94, shared code and whole app 73. Eight of the reader's need private files and are skipped elsewhere.
+1,026 tests pass: reader 135, courier 108, chat 607, console 102, shared code and whole app 74. Eight of the reader's need private files and are skipped elsewhere.
+
+## Audio calls
+
+`tools/call_check.mjs` made real calls between two separate Chrome windows on one Mac, with Chrome's test microphone. Each side measured sound arriving from the other. Mute silenced it, hanging up and a typed STOP ended the call at both ends, and an unanswered call went to the desk after 49 seconds.
 
 ## Not tested
 
 - **Real customers.**
 - **The wording**, by a native speaker, in any of the five languages.
+- **Calls between two networks, on a phone, or in a browser other than Chrome.**
 - **The deployed app.** Everything ran on one Mac.
 - **Many operators at once.**
 

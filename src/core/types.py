@@ -46,6 +46,7 @@ EVENT_KINDS = {
     "stop_requested", "stop_overridden",
     "customer_message", "bot_message", "operator_message", "handed_to_desk",                    # core
     "taken_over", "handed_back", "operator_action", "flagged", "labelled", "chat_opened",       # ops
+    "call_started", "call_answered", "call_ended",                                              # core
 }  # fmt: skip
 
 

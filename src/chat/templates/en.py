@@ -120,4 +120,13 @@ TEXT = {
     "page_type": "Type a message",
     "page_send": "Send",
     "page_failed": "Not sent. Tap to try again.",
+    # audio calls
+    "page_call": "Call us",
+    "page_call_wait": "Calling our team…",
+    "page_call_on": "You are on a call with our team. It is not recorded.",
+    "page_call_end": "End call",
+    "page_call_missed": "No one could answer. Our team will reply here.",
+    "page_call_over": "The call has ended.",
+    "page_call_mic": "Please allow the microphone, then call again.",
+    "page_call_failed": "The call did not connect. Please write to us here.",
 }

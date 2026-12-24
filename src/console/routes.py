@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from console import actions, labels, metrics, overrides, purge, queries, takeover, timeline
+from console import actions, calling, labels, metrics, overrides, purge, queries, takeover, timeline
 from console.auth import (
     COOKIE,
     LIFETIME,
@@ -27,7 +27,7 @@ from console.auth import (
     same_origin,
     sign,
 )
-from core import events
+from core import calls, events
 from core.context import Context
 from core.types import Op
 
@@ -58,6 +58,14 @@ class Booking(Epoch):
     op: Op
     payload: dict = Field(default_factory=dict)
     agreed: bool = False
+
+
+class Answer(BaseModel):
+    sdp: str = Field(max_length=calls.MAX_TEXT)
+
+
+class Ended(BaseModel):
+    failed: bool = False
 
 
 class Flag(BaseModel):
@@ -178,6 +186,7 @@ def router(ctx: Context) -> APIRouter:
                 "options": queries.options(conn),
                 "me": {"name": session.name, "role": session.role},
                 "my_stops": queries.my_stops(conn, session),
+                "calls": queries.ringing(conn, session, ctx.clock.now()),
                 "unseen_overrides": overrides.unseen(conn) if session.manager else 0,
                 "now": ctx.clock.now().isoformat(),
             }
@@ -259,6 +268,23 @@ def router(ctx: Context) -> APIRouter:
     def override_report() -> dict:
         with ctx.db.tx() as conn:
             return overrides.report(conn)
+
+    # ---- audio calls
+    @api.get("/calls/{call_id}")
+    def call_look(call_id: UUID) -> dict:
+        return calling.look(ctx, call_id)
+
+    @api.post("/conversations/{conversation_id}/calls/{call_id}/answer")
+    def call_answer(conversation_id: UUID, call_id: UUID, body: Answer, session: Who) -> dict:
+        return calling.answer(ctx, session, conversation_id, call_id, body.sdp)
+
+    @api.post("/conversations/{conversation_id}/calls/{call_id}/beat")
+    def call_beat(conversation_id: UUID, call_id: UUID, session: Who) -> dict:
+        return calling.beat(ctx, session, conversation_id, call_id)
+
+    @api.post("/conversations/{conversation_id}/calls/{call_id}/end")
+    def call_end(conversation_id: UUID, call_id: UUID, body: Ended, session: Who) -> dict:
+        return calling.end(ctx, session, conversation_id, call_id, body.failed)
 
     @api.post("/override-switch")
     def override_switch(body: Switch, session: Boss) -> dict:

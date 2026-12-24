@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
-from core import events, handoffs, jobs
+from core import calls, events, handoffs, jobs
 from core.clock import Clock
 from core.db import Database
 from core.secrets import Secrets, new_token
@@ -20,6 +20,7 @@ FIELDS = {
 }  # fmt: skip
 CHAT_JOBS = ("first_contact", "reminder", "silent_handoff", "stop_popup")
 OPT_OUT_BACKUP = timedelta(minutes=1)  # the caller of suppress() tells the TMS well before this
+URGENT = ("stop_check", "write_unknown", "write_rejected")  # a call does not replace these desk reasons
 SETTLED = ("BOOKED", "RETURNING", "CLOSED_POLITELY", "OPTED_OUT")
 
 
@@ -243,6 +244,7 @@ def suppress(conn: Connection, conversation_id: UUID, by: str, now: datetime, sc
             (now, cid),
         )
         jobs.cancel(conn, cid, CHAT_JOBS)
+        calls.end(conn, cid, "stop", now)
         handoffs.close(conn, cid, now)
         events.record(conn, "opted_out", now, cid, actor=by)
         if cid != conversation_id:
@@ -264,6 +266,9 @@ def change_owner(
     ).rowcount
     if not changed:
         return False
+    call = calls.current(conn, conversation_id)
+    if call and call["state"] == "live" and call["answered_by"] != owner:
+        calls.end(conn, conversation_id, "handover", now)
     if owner == "bot":
         handoffs.close(conn, conversation_id, now)
         events.record(conn, "handed_back", now, conversation_id, actor="operator")
@@ -303,6 +308,7 @@ def request_stop(conn: Connection, conversation_id: UUID, now: datetime, popup_s
     if changed:
         jobs.schedule(conn, "stop_popup", now + timedelta(seconds=popup_s), conversation_id, priority=0)
         events.record(conn, "stop_requested", now, conversation_id, actor="customer")
+        calls.end(conn, conversation_id, "stop", now)
     return bool(changed)
 
 
@@ -332,6 +338,60 @@ def override_stop(conn: Connection, conversation_id: UUID, by: str, now: datetim
         if other["owner"] == "bot" and other["phase"] not in SETTLED:
             _only_people_may_write(conn, other["id"], now)
     return True
+
+
+def may_talk(conn: Connection, conv: dict) -> bool:
+    """May a person speak with this customer? The same STOP rules as for a message from a person."""
+    if conv["suppressed"] or conv["stop_requested_at"] or stop_waits_elsewhere(conn, conv["id"]):
+        return False
+    return override_allowed(conn) or not overridden_by(conn, conv["id"])
+
+
+def start_call(conn: Connection, conversation_id: UUID, offer: str, now: datetime) -> UUID | None:
+    """The customer rings the desk. None if a STOP stands in the way. The chat goes on as before until somebody
+    answers, so a tap by mistake costs nothing."""
+    if not may_talk(conn, lock(conn, conversation_id)):
+        return None
+    calls.end(conn, conversation_id, "customer", now, actor="customer")  # their page was opened again
+    call_id = calls.ring(conn, conversation_id, offer, now)
+    jobs.schedule(conn, "call_watch", now + calls.WATCH, conversation_id, priority=1)
+    return call_id
+
+
+def answer_call(
+    conn: Connection, conversation_id: UUID, call_id: UUID, answer: str, by: str, now: datetime
+) -> bool:
+    """An operator picks up, which also gives them the chat. False if it stopped ringing, somebody else was
+    first or has the chat, or a STOP stands in the way."""
+    conv, call = lock(conn, conversation_id), calls.current(conn, conversation_id)
+    if call is None or call["id"] != call_id or call["state"] != "ringing" or not may_talk(conn, conv):
+        return False
+    if conv["owner"] not in ("bot", by) or conv["stop_override_by"] not in (None, by):
+        return False
+    if conv["owner"] == "bot":
+        _wants_a_person(conn, conv, now)
+        change_owner(conn, conversation_id, by, conv["owner_epoch"], now)
+    calls.connect(conn, call, answer, by, now)
+    return True
+
+
+def watch_call(conn: Connection, conversation_id: UUID, now: datetime) -> str | None:
+    """Ends a call nobody answered, or one with a page gone. Returns why it ended, 'open' while it goes on, or
+    None if there is none. A missed call goes to the desk, so somebody writes back."""
+    conv, call = lock(conn, conversation_id), calls.current(conn, conversation_id)
+    if call is None:
+        return None
+    why = calls.over(call, now)
+    if why:
+        calls.end(conn, conversation_id, why, now)
+    if why == "missed":
+        _wants_a_person(conn, conv, now)
+    return why or "open"
+
+
+def _wants_a_person(conn: Connection, conv: dict, now: datetime) -> None:
+    if conv["desk_reason"] not in URGENT:
+        handoffs.open(conn, conv["id"], "asked_human", now)
 
 
 def apply_write(conn: Connection, conversation_id: UUID, op: str, result: WriteResult, now: datetime) -> None:

@@ -13,7 +13,8 @@ It was built for the Dellivery pilot in the India AI Open hackathon. *NDR* means
 | 300 sample chats, whole app | 300 right, 130 of 130 different ones |
 | The same with about 15% of courier calls failing, ten times | 3,000 of 3,000 right, **no parcel booked twice** |
 | Five whole chats on the real sandbox | 5 right |
-| Automatic tests | 1,004 pass |
+| Automatic tests | 1,026 pass |
+| A real call between two Chrome windows | Sound measured both ways |
 
 **Accuracy with real customers is unknown.** The rules were built from the sample chats, and no real reply has been tested. Details are in [docs/eval-results.md](docs/eval-results.md).
 
@@ -65,7 +66,7 @@ Fill in `.env`. A sandbox key comes from `POST /v1/sandbox/tenants` on the couri
 | `http://localhost:8010/healthz` | Health check |
 | `POST /api/eval/conversations` | The organisers' test routes, open when `EVAL_ENABLED=true` |
 
-With `POLL_ENABLED=true`, the app loads failed deliveries from the courier system and starts chats. Each chat has a link, "Open the customer page", where you can answer as the customer.
+With `POLL_ENABLED=true`, the app loads failed deliveries from the courier system and starts chats. Each chat has a link, "Open the customer page", where you can answer as the customer. **Call us** on that page rings the console.
 
 ### Without the real courier system
 
@@ -83,6 +84,8 @@ PYTHONPATH=. .venv/bin/python -m tools.fake_tms --port 8020 --ndrs ndrs.jsonl --
 
 It makes its own database and removes it afterwards. The reader's tests take about a minute.
 
+`tools/call_check.mjs` makes a real audio call between two test Chrome windows, with the app running on invented data. How to start it is at the top of the file.
+
 ## What is where
 
 | Folder | Holds |
@@ -93,7 +96,7 @@ It makes its own database and removes it afterwards. The reader's tests take abo
 | `src/chat` | The conversation, templates and customer page |
 | `src/console` | The desk's console and the numbers |
 | `classifier` | The small model, its training rows and script |
-| `tools` | The fake courier system and the replay of the sample chats |
+| `tools` | The fake courier system, the replay of the sample chats and the call check |
 
 ## Documents
 
@@ -110,6 +113,7 @@ It makes its own database and removes it afterwards. The reader's tests take abo
 - **"Rescued" means booked, not delivered.** The courier system has not shown us a delivered status.
 - **Costs use assumed prices:** INR 0.82 a chat and INR 12 a handoff.
 - **Customers do not get the link by themselves.** Real sending needs an approved WhatsApp account.
+- **Audio calls were tested on one computer only.** Between two networks they need https and a relay service (see the [runbook](docs/runbook.md)). They are not phone calls: the customer must have the chat page open.
 - **All operators share one password.** The name in a report is the name they typed.
 - **Some limits inside the reader were chosen partly on held-back rows** from two datasets we may not publish, so its scores on those rows look better than they are.
 

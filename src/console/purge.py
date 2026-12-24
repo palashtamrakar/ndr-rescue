@@ -45,7 +45,15 @@ def purge(ctx: Context) -> datetime:
                 {"ids": ids},
             )
             # Each table before the one it points to.
-            for table in ("message_reading", "tms_write", "proposal", "message", "handoff", "event"):
+            for table in (
+                "message_reading",
+                "voice_call",
+                "tms_write",
+                "proposal",
+                "message",
+                "handoff",
+                "event",
+            ):
                 conn.execute(f"DELETE FROM {table} WHERE conversation_id = ANY(%s)", (ids,))
             conn.execute("DELETE FROM conversation WHERE id = ANY(%s)", (ids,))
         conn.execute("DELETE FROM event WHERE conversation_id IS NULL AND at < %s", (cutoff,))

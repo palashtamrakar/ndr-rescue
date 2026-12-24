@@ -1,7 +1,8 @@
 "use strict";
 // The customer's chat. Text from the server is only ever added as text, never as HTML.
 
-const url = "/api/chat/" + encodeURIComponent(location.pathname.split("/")[2]) + "/messages";
+const home = "/api/chat/" + encodeURIComponent(location.pathname.split("/")[2]);
+const url = home + "/messages";
 const LANG = { hinglish: "hi-Latn", tanglish: "ta-Latn" };
 const $ = (id) => document.getElementById(id);
 const log = $("log"), box = $("box"), choices = $("choices"), scroller = $("scroll");
@@ -101,6 +102,10 @@ function dress(data) {
   box.placeholder = words.type;
   box.setAttribute("aria-label", words.type);
   $("send").setAttribute("aria-label", words.send);
+  servers = data.call && data.call.servers;
+  $("call-label").textContent = words.call;
+  $("call-end").textContent = words.call_end;
+  $("call").hidden = !servers || Boolean(call) || !AudioCall.possible();
 }
 
 function newId() {
@@ -164,6 +169,92 @@ box.addEventListener("keydown", (event) => {
     $("form").requestSubmit();
   }
 });
+
+// ---- Audio calls. The customer rings, and somebody at the desk picks up in the console.
+let servers = null, call = null, barTimer;
+
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+function tell(path, body, last) {
+  return fetch(home + "/call" + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {}),
+    keepalive: Boolean(last), // still sent if the page is being closed
+  });
+}
+
+function bar(text, open) {
+  clearTimeout(barTimer);
+  $("callbar").hidden = false;
+  $("call-text").textContent = text;
+  $("call-time").textContent = "";
+  $("call-end").hidden = !open;
+  if (!open) barTimer = setTimeout(() => { $("callbar").hidden = true; }, 8000);
+}
+
+function finish(text, why) {
+  const old = call;
+  call = null;
+  old.audio.close();
+  clearInterval(old.clock);
+  if (why && old.id) tell("/" + old.id + "/end", { failed: why === "failed" }, true).catch(() => {});
+  bar(text, false);
+  poll();
+}
+
+async function ring() {
+  const mine = call = {};
+  mine.audio = new AudioCall(servers, {
+    connected: () => {
+      if (mine.clock) return; // it can drop for a moment and come back
+      const from = Date.now();
+      bar(words.call_on, true);
+      mine.clock = setInterval(() => {
+        const s = Math.floor((Date.now() - from) / 1000);
+        $("call-time").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+      }, 1000);
+    },
+    failed: () => call === mine && finish(words.call_failed, "failed"),
+  });
+  $("call").hidden = true;
+  bar(words.call_wait, true);
+  try {
+    const sdp = await mine.audio.offer();
+    if (call !== mine) return;
+    const answer = await tell("", { sdp });
+    if (!answer.ok) throw new Error("refused");
+    mine.id = (await answer.json()).id;
+    if (call !== mine) await tell("/" + mine.id + "/end", {}); // hung up a moment ago
+    while (call === mine) {
+      await follow(mine);
+      await wait(mine.answered ? 3000 : 1000);
+    }
+  } catch (error) {
+    if (call === mine) finish(error.microphone ? words.call_mic : words.call_failed, "failed");
+  }
+}
+
+async function follow(mine) {
+  let now;
+  try {
+    const answer = await tell("/" + mine.id + "/beat");
+    if (!answer.ok) return;
+    now = await answer.json();
+  } catch {
+    return; // no network: the next round tries again
+  }
+  if (call !== mine) return;
+  if (now.state === "ended") finish(now.missed ? words.call_missed : words.call_over);
+  else if (now.state === "live" && !mine.answered) {
+    mine.answered = true;
+    await mine.audio.accept(now.answer);
+  }
+}
+
+$("call").addEventListener("click", ring);
+$("call-end").addEventListener("click", () => call && finish(words.call_over, "customer"));
+window.addEventListener("pagehide", () => call && finish(words.call_over, "customer"));
 
 poll().then(down);
 setInterval(poll, 2000);

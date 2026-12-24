@@ -1,5 +1,6 @@
 """Settings from the environment, or from .env on a laptop. Never print this object's secrets."""
 
+import json
 import os
 from dataclasses import dataclass, field
 from datetime import time
@@ -35,6 +36,8 @@ class Settings:
     opt_out_scope: str = "person"  # person | shipment. Test-hook chats always use shipment
     reader_mode: str = "normal"  # normal | ask_only
     ai_fallback: str = "off"  # off | recorded | live
+    calls_enabled: bool = True
+    ice_servers: tuple[dict, ...] = field(default=(), repr=False)  # may hold a relay password
     keep_days: int = 365
     cost_chat_inr: float = 0.82  # assumed, see docs/system-design.md section 13
     cost_handoff_inr: float = 12
@@ -59,6 +62,23 @@ def read_env_file(path: Path) -> dict[str, str]:
     return {k.strip(): v.split(" #")[0].strip() for k, v in pairs}
 
 
+def _ice_servers(text: str) -> tuple[dict, ...]:
+    """What browsers need to find each other across networks, in the shape they expect it."""
+    try:
+        servers = json.loads(text)
+        good = isinstance(servers, list) and all(
+            isinstance(s.get("urls"), str | list) and set(s) <= {"urls", "username", "credential"}
+            for s in servers
+        )
+    except ValueError, AttributeError:
+        good = False
+    if not good:
+        raise SystemExit(
+            'ICE_SERVERS must look like [{"urls": "stun:stun.example.com"}]. See docs/runbook.md'
+        )
+    return tuple(servers)
+
+
 def load(env: dict[str, str] | None = None) -> Settings:
     env = {**read_env_file(ROOT / ".env"), **os.environ} if env is None else env
     missing = [k for k in REQUIRED if not env.get(k)]
@@ -66,7 +86,7 @@ def load(env: dict[str, str] | None = None) -> Settings:
         raise SystemExit(f"Missing settings: {', '.join(missing)}. See .env.example")
     kw: dict = {k.lower(): env[k] for k in REQUIRED}
     kw["database_url"] = kw["database_url"].replace("postgres://", "postgresql://", 1)
-    for name in ("eval_enabled", "poll_enabled", "jobs_enabled"):
+    for name in ("eval_enabled", "poll_enabled", "jobs_enabled", "calls_enabled"):
         if env.get(name.upper()):
             kw[name] = env[name.upper()].lower() in ("1", "true", "yes", "on")
     for name in ("turn_deadline_s", "hook_deadline_s", "reminder_min", "handoff_min", "stop_popup_s"):
@@ -77,6 +97,8 @@ def load(env: dict[str, str] | None = None) -> Settings:
             kw[name] = float(env[name.upper()])
     if env.get("KEEP_DAYS"):
         kw["keep_days"] = int(env["KEEP_DAYS"])
+    if env.get("ICE_SERVERS"):
+        kw["ice_servers"] = _ice_servers(env["ICE_SERVERS"])
     if env.get("SLOT_STARTS"):  # 09:00,13:00,17:00
         hours = [time.fromisoformat(x.strip()) for x in env["SLOT_STARTS"].split(",")]
         kw["slot_starts"] = dict(zip(("morning", "afternoon", "evening"), hours, strict=True))

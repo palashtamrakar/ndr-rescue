@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NDR desk</title>
   <link rel="stylesheet" href="/ops/static/app.css">
+  <script src="/call.js" defer></script>
   <script src="/ops/static/app.js" defer></script>
 </head>
 <body class="desk">
@@ -144,6 +145,8 @@
       <button type="button" id="popup-close">Close</button>
     </div>
   </div>
+
+  <div id="calls" class="calls" role="region" aria-label="Calls" hidden></div>
 
   <div id="toast" class="toast" role="status" hidden></div>
 </body>

@@ -3,7 +3,7 @@
 import threading
 import time
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter
@@ -11,7 +11,7 @@ from psycopg import Connection
 
 from chat import chat_routes, engine, eval_routes, questions, readings, reminders, stop, templates, words
 from chat.engine import CheckPincode, Commit, Decision, Heard, PincodeChecked, View, Written
-from core import conversations, events, handoffs, jobs, messages, proposals
+from core import calls, conversations, events, handoffs, jobs, messages, proposals
 from core.clock import IST
 from core.types import BotMessage, CourierDown, NotFound, Question, Reading, TurnResult, WriteResult
 
@@ -111,7 +111,23 @@ class ChatService:
         return router
 
     def job_handlers(self) -> dict:
-        return {**reminders.handlers(self), "stop_popup": lambda job: stop.popup_over(self, job)}
+        return {
+            **reminders.handlers(self),
+            "stop_popup": lambda job: stop.popup_over(self, job),
+            "call_watch": self._watch_call,
+        }
+
+    def _watch_call(self, job: dict) -> datetime | None:
+        """Looks at a call every few seconds until it is over. A missed one gets a line in the chat, so the
+        customer knows that somebody will write."""
+        cid, now = job["conversation_id"], self.ctx.clock.now()
+        with self.ctx.db.tx() as conn:
+            state = conversations.watch_call(conn, cid, now)
+            if state == "missed":
+                lang = conversations.get(conn, cid)["language"]
+                text = templates.FILES[lang].TEXT["page_call_missed"]
+                messages.send(conn, cid, text, now, template_id="call_missed", language=lang)
+        return now + calls.WATCH if state == "open" else None
 
     # ---- 2. Reading
     def _read(self, conv: dict, row: dict) -> Reading:

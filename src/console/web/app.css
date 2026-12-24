@@ -178,3 +178,13 @@ tr.unseen { background: var(--red-bg); }
 .switch { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 18px; max-width: 640px; }
 .switch p { margin: 0 0 8px; }
 .switch button + p { margin: 8px 0 0; }
+
+/* Audio calls: bottom right, clear of the STOP pop-up */
+.calls { position: fixed; right: 16px; bottom: 16px; z-index: 9; width: min(350px, calc(100vw - 32px)); display: grid; gap: 8px; }
+.call { background: var(--surface); border: 2px solid var(--accent); border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, .22); padding: 11px 14px; }
+.call.on { border-color: var(--green); }
+.call .line { display: flex; justify-content: space-between; gap: 8px; }
+.call .line strong { font-size: 15px; }
+.call p { margin: 3px 0 0; }
+.call .actions { display: flex; gap: 6px; margin-top: 9px; }
+body:has(#calls:not([hidden])) .tab { padding-bottom: 280px; } /* so the booking form can be scrolled clear of it */

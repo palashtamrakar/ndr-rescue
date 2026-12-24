@@ -32,12 +32,28 @@ Ctrl+C stops it. Stopping is safe at any moment: unfinished changes and reminder
 
 1. All tests pass, and `python scripts/check_public.py` finds nothing private.
 2. Set `OPS_PASSWORD`, `MANAGER_PASSWORD` and `TMS_API_KEY` in Render. It makes the other secrets itself.
-3. Deploy, then check `/healthz`.
-4. Hold one chat on a sandbox parcel and look at its timeline.
+3. For audio calls, set `ICE_SERVERS` (below).
+4. Deploy, then check `/healthz`.
+5. Hold one chat on a sandbox parcel and look at its timeline.
+6. Make one call from a phone on mobile data to a console on another network.
 
 **To undo a release**, redeploy the last good commit. Tables only ever gain columns, so old code runs on a new database.
 
 `APP_SECRET` encrypts the stored courier keys. **If it changes, those keys can no longer be read** and everyone must log in again.
+
+## Audio calls
+
+Customers can only call from an https page, and somebody must have the console open in a visible tab. Browsers slow down hidden tabs, so a ring can be missed there.
+
+`ICE_SERVERS` helps two browsers find each other. Without it, calls connect only inside one network. Get a STUN and TURN (relay) address from a provider, and set it on one line:
+
+```
+[{"urls": "stun:stun.example.com:3478"}, {"urls": "turn:turn.example.com:3478", "username": "...", "credential": "..."}]
+```
+
+Every customer page receives this relay password, so use an account that is only for this and has a spending limit.
+
+**Calls ring but do not connect:** the relay is missing, wrong or used up. Chat still works. `CALLS_ENABLED=false` hides the button.
 
 ## Settings for a bad day
 
@@ -46,6 +62,7 @@ Ctrl+C stops it. Stopping is safe at any moment: unfinished changes and reminder
 | `READER_MODE=ask_only` | The bot acts only on picked numbers, not on free text. STOP still works. Use it if the reader misreads people |
 | `POLL_ENABLED=false` | No new failed deliveries are picked up. Open chats go on |
 | `EVAL_ENABLED=false` | Closes the two test routes. Do this before real customers |
+| `CALLS_ENABLED=false` | Hides the call button. A call that is already on goes on |
 | `JOBS_ENABLED=false` | Stops first messages and reminders, **and also** the job that finishes unconfirmed changes. Use it only for a short time |
 
 Each needs a restart.

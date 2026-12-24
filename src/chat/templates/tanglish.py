@@ -111,4 +111,13 @@ TEXT = {
     "page_type": "Message type pannunga",
     "page_send": "Anuppu",
     "page_failed": "Anuppala. Marubadiyum anuppa tap pannunga.",
+    # audio calls
+    "page_call": "Call pannunga",
+    "page_call_wait": "Enga team ku call pogudhu…",
+    "page_call_on": "Enga team call la irukanga. Indha call record aagala.",
+    "page_call_end": "Call ah mudikka",
+    "page_call_missed": "Ippo yaaralayum call edukka mudiyala. Enga team inga ye reply pannuvanga.",
+    "page_call_over": "Call mudinjadhu.",
+    "page_call_mic": "Microphone ah allow pannitu, marubadiyum call pannunga.",
+    "page_call_failed": "Call connect aagala. Please inga ezhudhunga.",
 }

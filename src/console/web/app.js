@@ -35,6 +35,7 @@ const S = {
   selected: null, chat: null, tab: 'card', drafts: new Map(), drawn: {},
   popup: null, // the chat whose STOP pop-up is showing
   deadline: 0,
+  call: null, ringing: [], // the audio call I am on, and the ones waiting for somebody
 };
 
 async function api(path, body) {
@@ -126,6 +127,8 @@ async function loadList() {
   drawFilters(data.options);
   drawHeader(data);
   drawList(data);
+  S.ringing = data.calls;
+  drawCalls();
   const stops = data.my_stops; // my own chat with a STOP waiting comes to the front, wherever I am
   if (stops.length && (S.view !== 'chats' || !stops.includes(S.selected))) {
     select(stops.includes(S.selected) ? S.selected : stops[0]);
@@ -273,7 +276,7 @@ function twice(label, question, run, props) {
 
 function drawHead(data) {
   const c = data.chat;
-  if (!changed('head', [c, data.customer, Boolean(data.stop)])) return;
+  if (!changed('head', [c, data.customer, Boolean(data.stop), data.call])) return;
   const button = (label, run, props) => el('button', { type: 'button', onclick: run, ...props }, label);
   const epoch = () => ({ epoch: S.chat.chat.epoch });
   const actions = [];
@@ -314,7 +317,8 @@ function drawHead(data) {
       c.test && chip('Test', 'blue'),
       chip(c.desk_reason ? words('desk_reason', c.desk_reason) : words('state', c.phase),
         c.desk_reason ? 'amber' : ''),
-      chip(c.owner ? (c.mine ? 'You have it' : `${c.owner} has it`) : 'Bot has it', c.owner ? 'blue' : '')),
+      chip(c.owner ? (c.mine ? 'You have it' : `${c.owner} has it`) : 'Bot has it', c.owner ? 'blue' : ''),
+      data.call && chip(data.call.by ? `On a call with ${data.call.by}` : 'Calling now', 'green')),
     el('div', { class: 'actions' }, actions));
 }
 
@@ -601,6 +605,125 @@ async function answerStop(path, done) {
   refreshList();
 }
 
+/* ---------- audio calls ---------- */
+
+const TITLE = document.title;
+const CALL_OVER = {
+  customer: 'The customer hung up.',
+  stop: 'The customer asked to stop, so the call was ended.',
+  handover: 'This chat was handed over, so the call was ended.',
+  lost: 'The connection to the customer was lost.',
+  failed: 'The call did not connect. Write to the customer instead.',
+};
+
+function drawCalls() {
+  const mine = S.call;
+  const waiting = S.ringing.filter((r) => r.id !== mine?.id);
+  document.title = waiting.length && !mine ? `Call from ${waiting[0].name || 'a customer'}` : TITLE;
+  if (waiting.length && !mine) ringTone();
+  if (!changed('calls', [mine && [mine.id, mine.live, mine.muted], waiting])) return;
+  const possible = AudioCall.possible();
+  $('calls').hidden = !mine && !waiting.length;
+  $('calls').replaceChildren(
+    ...(mine ? [el('div', { class: 'call on' },
+      el('div', { class: 'line' }, el('strong', {}, `${mine.live ? 'On a call with' : 'Connecting to'} ${mine.name}`),
+        el('span', { id: 'call-time', class: 'age' })),
+      el('p', { class: 'note' }, 'Not recorded. If they ask to stop, press Opt out: it ends the call too.'),
+      el('div', { class: 'actions' },
+        el('button', { type: 'button', onclick: () => {
+          mine.muted = !mine.muted;
+          mine.audio?.mute(mine.muted);
+          drawCalls();
+        } }, mine.muted ? 'Unmute' : 'Mute'),
+        el('button', { type: 'button', class: 'danger', onclick: () => hangUp('Call ended.', {}) }, 'End call')))] : []),
+    ...waiting.map((r) => el('div', { class: 'call' },
+      el('div', { class: 'line' }, el('strong', {}, `${r.name || 'A customer'} is calling`)),
+      el('p', { class: 'note' }, `${r.awb} · ${r.brand} · ${r.language}`),
+      r.kept_for && el('p', { class: 'note' }, `${r.kept_for} has this chat, so only they can answer.`),
+      !possible && el('p', { class: 'note' }, 'This browser cannot take calls here. The console must be open on https.'),
+      el('div', { class: 'actions' },
+        el('button', { type: 'button', class: 'primary', disabled: Boolean(mine || r.kept_for || !possible),
+          onclick: () => answerCall(r) }, 'Answer and take the chat'),
+        el('button', { type: 'button', onclick: () => select(r.conversation_id) }, 'See the chat')))));
+}
+
+let sounds;
+function ringTone() { // two short notes every time the list is read. Browsers allow it after the first click
+  try {
+    sounds ||= new AudioContext();
+    if (sounds.state !== 'running') return;
+    for (const [note, at] of [[660, 0], [880, 0.22]]) {
+      const tone = sounds.createOscillator(), level = sounds.createGain(), from = sounds.currentTime + at;
+      tone.frequency.value = note;
+      level.gain.setValueAtTime(0.12, from);
+      level.gain.exponentialRampToValueAtTime(0.001, from + 0.2);
+      tone.connect(level).connect(sounds.destination);
+      tone.start(from);
+      tone.stop(from + 0.2);
+    }
+  } catch { /* no sound: the panel and the page title still show it */ }
+}
+
+async function answerCall(r) {
+  const mine = S.call = { id: r.id, chat: r.conversation_id, name: r.name || 'the customer' };
+  drawCalls();
+  select(r.conversation_id);
+  try {
+    const { offer, servers } = await api(`/calls/${r.id}`);
+    if (S.call !== mine) return;
+    mine.audio = new AudioCall(servers, {
+      connected: () => {
+        mine.live ||= Date.now();
+        drawCalls();
+      },
+      failed: () => S.call === mine && hangUp(CALL_OVER.failed, { failed: true }, true),
+    });
+    const sdp = await mine.audio.answer(offer);
+    if (S.call !== mine) return;
+    await api(`/conversations/${mine.chat}/calls/${mine.id}/answer`, { sdp });
+    mine.answered = true;
+    if (S.call !== mine) endOnServer(mine, {}); // End was pressed a moment ago
+  } catch (error) {
+    if (S.call === mine) {
+      hangUp(error.microphone ? 'Allow the microphone in the browser, then answer again.' : error.message, null, true);
+    }
+    return;
+  }
+  refreshChat();
+  refreshList();
+  while (S.call === mine) {
+    await new Promise((done) => setTimeout(done, 2000));
+    if (S.call !== mine) return;
+    try {
+      const now = await api(`/conversations/${mine.chat}/calls/${mine.id}/beat`, {});
+      if (now.state === 'ended' && S.call === mine) hangUp(CALL_OVER[now.why] || 'Call ended.', null, now.why !== 'customer');
+    } catch { /* no network: the next round tries again */ }
+  }
+}
+
+function endOnServer(mine, body) {
+  fetch(`/ops/api/conversations/${mine.chat}/calls/${mine.id}/end`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true,
+  }).catch(() => {});
+}
+
+function hangUp(text, tell, bad) {
+  const mine = S.call;
+  S.call = null;
+  mine.audio?.close();
+  if (tell && mine.answered) endOnServer(mine, tell);
+  toast(text, bad);
+  drawCalls();
+  refreshChat();
+  refreshList();
+}
+
+function callClock() {
+  if (!S.call?.live || !$('call-time')) return;
+  const s = Math.floor((Date.now() - S.call.live) / 1000);
+  $('call-time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 /* ---------- numbers ---------- */
 
 function tile(item) {
@@ -816,5 +939,7 @@ $('recheck').addEventListener('click', recheck);
 $('popup-override').addEventListener('click', () => answerStop('/stop-override', 'Override recorded and reported to management.'));
 $('popup-close').addEventListener('click', closePopup);
 setInterval(tick, 200);
+setInterval(callClock, 500);
+window.addEventListener('pagehide', () => { if (S.call?.answered) endOnServer(S.call, {}); });
 
 refreshList();

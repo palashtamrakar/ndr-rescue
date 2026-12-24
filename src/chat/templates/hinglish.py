@@ -113,4 +113,13 @@ TEXT = {
     "page_type": "Message likhiye",
     "page_send": "Bhejein",
     "page_failed": "Nahi gaya. Dobara bhejne ke liye tap kijiye.",
+    # audio calls
+    "page_call": "Call kijiye",
+    "page_call_wait": "Hamari team ko call lag rahi hai…",
+    "page_call_on": "Hamari team call par hai. Yeh call record nahi ho rahi hai.",
+    "page_call_end": "Call khatam karein",
+    "page_call_missed": "Abhi koi call nahi utha paya. Hamari team yahin reply karegi.",
+    "page_call_over": "Call khatam ho gayi.",
+    "page_call_mic": "Please microphone allow kijiye, phir dobara call kijiye.",
+    "page_call_failed": "Call nahi lag payi. Please yahan likhkar bataiye.",
 }

@@ -1,6 +1,6 @@
 """Reads for the live list and the conversation view. Both are polled, so neither calls the courier system."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from psycopg import Connection
@@ -8,7 +8,7 @@ from psycopg import Connection
 from console import words
 from console.auth import Session
 from console.card import UNSETTLED, card
-from core import conversations, dates
+from core import calls, conversations, dates
 from core.clock import IST
 from core.context import Context
 from core.types import DESK_REASONS, LANGS, PHASES, SLOTS
@@ -122,6 +122,22 @@ def my_stops(conn: Connection, session: Session) -> list[str]:
         (session.actor,),
     )
     return [str(r["id"]) for r in rows]
+
+
+def ringing(conn: Connection, session: Session, now: datetime) -> list[dict]:
+    """Customers calling right now, longest first. An operator who has the chat is the only one who may answer."""
+    return [
+        {
+            "id": str(r["id"]),
+            "conversation_id": str(r["conversation_id"]),
+            "awb": r["awb"],
+            "brand": r["brand"],
+            "name": r["customer_name"],
+            "language": words.LANGUAGE[r["language"]],
+            "kept_for": None if r["owner"] in ("bot", session.actor) else words.person(r["owner"]),
+        }
+        for r in calls.ringing(conn, now)
+    ]
 
 
 def shipment_writes(conn: Connection, tenant_ref: str, awb: str) -> list[dict]:
@@ -260,6 +276,7 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
         (conversation_id,),
     ).fetchone()
 
+    call = calls.current(conn, conversation_id)
     stop = None
     if conv["stop_requested_at"] and not conv["suppressed"]:
         total = ctx.settings.stop_popup_s
@@ -320,6 +337,7 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
             "address": {k: address.get(k) or "" for k in ("line1", "landmark", "city", "pincode")},
         },
         "stop": stop,
+        "call": call and {"by": call["answered_by"] and words.person(call["answered_by"])},
         "messages": _messages(conn, conversation_id),
         "card": card(conv, mine, read_back, overrode),
         "reply_locked": why_locked(conn, conv, session),

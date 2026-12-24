@@ -35,6 +35,9 @@ EVENT = {
     "flagged": "Marked: the bot got this wrong",
     "labelled": "A reading was checked",
     "chat_opened": "Chat opened",
+    "call_started": "The customer called",
+    "call_answered": "Call answered",
+    "call_ended": "Call ended",
 }
 COURIER = {
     "DELIVERY_FAILED": "Delivery failed",

@@ -144,6 +144,17 @@ CREATE TABLE IF NOT EXISTS override_switch (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   allowed boolean NOT NULL, changed_by text NOT NULL, changed_at timestamptz NOT NULL);
 
+-- Audio calls from the customer's page. No sound is ever stored. `offer` and `answer` hold network addresses, so
+-- they are emptied when the call ends.
+CREATE TABLE IF NOT EXISTS voice_call (
+  id uuid PRIMARY KEY, conversation_id uuid NOT NULL REFERENCES conversation,
+  state text NOT NULL CHECK (state IN ('ringing','live','ended')),
+  offer text, answer text, answered_by text,                 -- human:<name>
+  started_at timestamptz NOT NULL, answered_at timestamptz, ended_at timestamptz, ended_why text,
+  customer_seen_at timestamptz NOT NULL, operator_seen_at timestamptz);
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_call ON voice_call (conversation_id) WHERE state <> 'ended';
+CREATE INDEX IF NOT EXISTS voice_call_conversation ON voice_call (conversation_id, started_at);
+
 CREATE TABLE IF NOT EXISTS message_reading (                 -- one row per customer message, no text
   message_id uuid PRIMARY KEY REFERENCES message, conversation_id uuid NOT NULL REFERENCES conversation,
   created_at timestamptz NOT NULL DEFAULT now(),

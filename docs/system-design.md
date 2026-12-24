@@ -79,14 +79,14 @@ The orchestrator is this chat. **A part edits only its own files.** If it needs 
 ```
 src/core/     types.py settings.py db.py clock.py dates.py brands.py proposals.py
               messages.py conversations.py jobs.py events.py handoffs.py
-              secrets.py log.py context.py app.py
+              secrets.py log.py context.py app.py calls.py web/call.js
 src/fakes/    reader.py courier.py chat.py console.py seed.py
 src/nlu/      as in final approach.md, section 9
 src/courier/  client.py wire.py limiter.py writes.py poller.py webhook.py
 src/chat/     service.py engine.py questions.py stop.py reminders.py
               chat_routes.py eval_routes.py templates/{en,hi,hinglish,ta,tanglish}.py web/
 src/console/  routes.py auth.py queries.py timeline.py metrics.py takeover.py
-              actions.py labels.py web/
+              actions.py labels.py calling.py web/
 ```
 
 **How parts are joined.** Each part has one entry point, `build(ctx)`. `ctx` holds settings, database, clock and the other parts. The setting `FAKES=reader,courier,chat,console` picks which parts are fake. The join step empties it, with no code change.
@@ -110,6 +110,7 @@ Postgres 17. Times are stored in UTC and shown in India time. The tables are in 
 | `handoff` | Each time a chat goes to the desk | One open handoff per chat |
 | `stop_override` | Each time an operator kept chatting after a STOP | Kept for good. Only the two review fields may change |
 | `override_switch` | Each time a manager allowed or forbade overriding | The newest row counts. No row means forbidden. Kept for good |
+| `voice_call` | One row per audio call: who, when, how long and why it ended | No sound is stored. The two connection texts are emptied when the call ends |
 | `message_reading` | What the reader said about each message, with no text | - |
 
 `event.detail` holds IDs and codes only, never message text, a phone number or an address.
@@ -202,6 +203,7 @@ class Console(Protocol):
 | `messages.save_customer(...)`, `messages.send(..., expected_epoch)` | `send` returns `None` if refused. Both add the timeline event |
 | `conversations.create_for_ndr(...)`, `lock(...)`, `lease(...)`, `update(...)` | One chat per live NDR, one turn at a time. `update` refuses the protected fields |
 | `conversations.suppress(...)`, `request_stop(...)`, `override_stop(...)`, `allow_override(...)`, `change_owner(...)` | The only code that changes STOP and ownership |
+| `conversations.start_call(...)`, `answer_call(...)`, `watch_call(...)` | Audio calls, under the same STOP rules as a message from a person |
 | `conversations.apply_write(...)` | Moves the chat after a write. **Only Courier calls it**, in the transaction that settles the write |
 | `jobs.schedule(...)`, `jobs.cancel(...)`, `handoffs.open(...)`, `events.record(...)` | All inside the caller's transaction |
 
@@ -329,6 +331,7 @@ An operator's booking uses the same function, with `confirmed_by="operator:<name
 | `opt_out_send` | Courier | Saved together with a STOP: at once for the person's other parcels, and after 1 minute for this one in case the app died. No call if the TMS already knows |
 | `opt_out_retry` | Courier | The same start, then every 5 minutes until it works |
 | `poll_latest`, `poll_sweep` | Courier | 1 minute, 10 minutes. Live key only |
+| `call_watch` | Chat | Every 5 seconds while a call is open. Ends one that nobody answered or that lost a page |
 | `purge` | Ops | Daily, after `KEEP_DAYS` |
 
 Each job checks the state again before acting: still the bot's chat, no reply since, not opted out, not settled.
@@ -369,6 +372,7 @@ An override is meant for a misread STOP. It does not change the client's rule: i
 | `POST /api/eval/conversations/{id}/messages` | Chat | Test hook, exact shape below |
 | `GET /c/{token}` | Chat | Customer web chat page |
 | `GET /api/chat/{token}/messages?after={seq}`, `POST /api/chat/{token}/messages` | Chat | The page asks for new messages every 2 seconds |
+| `POST /api/chat/{token}/call`, `/call/{id}/beat`, `/call/{id}/end` | Chat | The customer rings, stays on the call, hangs up |
 | `POST /hooks/tms/{secret}` | Courier | Webhook: save, answer 200, wake the poller |
 | `GET /ops`, `POST /ops/login` | Ops | Console. One shared password plus a name for operators, another for managers |
 | `GET /ops/api/conversations`, `/{id}`, `/{id}/timeline` | Ops | List, view, timeline |
@@ -376,6 +380,7 @@ An override is meant for a misread STOP. It does not change the client's rule: i
 | `GET /ops/api/metrics` | Ops | All numbers |
 | `GET /ops/api/overrides`, `POST /ops/api/overrides/{id}/seen` | Ops | The override report. Manager login only |
 | `POST /ops/api/override-switch` | Ops | Allow or forbid overriding. Manager login only |
+| `GET /ops/api/calls/{id}`, `POST /ops/api/conversations/{id}/calls/{id}/answer`, `/beat`, `/end` | Ops | The desk's side of a call |
 | `POST /ops/api/readings/{message_id}/label` | Ops | A person's label |
 | `GET /healthz` | Core | Database, model version and fingerprint, app version |
 
@@ -410,6 +415,7 @@ POST /api/eval/conversations/{id}/messages
 | Event kinds | Written by |
 |---|---|
 | `ndr_received`, `customer_message`, `bot_message`, `operator_message`, `handed_to_desk`, `opted_out`, `stop_requested`, `stop_overridden`, `taken_over`, `handed_back` | Core, inside its own functions |
+| `call_started`, `call_answered`, `call_ended` | Core, inside its own functions |
 | `write_prepared`, `write_attempt`, `write_result`, `pincode_checked` | Courier |
 | `first_contact`, `read_back`, `customer_yes`, `reminder_sent`, `stop_check` | Chat |
 | `operator_action`, `flagged`, `labelled`, `chat_opened` | Ops |
@@ -424,6 +430,22 @@ POST /api/eval/conversations/{id}/messages
 
 Prices are settings, shown as assumed: INR 0.82 a chat, INR 12 a handoff. Real desk minutes replace the second when `taken_at` and `closed_at` exist. The five reader numbers and four zero-counts are in `final approach.md`, section 11. "Messages after a stop" is shown as two numbers: **with no override**, which must be zero because it would be a fault in our app, and **after an override**, which is red above zero and links to the override report.
 
+### Audio calls
+
+The customer taps **Call us** on the chat page and somebody at the desk answers in the console. It is a call between two browsers (WebRTC). No phone number is used, and the sound never passes through our server.
+
+1. The customer's page asks for the microphone and sends us its connection text. The call rings in every open console for 45 seconds.
+2. **The first operator to answer gets the call and the chat**, as with a takeover. If somebody already has the chat, only they can answer.
+3. The two browsers connect directly, encrypted. Both pages report every few seconds that they are still there. A call ends 20 seconds after one of them goes silent.
+4. **Nobody answers:** the chat goes to the desk as "Asked for a person", and the customer is told that the team will reply in the chat.
+5. **STOP ends the call at once**, and the call button disappears. A spoken STOP needs the operator to press **Opt out**; the call panel says so. Handing the chat back or closing it also ends the call.
+
+What was said is not recorded or read. The operator books on the "Book" tab, as in any chat they run. One chat can start 10 calls an hour.
+
+**The desk cannot ring the customer.** The page would have to be open, and an unasked call is a contact that the client's rules limit. Real phone calls need a provider and are not part of this.
+
+`ICE_SERVERS` lists the servers that help browsers find each other. Empty is enough on one computer or one network. Across networks it needs a STUN server, and on some mobile networks a relay (TURN). Browsers allow the microphone only on https or localhost.
+
 ## 14. Brand settings
 
 `config/brands.json` has a default and one entry for each of the 10 brands: `tone`, `allowed_actions`, `languages`, `default_language`, `show_item`. No setting can switch off STOP, the read-back or the ban on promises.
@@ -434,6 +456,7 @@ Prices are settings, shown as assumed: INR 0.82 a chat, INR 12 a handoff. Real d
 - Phone numbers are never stored in full: a keyed hash and the last 4 digits only.
 - The logger masks runs of 6 or more digits and login tokens. Web logs record the route name, status and time, never the address or body. A test plants a phone, an address and a key, then searches the logs.
 - With the AI fallback off, no customer text leaves our server.
+- **A direct call shows each browser the other's network address.** The server keeps those addresses only until the call ends. A STUN or relay service sees them too; a relay passes on the sound but cannot decrypt it.
 - `.gitignore` and `scripts/check_public.py` block everything that `final approach.md` section 9 bans.
 
 ## 16. Deployment
@@ -449,6 +472,7 @@ One Render web service in Singapore, always on, plus one Render Postgres: about 
 | `TURN_DEADLINE_S` / `HOOK_DEADLINE_S` | 25 / 65 |
 | `REMINDER_MIN` / `HANDOFF_MIN` | 45 / 45 |
 | `STOP_POPUP_S` | 10 |
+| `CALLS_ENABLED` / `ICE_SERVERS` | `true` / empty |
 | `SLOT_STARTS` | 09:00, 13:00, 17:00 |
 | `OPT_OUT_SCOPE` | `person` |
 | `READER_MODE` / `AI_FALLBACK` / `KEEP_DAYS` | `normal` / `off` / 365 |
@@ -465,6 +489,7 @@ Tests run on Python 3.14 and a real Postgres. Each run creates its own database 
 | 2. Courier | Reply lost after success: one booking. Reply lost every time: read-back, never a new key. 500 before and after the write. 429. Killed between success and saving. Two commits at once: one write. Never over 30 calls in any 60 seconds. Paging finds a new last page |
 | 3. Chat | One test per engine row. Yes with nothing open writes nothing. "Yes, but morning" reads back again. Evening, morning, evening ends as evening. STOP during a write. Takeover during a turn. STOP while a person owns the chat: no click opts out after 10 seconds, an override lets only that person write and adds one report row. One reminder, then the desk. Exact test-hook shapes |
 | 4. Ops | Two takeovers: one wins. No message after opt-out, or while the STOP pop-up is open. Overriding is off until a manager switches it on. Every override is in the report, and only a manager can open it or mark it as seen. Each metric against a hand-counted example. Each filter. The timeline shows every event kind in order |
+| Calls | First to answer wins. STOP, hand-back and a lost page end the call. A missed call reaches the desk. `tools/call_check.mjs` makes a real call between two Chrome windows and measures the sound at both ends |
 | Whole app | `tools/replay.py`: the 300 sample chats against the fake TMS, clock set to Wednesday 23 December 2026, 10:00 India time. Checks the TMS timeline, not the wording. No write before a yes. Again with 15% of TMS calls failing |
 
 `tools/fake_tms/` copies the behaviour in 00, section 3, and can lose a reply, return 500 or 429, or be slow. It runs inside tests and as a small server for local use.
@@ -497,7 +522,7 @@ Tests run on Python 3.14 and a real Postgres. Each run creates its own database 
 | Console and metrics | 15 | Section 13 |
 | Safety | 10 | Sections 11 and 15 |
 | Engineering | 15 | Sections 16 and 17 |
-| Bonus | 30 | Pincode check and replies in Hindi and Tamil script. Voice is not planned |
+| Bonus | 30 | Pincode check, replies in Hindi and Tamil script, and audio calls from the chat page. The organisers' own idea is an outbound phone call, which this is not |
 
 ## 20. Trade-offs
 
@@ -514,6 +539,7 @@ Tests run on Python 3.14 and a real Postgres. Each run creates its own database 
 
 - **Templates need a native reader.** No native speaker has checked the wording in any of the five languages. The Tamil and Tanglish return read-back is the least sure.
 - **The STOP override is a legal risk if it is switched on.** It is off by default, because the client's brief allows no exceptions. Switch it on only if the client's legal team agrees.
+- **Calls between two networks are untested.** They need https and `ICE_SERVERS`. Only Chrome was tested, not an iPhone.
 - **All operators share one password.** The name in a report is the name they typed, not a proven identity.
 - **Accuracy on real customers is unknown.** No real reply has ever been tested.
 - **A changed pincode can leave the old city in the TMS.** The console shows a warning when the first three digits change.

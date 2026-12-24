@@ -4,10 +4,11 @@ import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from anyio import to_thread
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from core import context, log, settings
@@ -16,6 +17,7 @@ from core.secrets import ensure_tenant
 
 web = logging.getLogger("web")
 WEB_THREADS = 100
+CALL_JS = Path(__file__).parent / "web" / "call.js"
 
 
 def create_app(ctx: context.Context | None = None) -> FastAPI:
@@ -62,6 +64,7 @@ def create_app(ctx: context.Context | None = None) -> FastAPI:
             web.info("%s %s %d %.0f ms", request.method, route, response.status_code, ms)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = "microphone=(self), camera=(), geolocation=()"
         return response
 
     @app.get("/healthz")
@@ -80,6 +83,11 @@ def create_app(ctx: context.Context | None = None) -> FastAPI:
             "fakes": sorted(ctx.settings.fakes),
         }
         return JSONResponse(body, status_code=200 if ok else 503)
+
+    @app.get("/call.js")
+    def call_js() -> FileResponse:
+        """The half of an audio call that the customer's page and the console share."""
+        return FileResponse(CALL_JS, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
     @app.get("/")
     def home() -> RedirectResponse:
