@@ -1,0 +1,132 @@
+"""Turns what the engine decided into text and buttons. The words live in one file per language.
+
+Customer text only ever goes in as a value, never as a template. Money words are banned: see the test."""
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from datetime import date
+from functools import partial
+from typing import Any
+
+from chat.templates import en, hi, hinglish, ta, tanglish
+from core.types import Question, QuestionOption
+
+FILES = {"en": en, "hi": hi, "hinglish": hinglish, "ta": ta, "tanglish": tanglish}
+OPTIONS = {"fix_address": "opt_fix_address", "pay_online": "opt_pay_online", "refuse_delivery": "opt_return",
+           "ask_human": "opt_human", "confirm": "opt_yes", "deny": "opt_no"}  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class Facts:
+    """What the texts may say about this parcel."""
+
+    brand: str = ""
+    item: str = ""  # empty when the brand hides it
+    last4: str = ""
+    amount: int = 0
+    cod: bool = True
+    tone: str = "formal"
+
+
+def render(
+    langs: tuple[str, ...], say: Iterable, question: Question | None, facts: Facts
+) -> tuple[str, list[dict] | None]:
+    """One message. With two languages, for a customer whose language is not known, it is said in both."""
+    say = tuple(say)
+    text = "\n\n".join(_block(lang, say, question, facts) for lang in langs)
+    return text, _buttons(langs, question)
+
+
+def _block(lang: str, say: tuple, question: Question | None, facts: Facts) -> str:
+    lines = [line(lang, s.key, facts, s.params) for s in say]
+    if question and _numbered(question):
+        lines += [f"{n}. {_label(lang, o, question)}" for n, o in enumerate(question.options, 1)]
+        lines.append(FILES[lang].TEXT["reply_number"])
+    elif question and question.kind == "confirm":
+        lines.append(FILES[lang].TEXT["reply_yes_no"])
+    return "\n".join(lines)
+
+
+def line(lang: str, key: str, facts: Facts, params: Mapping[str, Any] | None = None) -> str:
+    """One template, filled in. Dates, slots and lists are put into words here."""
+    t, params = FILES[lang].TEXT, dict(params or {})
+    if key in ("opener", "closing"):
+        key = f"{key}_{'friendly' if facts.tone == 'friendly' else 'formal'}"
+    if "link" in params and not params["link"]:
+        key += "_nolink"
+    goods = t["goods_item" if facts.item else "goods_brand" if facts.brand else "goods_plain"]
+    goods = goods.format(brand=facts.brand, item=facts.item)
+    amount = f"{facts.amount:,}"
+    parcel = t["parcel_cash"].format(goods=goods, amount=amount) if facts.cod else goods
+    values = {"goods": goods, "parcel": parcel, "amount": amount, "last4": facts.last4}
+    return t[key].format(**values, **{k: _word(lang, k, v) for k, v in params.items()})
+
+
+def _word(lang: str, name: str, value: Any) -> Any:
+    f = FILES[lang]
+    if name == "when":
+        return when(lang, *value)
+    if name == "slots":
+        return _join(f.TEXT["or"], [f.SLOTS[s] for s in value])
+    if name == "days":
+        return _join(f.TEXT["or"], [day(lang, d) for d in value])
+    if name == "missing":
+        return _join(f.TEXT["and"], [f.PARTS[p] for p in value])
+    if name == "slot":
+        return f.SLOTS.get(value, value)
+    return day(lang, value) if isinstance(value, date) else value
+
+
+def _join(last: str, words: list[str]) -> str:
+    return last.format(a=", ".join(words[:-1]), b=words[-1]) if len(words) > 1 else "".join(words)
+
+
+def day(lang: str, d: date) -> str:
+    f = FILES[lang]
+    return f.TEXT["day"].format(weekday=f.DAYS[d.weekday()], day=d.day, month=f.MONTHS[d.month - 1])
+
+
+def when(lang: str, d: date, slot: str) -> str:
+    return FILES[lang].TEXT["when"].format(date=day(lang, d), slot=FILES[lang].SLOTS[slot])
+
+
+def _numbered(q: Question) -> bool:
+    return bool(q.options) and q.kind in ("choice", "confirm")
+
+
+def _label(lang: str, o: QuestionOption, q: Question) -> str:
+    if o.date and o.slot:
+        return when(lang, o.date, o.slot)
+    if o.act in OPTIONS:
+        return FILES[lang].TEXT[OPTIONS[o.act]]
+    only_two = [x.act for x in q.options] == ["request_slot", "refuse_delivery"]
+    return FILES[lang].TEXT["opt_want_it" if only_two else "opt_another_time"]
+
+
+def _buttons(langs: tuple[str, ...], q: Question | None) -> list[dict] | None:
+    """A tap sends `send`, which is the same text a customer could type."""
+    if q is None or q.kind == "address":
+        return None
+    both = lambda say: " / ".join(dict.fromkeys(say(lang) for lang in langs))
+    first = FILES[langs[0]]
+    if _numbered(q):
+        return [
+            {"label": both(partial(_label, o=o, q=q)), "send": str(n)} for n, o in enumerate(q.options, 1)
+        ]
+    if q.kind == "confirm":
+        t = first.TEXT
+        return [{"label": t["opt_yes"], "send": t["send_yes"]}, {"label": t["opt_no"], "send": t["send_no"]}]
+    if q.kind == "slot":
+        return [{"label": first.SLOTS[o.slot], "send": first.SLOTS[o.slot]} for o in q.options]
+    return [{"label": day(langs[0], o.date), "send": first.DAYS[o.date.weekday()]} for o in q.options]
+
+
+def option_number(text: str, q: Question | None) -> int | None:
+    """A customer who types the words of a choice, in any of our languages, means that choice."""
+    if q is None or not _numbered(q):
+        return None
+    plain = lambda s: " ".join(s.casefold().split()).strip(" .,!।")
+    for n, o in enumerate(q.options, 1):
+        if plain(text) in {plain(_label(lang, o, q)) for lang in FILES}:
+            return n
+    return None
