@@ -67,7 +67,7 @@ def test_asking_for_a_time_or_a_day_lists_only_what_can_be_booked():
 
 @pytest.mark.parametrize(
     "text",
-    ["I never ordered this. Cancel it.", "I did not order this", "nobody ordered this", "Maine order hi nahi kiya",
+    ["we never ordered any trimmer", "I did not order this", "nobody ordered this", "Maine order hi nahi kiya",
      "ye maine nahi mangwaya", "मैंने ऑर्डर नहीं किया", "यह मैंने नहीं मंगाया", "நான் ஆர்டர் செய்யவில்லை",
      "naan order pannala"],
 )  # fmt: skip

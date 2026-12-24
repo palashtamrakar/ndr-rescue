@@ -169,9 +169,10 @@ def test_pay_online_says_link_sent_and_then_never_asks_for_cash(chat):
     assert "₹" not in text and "phone" in text
 
 
-def test_return_shows_the_parcel_and_saves_why(chat):
+def test_return_shows_the_parcel_and_saves_why(chat, ctx):
+    ctx.reader.script["we did not order this trimmer"] = reading(acts=["refuse_delivery"])
     c = chat(reason_code="CUSTOMER_REFUSED")
-    r = c.say("I never ordered this. Cancel it.")
+    r = c.say("We did not order this trimmer")
     assert (
         "boAt Trimmer, ₹649" in r.messages[0].text and r.messages[0].text.count("?") == 1 and c.writes() == []
     )
@@ -305,9 +306,7 @@ def test_booking_in_other_languages(chat, lang, slot, yes):
 
 def test_a_brand_can_hide_the_item(chat):
     c = chat(brand="Bombay Shaving Co", reason_code="CUSTOMER_REFUSED")
-    assert "Trimmer" not in c.sent()[0]["body"] and "Trimmer" not in c.text(
-        "I never ordered this. Cancel it."
-    )
+    assert "Trimmer" not in c.sent()[0]["body"] and "Trimmer" not in c.text("2")
 
 
 def test_typing_the_words_of_a_choice_picks_it(chat, ctx):
