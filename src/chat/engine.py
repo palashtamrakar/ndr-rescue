@@ -143,6 +143,9 @@ def _checked(v: View, e: Heard) -> Decision:
 
 def _heard(v: View, e: Heard, acts: list[str]) -> Decision:
     act = acts[0] if acts else None
+    unchecked = v.draft.get("unchecked")
+    if unchecked:
+        v = replace(v, draft=_without(v.draft, "unchecked"))
     if v.phase == "WRITING":  # 1
         return _d(v, v.phase, S("still_writing"))
     if v.phase == "NEEDS_DESK" and v.desk_reason not in BOT_MAY_RESUME:  # 2
@@ -161,6 +164,9 @@ def _heard(v: View, e: Heard, acts: list[str]) -> Decision:
         return _repeat(v, *_status(v))
     if act == "confirm" and _valid_yes(v, e):  # 10
         return _yes(v)
+    if unchecked and v.phase == "COLLECTING" and act in (None, "confirm"):  # "ok", "try again", "hello?"
+        v = replace(v, draft=v.draft | {"address": v.draft["address"] | {"pincode": unchecked}})
+        return _d(v, "COLLECTING", question=v.question, action=CheckPincode(unchecked))
     if act == "deny" and v.phase == "AWAITING_CONFIRMATION":  # 11
         return _no(v)
     if act == "deny" and v.phase == "SLOT_OFFERED":  # 12
@@ -353,10 +359,10 @@ def _pincode(v: View, result: PincodeResult | None) -> Decision:
     known = v.draft["address"]
     if result and result.valid and result.serviceable:
         return _propose(v, "address", {k: known[k] for k in PARTS})
-    if result is None:
-        problem = S("pincode_unchecked")
-    else:
-        problem = S("pincode_not_served" if result.valid else "pincode_unknown", pincode=known["pincode"])
+    if result is None:  # keep it, and try once more when the customer writes again
+        d = _ask_pincode_again(v, S("pincode_unchecked"))
+        return replace(d, draft=d.draft | {"unchecked": known["pincode"]})
+    problem = S("pincode_not_served" if result.valid else "pincode_unknown", pincode=known["pincode"])
     return _ask_pincode_again(v, problem)
 
 

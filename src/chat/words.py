@@ -12,7 +12,8 @@ ROMAN = {
     "hinglish": {
         "haan", "haanji", "nahi", "nahin", "kal", "aaj", "parso", "parson", "shaam", "subah", "dopahar", "chahiye",
         "bhej", "bhejo", "bhejna", "bhejiye", "karo", "kardo", "kijiye", "hai", "mujhe", "theek", "thik", "sahi",
-        "abhi", "baad", "wapas", "kya", "mera", "paise",
+        "abhi", "baad", "wapas", "kya", "mera", "paise", "ghar", "ka", "tha", "thi", "galat", "hoon", "raha",
+        "karna", "kab", "aap",
     },
     "tanglish": {
         "naalai", "naalaiku", "nalaikku", "inniku", "innaiku", "maalai", "saayangalam", "kaalai", "kaalaila",

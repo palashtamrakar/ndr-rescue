@@ -330,6 +330,19 @@ def test_row_16_a_refused_pincode_is_asked_again_and_the_rest_is_kept(result, sa
     )
 
 
+def test_row_16_an_unchecked_pincode_is_tried_again_on_the_next_message():
+    d = decide(view(draft={"address": HOME}), PincodeChecked(None))
+    v = replace(view(), phase=d.phase, draft=d.draft, question=d.question)
+    for acts in (["confirm"], []):
+        again = hear(v, acts=acts)
+        assert again.action == CheckPincode("560038") and again.draft["address"] == HOME
+        assert "unchecked" not in again.draft
+    other = hear(v, acts=["fix_address"], address=address(pincode="560001"))
+    assert other.action == CheckPincode("560001") and "unchecked" not in other.draft
+    slot = hear(v, acts=["request_slot"], day="TOMORROW", slot="evening")
+    assert slot.propose[0] == "reattempt" and slot.action is None
+
+
 def test_row_16_a_short_pincode_is_never_padded():
     d = hear(view(), acts=["fix_address"], address=address(line1="14 X", landmark="tank", rejected="56003"))
     assert (keys(d), d.question.missing, d.action) == (["pincode_digits", "ask_address"], ("pincode",), None)
