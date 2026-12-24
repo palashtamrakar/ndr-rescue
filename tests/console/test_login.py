@@ -1,0 +1,144 @@
+import re
+from uuid import uuid4
+
+from conftest import Desk
+
+from console import auth
+
+SECTION_12 = {
+    ("get", "/ops/api/conversations"),
+    ("get", "/ops/api/conversations/{conversation_id}"),
+    ("get", "/ops/api/conversations/{conversation_id}/timeline"),
+    ("post", "/ops/api/conversations/{conversation_id}/takeover"),
+    ("post", "/ops/api/conversations/{conversation_id}/handback"),
+    ("post", "/ops/api/conversations/{conversation_id}/messages"),
+    ("post", "/ops/api/conversations/{conversation_id}/actions"),
+    ("post", "/ops/api/conversations/{conversation_id}/opt-out"),
+    ("post", "/ops/api/conversations/{conversation_id}/stop-override"),
+    ("post", "/ops/api/conversations/{conversation_id}/close"),
+    ("post", "/ops/api/conversations/{conversation_id}/flag"),
+    ("get", "/ops/api/metrics"),
+    ("get", "/ops/api/overrides"),
+    ("post", "/ops/api/overrides/{override_id}/seen"),
+    ("post", "/ops/api/readings/{message_id}/label"),
+}
+
+
+def api_routes(app):
+    return {
+        (method, path)
+        for path, methods in app.openapi()["paths"].items()
+        if path.startswith("/ops/api")
+        for method in methods
+    }
+
+
+def test_no_api_route_works_without_a_login(app):
+    routes = api_routes(app)
+    assert SECTION_12 <= routes
+    stranger = Desk(app, "", "")
+    for method, path in routes:
+        url = re.sub(r"\{\w+\}", str(uuid4()), path)
+        body = {"epoch": 0, "text": "x", "op": "rto", "act": "confirm"} if method == "post" else None
+        response = stranger.web.request(method, url, json=body)
+        assert response.status_code == 401, f"{method} {path} answered {response.status_code}"
+
+
+def test_the_report_has_no_way_to_delete_or_edit(app):
+    methods = {(m, p) for m, p in api_routes(app) if "overrides" in p}
+    assert methods == {("get", "/ops/api/overrides"), ("post", "/ops/api/overrides/{override_id}/seen")}
+
+
+def test_the_login_cookie(app):
+    web = Desk(app, "", "").web
+    assert "Log in" in web.get("/ops").text
+    wrong = web.post("/ops/login", data={"name": "Fatima", "password": "nope"})
+    assert wrong.status_code == 401 and "set-cookie" not in wrong.headers
+
+    right = web.post("/ops/login", data={"name": " Fatima ", "password": "test-password"})
+    cookie = right.headers["set-cookie"].lower()
+    assert right.status_code == 303 and right.headers["location"] == "/ops"
+    assert "httponly" in cookie and "samesite=strict" in cookie and "max-age=43200" in cookie
+    assert "secure" not in cookie  # localhost has no https
+    assert 'data-view="chats"' in web.get("/ops").text
+    assert web.get("/ops/api/conversations").json()["me"] == {"name": "Fatima", "role": "operator"}
+
+    away = Desk(app, "", "", base_url="https://desk.example")
+    public = away.web.post("/ops/login", data={"name": "Fatima", "password": "test-password"})
+    assert "secure" in public.headers["set-cookie"].lower()
+
+
+def test_the_manager_password_adds_the_manager_role(boss, desk):
+    assert boss.get("/conversations").json()["me"] == {"name": "Ritu", "role": "manager"}
+    assert boss.get("/overrides").status_code == 200
+    assert desk.get("/overrides").status_code == 403
+
+
+def test_equal_passwords_never_make_a_manager(make_ctx):
+    ctx = make_ctx(real=("console",), manager_password="same", ops_password="same")
+    assert auth.check_password(ctx, "Fatima", "same") == "operator"
+
+
+def test_a_session_ends_after_12_hours_and_cannot_be_edited(ctx, desk, clock):
+    token = desk.web.cookies["ops_session"]
+    body, signature = token.split(".")
+    assert auth.read(ctx, token).role == "operator"
+    promoted = auth.sign(ctx, auth.Session("Fatima", "manager")).split(".")[0]
+    for forged in (f"{promoted}.{signature}", f"{body}.{'0' * 64}", "junk", "", "é.é"):
+        assert auth.read(ctx, forged) is None
+    clock.advance(hours=11, minutes=59)
+    assert desk.get("/conversations").status_code == 200
+    clock.advance(minutes=2)
+    assert desk.get("/conversations").status_code == 401
+
+
+def test_changing_the_password_logs_people_out(ctx, make_ctx, desk):
+    token = desk.web.cookies["ops_session"]
+    assert auth.read(make_ctx(real=("console",), ops_password="new-one"), token) is None
+
+
+def test_logging_out(desk):
+    desk.web.post("/ops/logout")
+    assert desk.get("/conversations").status_code == 401
+
+
+def test_wrong_passwords_are_slowed_down(app, clock):
+    web = Desk(app, "", "").web
+    post = lambda password: web.post("/ops/login", data={"name": "Fatima", "password": password})
+    assert [post("guess").status_code for _ in range(5)] == [401] * 5
+    held = post("test-password")  # even the right one waits, or the pause would slow nobody
+    assert held.status_code == 429 and held.headers["retry-after"] == "2"
+    clock.advance(seconds=2)
+    assert post("guess").status_code == 401
+    assert post("guess").headers["retry-after"] == "4"  # the pause doubles
+    clock.advance(seconds=4)
+    assert post("test-password").status_code == 303
+    assert post("guess").status_code == 401  # a right password cleared the count
+
+
+def test_a_name_is_needed_and_must_be_plain(app):
+    web = Desk(app, "", "").web
+    for name in ("", "   ", "<b>x</b>", "human:bot", "x" * 41):
+        assert web.post("/ops/login", data={"name": name, "password": "test-password"}).status_code == 422
+    assert (
+        web.post("/ops/login", data={"name": "फ़ातिमा O'Neil", "password": "test-password"}).status_code == 303
+    )
+
+
+def test_a_request_from_another_site_is_refused(desk, make_chat, ctx):
+    cid = make_chat(ctx)
+    bad = {"Origin": "https://evil.example"}
+    path = f"/ops/api/conversations/{cid}/takeover"
+    assert desk.web.post(path, json={"epoch": 0}, headers=bad).status_code == 403
+    assert desk.web.post(path, json={"epoch": 0}, headers={"Origin": "http://localhost"}).status_code == 200
+    assert desk.web.post("/ops/login", data={"name": "a", "password": "b"}, headers=bad).status_code == 403
+
+
+def test_pages_are_locked_down(desk):
+    page = desk.web.get("/ops")
+    policy = page.headers["content-security-policy"]
+    assert "script-src 'self'" in policy and "unsafe" not in policy and "frame-ancestors 'none'" in policy
+    for name in ("app.js", "app.css"):
+        assert desk.web.get(f"/ops/static/{name}").status_code == 200
+    for name in ("app.html", "login.html", "..%2Froutes.py", "routes.py"):
+        assert desk.web.get(f"/ops/static/{name}").status_code == 404
