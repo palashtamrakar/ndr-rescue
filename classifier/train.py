@@ -85,11 +85,10 @@ def _jsonl(path: Path) -> list[dict]:
         return [json.loads(line) for line in f if line.strip()]
 
 
-def act_rows() -> list[tuple[str, str]]:
+def act_rows(fetched: Path) -> list[tuple[str, str]]:
     """The rows of mix.csv, in order. mix.csv holds no text: each line points at a row of one source."""
-    fetched = HERE / "data/fetched/rows.jsonl"
     if not fetched.exists():
-        raise SystemExit("classifier/data/fetched/rows.jsonl is missing: run classifier/fetch_open.py first")
+        raise SystemExit(f"{fetched} is missing: run classifier/fetch_open.py first")
     text: dict[tuple[str, int], str] = {}
     act: dict[tuple[str, int], str] = {}
     for source in ("ours", "hint3"):
@@ -142,10 +141,12 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--check", action="store_true", help="compare with the committed files, write nothing")
     ap.add_argument("--language", action="store_true", help="the language model only")
+    ap.add_argument("--fetched", type=Path, default=HERE / "data/fetched/rows.jsonl", help="the fetched rows")
     args = ap.parse_args()
     jobs = []
     if not args.language:
-        jobs.append(("model.json.gz", act_rows, {"data": data_sources(), "cutoffs": CUTOFFS}))
+        rows = lambda: act_rows(args.fetched)
+        jobs.append(("model.json.gz", rows, {"data": data_sources(), "cutoffs": CUTOFFS}))
     jobs.append(("language.json.gz", language_rows, {"data": [{"source": "ours", "licence": "CC BY 4.0"}]}))
     wrong = 0
     for name, rows_of, extra in jobs:

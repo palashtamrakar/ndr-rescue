@@ -30,7 +30,20 @@ BANNED_PATHS = [
     "*real_message_check*", "classifier/data/fetched/*", "*ndr_events*.jsonl", "*sample_conversations*.jsonl",
     ".env", "*/.env", "*.env.local", "*.pem", "*tms_key*.json", "private/*", "*/private/*",
 ]  # fmt: skip
-ARCHIVES = (".gz", ".zip", ".xz", ".bz2", ".tar", ".7z", ".xlsx", ".xls", ".parquet", ".pkl", ".sqlite", ".db")
+ARCHIVES = (
+    ".gz",
+    ".zip",
+    ".xz",
+    ".bz2",
+    ".tar",
+    ".7z",
+    ".xlsx",
+    ".xls",
+    ".parquet",
+    ".pkl",
+    ".sqlite",
+    ".db",
+)
 MODELS = ("classifier/model.json.gz", "classifier/language.json.gz")
 
 PHONE = re.compile(r"(?<![0-9A-Za-z_])(?:\+?91[ \-]?)?([6-9](?:[ \-]?\d){9})(?![0-9A-Za-z_])")
