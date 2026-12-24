@@ -68,6 +68,10 @@ def _reader_number(
     else:
         display, level = f"{value:.{1 if amber >= 1 else 2}f}{unit}", _level(value, amber, red)
     levels = f"Amber from {amber:g}, red from {max(0, red):.3g}."
+    if red <= amber:  # only the handoff limit can do this, when bookings are few
+        levels = (
+            f"Red from {max(0, red):.3g}. With this few bookings, red starts before amber ({amber:g}) would."
+        )
     return _item(key, label, display, definition, value, level=level, levels=levels, **more)
 
 

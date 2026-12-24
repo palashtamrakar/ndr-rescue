@@ -58,6 +58,9 @@ def test_the_card_says_why_what_is_done_and_what_is_not(desk, ctx, make_chat, wo
     assert card["done"][1].startswith("New address saved. Confirmed by the courier system")
     assert card["not_done"] == ["No re-attempt booked and no return recorded."] and card["warnings"] == []
     assert desk.view(cid)["shipment"]["address"]["line1"] == "9 New Road"
+    assert desk.view(cid)["shipment"]["payment_mode"] == "COD"
+    world.write(cid, "payment_mode")
+    assert desk.view(cid)["shipment"]["payment_mode"] == "PREPAID_PENDING"  # not what the NDR first said
 
 
 def test_the_card_warns_about_a_write_that_is_not_confirmed(desk, ctx, make_chat, world):

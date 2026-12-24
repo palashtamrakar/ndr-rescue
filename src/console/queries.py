@@ -281,6 +281,8 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
     for w in mine:  # the courier part may not refresh the saved copy after an address change
         if w["op"] == "address" and w["state"] == "succeeded":
             address = {**address, **w["body"]}
+    paid_online = any(w["op"] == "payment_mode" and w["state"] == "succeeded" for w in mine)
+    payment = (conv["shipment"] or {}).get("payment_mode") or ndr["payment_mode"]
     allowed = ctx.brands.get(ndr["brand"]).allowed_actions
 
     return {
@@ -310,7 +312,7 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
             "courier_remark": words.hide_phones(ndr["courier_remark"] or ""),
             "attempt_no": ndr["attempt_no"],
             "attempted_at": ndr["attempted_at"].isoformat(),
-            "payment_mode": ndr["payment_mode"],
+            "payment_mode": "PREPAID_PENDING" if paid_online else payment,
             "cod_amount": ndr["cod_amount"],
             "item_name": ndr["item_name"],
             "address": {k: address.get(k) or "" for k in ("line1", "landmark", "city", "pincode")},

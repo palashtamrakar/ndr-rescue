@@ -11,7 +11,7 @@ function el(tag, props, ...children) {
     else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
     else node.setAttribute(key, value === true ? '' : value);
   }
-  for (const child of children.flat()) {
+  for (const child of children.flat(Infinity)) {
     if (child !== null && child !== undefined && child !== false) node.append(child);
   }
   return node;
@@ -172,7 +172,7 @@ function drawList(data) {
       c.last_text ? `${c.last_from_customer ? '' : '↳ '}${c.last_text}` : 'No messages yet'),
     el('div', { class: 'chips' },
       stop && chip('STOP waiting', 'red'),
-      !stop && c.maybe_stop && chip('Maybe STOP', 'amber'),
+      !stop && c.maybe_stop && c.desk_reason !== 'stop_check' && chip('Maybe STOP', 'amber'),
       c.overridden && chip('STOP overridden', 'red'),
       c.desk_reason ? chip(words('desk_reason', c.desk_reason), 'amber') : chip(words('state', c.phase)),
       chip(words('failure_reason', c.failure_reason)),
@@ -395,7 +395,8 @@ function drawCard(data) {
     ['Failed because', s.failure_reason],
     ['Courier said', s.courier_remark],
     ['Attempt', `${s.attempt_no ?? '?'}, ${when(s.attempted_at)}`],
-    ['Payment', s.payment_mode === 'COD' ? `Cash on delivery, INR ${s.cod_amount}` : s.payment_mode],
+    ['Payment', { COD: `Cash on delivery, INR ${s.cod_amount}`, PREPAID_PENDING: 'Online, payment link sent' }[s.payment_mode] ||
+      s.payment_mode],
     ['Item', s.item_name],
     ['Address', address],
   ].filter(([, value]) => value);
@@ -554,7 +555,7 @@ function tick() {
   const left = Math.max(0, Math.ceil((S.deadline - performance.now()) / 1000));
   $('popup-count').textContent = `${left} s`;
   $('popup-override').disabled = left === 0;
-  if (left === 0) $('popup-note').textContent = 'Time is up. Opting the customer out…';
+  if (left === 0) $('popup-note').textContent = 'Time is up. The server is opting the customer out…';
 }
 
 async function answerStop(path, done) {
