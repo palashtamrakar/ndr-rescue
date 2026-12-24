@@ -1,0 +1,14 @@
+# Fetch the pinned files, train again and compare fingerprints. Started by hand only, so that a source
+# site being down never blocks a push (final approach.md, section 10). Nothing here needs an install.
+name: retrain
+on: workflow_dispatch
+permissions: {contents: read}
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version-file: .python-version}
+      - run: python classifier/fetch_open.py
+      - run: python classifier/train.py --check
