@@ -6,7 +6,7 @@ const LANG = { hinglish: "hi-Latn", tanglish: "ta-Latn" };
 const $ = (id) => document.getElementById(id);
 const log = $("log"), box = $("box"), choices = $("choices"), scroller = $("scroll");
 const pending = new Map(); // client_id -> list item, until the server has the message
-let last = 0, waiting = 0, polling = false, again = false, words = { failed: "Not sent. Tap to try again." };
+let last = 0, rest = 0, waiting = 0, polling = false, again = false, words = { failed: "Not sent. Tap to try again." };
 
 function el(tag, name, text) {
   const node = document.createElement(tag);
@@ -63,8 +63,11 @@ function offer(options) {
   }));
 }
 
+// Goes to the end, or to the start of the newest message if that is too tall for the screen.
 function down() {
-  scroller.scrollTop = scroller.scrollHeight;
+  const newest = log.lastElementChild, end = scroller.scrollHeight - scroller.clientHeight;
+  scroller.scrollTop = newest ? Math.min(end, newest.offsetTop - scroller.offsetTop - 14) : end;
+  rest = scroller.scrollTop;
 }
 
 async function poll() {
@@ -73,7 +76,7 @@ async function poll() {
     return;
   }
   polling = true;
-  const near = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
+  const near = scroller.scrollTop > rest - 120; // not reading older messages
   try {
     const answer = await fetch(url + "?after=" + last, { cache: "no-store" });
     if (answer.ok) {
