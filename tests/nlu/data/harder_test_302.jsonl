@@ -1,0 +1,302 @@
+{"text": "Everything's correct, thanks for checking", "lang": "en", "act": "confirm", "day": null, "slot": null, "batch": 4}
+{"text": "yes that date suits me", "lang": "en", "act": "confirm", "day": null, "slot": null, "batch": 4}
+{"text": "aye", "lang": "en", "act": "confirm", "day": null, "slot": null, "batch": 4}
+{"text": "affirmative", "lang": "en", "act": "confirm", "day": null, "slot": null, "batch": 4}
+{"text": "haan g wahi rakho", "lang": "hinglish", "act": "confirm", "day": null, "slot": null, "batch": 4}
+{"text": "koi problem nahi, kar do", "lang": "hinglish", "act": "confirm", "day": null, "slot": null, "batch": 4}
+{"text": "हाँ, आगे बढ़िए", "lang": "hi", "act": "confirm", "day": null, "slot": null, "batch": 4}
+{"text": "जी जानकारी सही है", "lang": "hi", "act": "confirm", "day": null, "slot": null, "batch": 4}
+{"text": "ஆமாம், எல்லாம் சரியாக உள்ளது", "lang": "ta", "act": "confirm", "day": null, "slot": null, "batch": 4}
+{"text": "aama ellam correct ah iruku", "lang": "tanglish", "act": "confirm", "day": null, "slot": null, "batch": 4}
+{"text": "not at all", "lang": "en", "act": "deny", "day": null, "slot": null, "batch": 4}
+{"text": "Nah mate, you got that mixed up", "lang": "en", "act": "deny", "day": null, "slot": null, "batch": 4}
+{"text": "nahi, kuch bhi sahi nahi hai isme", "lang": "hinglish", "act": "deny", "day": null, "slot": null, "batch": 4}
+{"text": "arre galat likh diya aapne", "lang": "hinglish", "act": "deny", "day": null, "slot": null, "batch": 4}
+{"text": "यह जानकारी गलत है", "lang": "hi", "act": "deny", "day": null, "slot": null, "batch": 4}
+{"text": "இல்லை, நீங்கள் சொல்வது தவறு", "lang": "ta", "act": "deny", "day": null, "slot": null, "batch": 4}
+{"text": "illa sir, neenga solradhu thappu", "lang": "tanglish", "act": "deny", "day": null, "slot": null, "batch": 4}
+{"text": "My flight lands Sunday night so Monday morning is the earliest I can receive it", "lang": "en", "act": "request_slot", "day": "MON", "slot": "morning", "batch": 4}
+{"text": "I just got home. Can you turn around and deliver now?", "lang": "en", "act": "request_slot", "day": "TODAY", "slot": null, "batch": 4}
+{"text": "So sorry! Phone was on silent. Could we do tomorrow, anytime after 5:30 pm?", "lang": "en", "act": "request_slot", "day": "TOMORROW", "slot": "evening", "batch": 4}
+{"text": "let's go with thursday", "lang": "en", "act": "request_slot", "day": "THU", "slot": null, "batch": 4}
+{"text": "day after tmrw b4 10am", "lang": "en", "act": "request_slot", "day": "DAY_AFTER", "slot": "morning", "batch": 4}
+{"text": "hold on to it, I am not sure when I'll be back", "lang": "en", "act": "request_slot", "day": "UNCLEAR", "slot": null, "batch": 4}
+{"text": "Not this week. Next week any day", "lang": "en", "act": "request_slot", "day": "LATER_THAN_WINDOW", "slot": null, "batch": 4}
+{"text": "friday lunchtime", "lang": "en", "act": "request_slot", "day": "FRI", "slot": "afternoon", "batch": 4}
+{"text": "one more try tomorrow pls, my mother will collect it", "lang": "en", "act": "request_slot", "day": "TOMORROW", "slot": null, "batch": 4}
+{"text": "Sundays before 12 only", "lang": "en", "act": "request_slot", "day": "SUN", "slot": "morning", "batch": 4}
+{"text": "bhaiya kal aa jaiyega main rahungi ghar par", "lang": "hinglish", "act": "request_slot", "day": "TOMORROW", "slot": null, "batch": 4}
+{"text": "aaj shaam 7 k baad koi bhi time", "lang": "hinglish", "act": "request_slot", "day": "TODAY", "slot": "evening", "batch": 4}
+{"text": "shanivar ya ravivar ko bhejna, weekday me office hota hai", "lang": "hinglish", "act": "request_slot", "day": "SAT", "slot": null, "batch": 4}
+{"text": "kal nahi parso subah wala slot de do", "lang": "hinglish", "act": "request_slot", "day": "DAY_AFTER", "slot": "morning", "batch": 4}
+{"text": "mai so raha tha isliye phone nahi uthaya, kal deliver karwa dena", "lang": "hinglish", "act": "request_slot", "day": "TOMORROW", "slot": null, "batch": 4}
+{"text": "abhi out of station hu, 8-10 din baad aana", "lang": "hinglish", "act": "request_slot", "day": "LATER_THAN_WINDOW", "slot": null, "batch": 4}
+{"text": "3 din ke baad bhejna", "lang": "hinglish", "act": "request_slot", "day": "PLUS_3", "slot": null, "batch": 4}
+{"text": "thursday ko 6 se 8 ke beech", "lang": "hinglish", "act": "request_slot", "day": "THU", "slot": "evening", "batch": 4}
+{"text": "कल रात आठ बजे के बाद ही घर पहुँचूँगी", "lang": "hi", "act": "request_slot", "day": "TOMORROW", "slot": "evening", "batch": 4}
+{"text": "मंगल की सुबह भेज दें", "lang": "hi", "act": "request_slot", "day": "TUE", "slot": "morning", "batch": 4}
+{"text": "शनिवार को मेरी छुट्टी रहती है, उसी दिन लाएँ", "lang": "hi", "act": "request_slot", "day": "SAT", "slot": null, "batch": 4}
+{"text": "आज दोपहर तीन बजे तक ले आओ", "lang": "hi", "act": "request_slot", "day": "TODAY", "slot": "afternoon", "batch": 4}
+{"text": "अभी शहर से बाहर हूँ, अगले महीने लौटूँगा", "lang": "hi", "act": "request_slot", "day": "LATER_THAN_WINDOW", "slot": null, "batch": 4}
+{"text": "புதன்கிழமை காலை 11 மணிக்கு முன் வாருங்கள்", "lang": "ta", "act": "request_slot", "day": "WED", "slot": "morning", "batch": 4}
+{"text": "இன்று வேலை இருக்கிறது, நாளை வந்தால் நல்லது", "lang": "ta", "act": "request_slot", "day": "TOMORROW", "slot": null, "batch": 4}
+{"text": "ஞாயிற்றுக்கிழமை மாலை மட்டும் தான் முடியும்", "lang": "ta", "act": "request_slot", "day": "SUN", "slot": "evening", "batch": 4}
+{"text": "ஒரு வாரம் கழித்து வாருங்கள்", "lang": "ta", "act": "request_slot", "day": "LATER_THAN_WINDOW", "slot": null, "batch": 4}
+{"text": "naalaiku oorla irukamaten, nalanniku kudunga", "lang": "tanglish", "act": "request_slot", "day": "DAY_AFTER", "slot": null, "batch": 4}
+{"text": "innaiku night 8 manikulla mudiyuma", "lang": "tanglish", "act": "request_slot", "day": "TODAY", "slot": "evening", "batch": 4}
+{"text": "monday leave, annaiku kondu vaanga", "lang": "tanglish", "act": "request_slot", "day": "MON", "slot": null, "batch": 4}
+{"text": "naalaki kaalaila seekiram vaanga", "lang": "tanglish", "act": "request_slot", "day": "TOMORROW", "slot": "morning", "batch": 4}
+{"text": "The courier went to 14A but I live at 41A", "lang": "en", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "you missed my apartment name, it is Orchid Heights", "lang": "en", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "Can it go to my work address? Tech Park, Building 3", "lang": "en", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "There are two Shanti Nagars, mine is the one behind the railway station", "lang": "en", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "Correct pin: 560017", "lang": "en", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "please note new location, Plot 8 Sai Layout", "lang": "en", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "rasta galat hai, main road se left lena padega fir teesra ghar", "lang": "hinglish", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "address theek karwana hai", "lang": "hinglish", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "pata likho - 45 Ashok Vihar, Lane 3", "lang": "hinglish", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "flat ka number B-302 hai, C-302 nahi", "lang": "hinglish", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "दूसरे पते पर भिजवाना है", "lang": "hi", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "मकान नंबर गलत छपा है, 17 नहीं 71 है", "lang": "hi", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "नया पता नोट कर लीजिए", "lang": "hi", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "டெலிவரி முகவரியை புதுப்பிக்கவும்", "lang": "ta", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "எங்கள் வீடு மூன்றாவது மாடியில் உள்ளது", "lang": "ta", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "address thappa pottuten, correct address 6 Nehru Street", "lang": "tanglish", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "pin code maathunga 600044", "lang": "tanglish", "act": "fix_address", "day": null, "slot": null, "batch": 4}
+{"text": "Will the driver have a QR I can scan?", "lang": "en", "act": "pay_online", "day": null, "slot": null, "batch": 4}
+{"text": "not carrying cash these days, gpay ok?", "lang": "en", "act": "pay_online", "day": null, "slot": null, "batch": 4}
+{"text": "i want to clear the dues through upi right now", "lang": "en", "act": "pay_online", "day": null, "slot": null, "batch": 4}
+{"text": "May I pay by debit card at the door", "lang": "en", "act": "pay_online", "day": null, "slot": null, "batch": 4}
+{"text": "cash nikalna bhul gaya, upi se le loge?", "lang": "hinglish", "act": "pay_online", "day": null, "slot": null, "batch": 4}
+{"text": "abhi online kar deta hu payment, link bhejiye", "lang": "hinglish", "act": "pay_online", "day": null, "slot": null, "batch": 4}
+{"text": "prepaid karwana hai order", "lang": "hinglish", "act": "pay_online", "day": null, "slot": null, "batch": 4}
+{"text": "कैश की व्यवस्था नहीं है, ऑनलाइन ले लीजिए", "lang": "hi", "act": "pay_online", "day": null, "slot": null, "batch": 4}
+{"text": "यूपीआई आईडी बता दीजिए", "lang": "hi", "act": "pay_online", "day": null, "slot": null, "batch": 4}
+{"text": "கையில் பணம் இல்லை, கூகுள் பே பண்ணட்டுமா", "lang": "ta", "act": "pay_online", "day": null, "slot": null, "batch": 4}
+{"text": "ஆன்லைனில் பணம் செலுத்தும் வழி உள்ளதா", "lang": "ta", "act": "pay_online", "day": null, "slot": null, "batch": 4}
+{"text": "cash edukka mudiyala, card accept pannuveengala", "lang": "tanglish", "act": "pay_online", "day": null, "slot": null, "batch": 4}
+{"text": "Honestly I've lost interest, just send it back", "lang": "en", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "this must be a scam, I never bought this", "lang": "en", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "I've already told the driver I won't take it", "lang": "en", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "cancle plz", "lang": "en", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "It arrived too late for the party so I don't want it now", "lang": "en", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "There's no order in my name", "lang": "en", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "give it to someone else, I don't want it", "lang": "en", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "bhai cancel maar do", "lang": "hinglish", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "is parcel se mera koi lena dena nahi", "lang": "hinglish", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "dusri jagah se mil gaya, ab iski zaroorat nahi", "lang": "hinglish", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "maine nahi mangaya ye", "lang": "hinglish", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "यह ऑर्डर मेरा नहीं है, गलती से आ गया होगा", "lang": "hi", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "मुझे डिलीवरी नहीं चाहिए अब", "lang": "hi", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "पार्सल लौटा दो मुझे नहीं रखना", "lang": "hi", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "இந்த ஆர்டரை நான் போடவில்லை", "lang": "ta", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "எனக்கு வேண்டாம், எடுத்துட்டு போங்க", "lang": "ta", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "idha naan vaanga virumbala, cancel", "lang": "tanglish", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "parcel thevai illa thirupi anupidunga", "lang": "tanglish", "act": "refuse_delivery", "day": null, "slot": null, "batch": 4}
+{"text": "How do I make these messages go away?", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "I never signed up for WhatsApp messages", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "please make sure I don't receive any more texts from you", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "Not interested. Do not message.", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "you've messaged me 5 times today, that's enough", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "remove my contact from your records", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "wrong person, don't msg", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "I would like to stop receiving these", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "quit it with the notifications", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "End", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "leave me be, stop texting", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "bhai kitna message karoge, ab band karo", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "mujhe aapke message nahi chaiye", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "is number pe dobara msg kiya to complaint kar dunga", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "mera naam aur number hata dijiye", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "kripya sandesh na bheje", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "mujhe baksh do, messages band karo", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "आपके मैसेज से परेशान हो गया हूँ, बंद कीजिए", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "आगे से मुझे कुछ मत भेजना", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "मैं कोई मैसेज नहीं पाना चाहता", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "यह मेरा नंबर नहीं है जिसे आप ढूँढ रहे हैं, मैसेज न करें", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "இனி என்னை தொடர்பு கொள்ளாதீர்கள்", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "உங்கள் செய்திகள் எனக்கு தேவையில்லை", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "மெசேஜ் பண்றத நிறுத்து", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "en number ku message varakoodadhu", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "message podradha niruthunga", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "enaku edhuvum anuppadhinga", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "batch": 4}
+{"text": "useless service, useless people", "lang": "en", "act": "abuse", "day": null, "slot": null, "batch": 4}
+{"text": "you must be joking you clowns", "lang": "en", "act": "abuse", "day": null, "slot": null, "batch": 4}
+{"text": "Rot in hell", "lang": "en", "act": "abuse", "day": null, "slot": null, "batch": 4}
+{"text": "liars, all of you", "lang": "en", "act": "abuse", "day": null, "slot": null, "batch": 4}
+{"text": "tumhari aisi ki taisi", "lang": "hinglish", "act": "abuse", "day": null, "slot": null, "batch": 4}
+{"text": "kaisi ghatiya company hai ye", "lang": "hinglish", "act": "abuse", "day": null, "slot": null, "batch": 4}
+{"text": "dimag kharab hai kya tumhara", "lang": "hinglish", "act": "abuse", "day": null, "slot": null, "batch": 4}
+{"text": "शर्म करो कुछ", "lang": "hi", "act": "abuse", "day": null, "slot": null, "batch": 4}
+{"text": "तुम लोग चोर और झूठे हो", "lang": "hi", "act": "abuse", "day": null, "slot": null, "batch": 4}
+{"text": "திருட்டு பசங்களா", "lang": "ta", "act": "abuse", "day": null, "slot": null, "batch": 4}
+{"text": "உங்களுக்கெல்லாம் வெட்கமே இல்லை", "lang": "ta", "act": "abuse", "day": null, "slot": null, "batch": 4}
+{"text": "summa kadupethadhinga da", "lang": "tanglish", "act": "abuse", "day": null, "slot": null, "batch": 4}
+{"text": "worst company da neenga", "lang": "tanglish", "act": "abuse", "day": null, "slot": null, "batch": 4}
+{"text": "I'd reconsider if you knock something off the price", "lang": "en", "act": "ask_concession", "day": null, "slot": null, "batch": 4}
+{"text": "how about 15% less", "lang": "en", "act": "ask_concession", "day": null, "slot": null, "batch": 4}
+{"text": "where's my cashback", "lang": "en", "act": "ask_concession", "day": null, "slot": null, "batch": 4}
+{"text": "I want my money returned to my account", "lang": "en", "act": "ask_concession", "day": null, "slot": null, "batch": 4}
+{"text": "don't charge me for delivery this time", "lang": "en", "act": "ask_concession", "day": null, "slot": null, "batch": 4}
+{"text": "late delivery ka kuch to discount banta hai", "lang": "hinglish", "act": "ask_concession", "day": null, "slot": null, "batch": 4}
+{"text": "cod charge mat lagao", "lang": "hinglish", "act": "ask_concession", "day": null, "slot": null, "batch": 4}
+{"text": "itna mehnga nahi lunga, rate kam karo", "lang": "hinglish", "act": "ask_concession", "day": null, "slot": null, "batch": 4}
+{"text": "कुछ रियायत कर दीजिए", "lang": "hi", "act": "ask_concession", "day": null, "slot": null, "batch": 4}
+{"text": "पैसे वापस कब होंगे", "lang": "hi", "act": "ask_concession", "day": null, "slot": null, "batch": 4}
+{"text": "விலையில் சலுகை உண்டா", "lang": "ta", "act": "ask_concession", "day": null, "slot": null, "batch": 4}
+{"text": "டெலிவரி இலவசமா கொடுப்பீங்களா", "lang": "ta", "act": "ask_concession", "day": null, "slot": null, "batch": 4}
+{"text": "50 rooba korachu kudunga", "lang": "tanglish", "act": "ask_concession", "day": null, "slot": null, "batch": 4}
+{"text": "I don't want to chat with a machine", "lang": "en", "act": "ask_human", "day": null, "slot": null, "batch": 4}
+{"text": "Give me the delivery agent's number", "lang": "en", "act": "ask_human", "day": null, "slot": null, "batch": 4}
+{"text": "please arrange a callback", "lang": "en", "act": "ask_human", "day": null, "slot": null, "batch": 4}
+{"text": "is there anybody I can speak with regarding this", "lang": "en", "act": "ask_human", "day": null, "slot": null, "batch": 4}
+{"text": "this is complicated, just phone me", "lang": "en", "act": "ask_human", "day": null, "slot": null, "batch": 4}
+{"text": "kisi samajhdar aadmi se baat karwa do", "lang": "hinglish", "act": "ask_human", "day": null, "slot": null, "batch": 4}
+{"text": "mujhe phone lagao", "lang": "hinglish", "act": "ask_human", "day": null, "slot": null, "batch": 4}
+{"text": "complaint kisse karu, number do", "lang": "hinglish", "act": "ask_human", "day": null, "slot": null, "batch": 4}
+{"text": "मुझे लिखना नहीं आता, फ़ोन कीजिए", "lang": "hi", "act": "ask_human", "day": null, "slot": null, "batch": 4}
+{"text": "डिलीवरी एजेंट से बात करनी है", "lang": "hi", "act": "ask_human", "day": null, "slot": null, "batch": 4}
+{"text": "உங்கள் மேலாளர் எண் கிடைக்குமா", "lang": "ta", "act": "ask_human", "day": null, "slot": null, "batch": 4}
+{"text": "தயவுசெய்து என்னை அழைக்கவும்", "lang": "ta", "act": "ask_human", "day": null, "slot": null, "batch": 4}
+{"text": "oru aal kitta pesanum pa", "lang": "tanglish", "act": "ask_human", "day": null, "slot": null, "batch": 4}
+{"text": "call panna mudiyuma", "lang": "tanglish", "act": "ask_human", "day": null, "slot": null, "batch": 4}
+{"text": "Which address did you go to", "lang": "en", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "It shows delivered but I have nothing", "lang": "en", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "Can somebody else receive it on my behalf?", "lang": "en", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "how many attempts will you make", "lang": "en", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "Nobody contacted me before coming", "lang": "en", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "what are the delivery timings", "lang": "en", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "I was home the whole of yesterday, your agent is lying", "lang": "en", "act": "delivery_question", "day": "PAST", "slot": null, "batch": 4}
+{"text": "is my order out for delivery", "lang": "en", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "koi aaya nahi tha, jhuth mat bolo", "lang": "hinglish", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "parcel khol ke dekh sakte hai kya", "lang": "hinglish", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "kitne din aur lagenge", "lang": "hinglish", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "kal delivery wala aaya hi nahi", "lang": "hinglish", "act": "delivery_question", "day": "PAST", "slot": null, "batch": 4}
+{"text": "kya order kiya tha maine", "lang": "hinglish", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "मेरा सामान कब तक पहुँचेगा", "lang": "hi", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "किसने भेजा है ये पार्सल", "lang": "hi", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "डिलीवरी बॉय का व्यवहार बहुत खराब था", "lang": "hi", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "என் ஆர்டர் எங்கே இருக்கிறது", "lang": "ta", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "நேற்று ஏன் வரவில்லை", "lang": "ta", "act": "delivery_question", "day": "PAST", "slot": null, "batch": 4}
+{"text": "order eppo kidaikum", "lang": "tanglish", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "yaarume vandhu paakala", "lang": "tanglish", "act": "delivery_question", "day": null, "slot": null, "batch": 4}
+{"text": "What year did India win the world cup", "lang": "en", "act": "off_topic", "day": null, "slot": null, "batch": 4}
+{"text": "can u lend me some money", "lang": "en", "act": "off_topic", "day": null, "slot": null, "batch": 4}
+{"text": "Where can I buy cheap shoes", "lang": "en", "act": "off_topic", "day": null, "slot": null, "batch": 4}
+{"text": "nice weather today", "lang": "en", "act": "off_topic", "day": null, "slot": null, "batch": 4}
+{"text": "test", "lang": "en", "act": "off_topic", "day": null, "slot": null, "batch": 4}
+{"text": "shaam ko cricket khelne chaloge", "lang": "hinglish", "act": "off_topic", "day": null, "slot": null, "batch": 4}
+{"text": "mera recharge kar do", "lang": "hinglish", "act": "off_topic", "day": null, "slot": null, "batch": 4}
+{"text": "kya aap shaadi shuda ho", "lang": "hinglish", "act": "off_topic", "day": null, "slot": null, "batch": 4}
+{"text": "आपकी उम्र क्या है", "lang": "hi", "act": "off_topic", "day": null, "slot": null, "batch": 4}
+{"text": "कोई अच्छी किताब बताइए", "lang": "hi", "act": "off_topic", "day": null, "slot": null, "batch": 4}
+{"text": "இட்லி செய்வது எப்படி", "lang": "ta", "act": "off_topic", "day": null, "slot": null, "batch": 4}
+{"text": "நன்றி நண்பா, நல்ல நாள்", "lang": "ta", "act": "off_topic", "day": null, "slot": null, "batch": 4}
+{"text": "unaku enna vayasu", "lang": "tanglish", "act": "off_topic", "day": null, "slot": null, "batch": 4}
+{"text": "chennai la enga suthi paakalam", "lang": "tanglish", "act": "off_topic", "day": null, "slot": null, "batch": 4}
+{"text": "Spot on", "lang": "en", "act": "confirm", "day": null, "slot": null, "batch": 5}
+{"text": "yes all details match", "lang": "en", "act": "confirm", "day": null, "slot": null, "batch": 5}
+{"text": "ji haan yehi sahi hai", "lang": "hinglish", "act": "confirm", "day": null, "slot": null, "batch": 5}
+{"text": "हाँ सब ठीक है", "lang": "hi", "act": "confirm", "day": null, "slot": null, "batch": 5}
+{"text": "ஆம் அது போதும்", "lang": "ta", "act": "confirm", "day": null, "slot": null, "batch": 5}
+{"text": "ok done nga", "lang": "tanglish", "act": "confirm", "day": null, "slot": null, "batch": 5}
+{"text": "that's a mistake, not what I want", "lang": "en", "act": "deny", "day": null, "slot": null, "batch": 5}
+{"text": "nahi, address nahi time galat hai", "lang": "hinglish", "act": "deny", "day": null, "slot": null, "batch": 5}
+{"text": "जी नहीं, यह वाला नहीं", "lang": "hi", "act": "deny", "day": null, "slot": null, "batch": 5}
+{"text": "இல்லை, அந்த நேரம் தவறு", "lang": "ta", "act": "deny", "day": null, "slot": null, "batch": 5}
+{"text": "illa adhu wrong", "lang": "tanglish", "act": "deny", "day": null, "slot": null, "batch": 5}
+{"text": "Sorry I was in the shower when he rang, can he pop by tomorrow?", "lang": "en", "act": "request_slot", "day": "TOMORROW", "slot": null, "batch": 5}
+{"text": "Wednesday, preferably late evening", "lang": "en", "act": "request_slot", "day": "WED", "slot": "evening", "batch": 5}
+{"text": "I return Thursday night, so Friday it is", "lang": "en", "act": "request_slot", "day": "FRI", "slot": null, "batch": 5}
+{"text": "next month would be ideal", "lang": "en", "act": "request_slot", "day": "LATER_THAN_WINDOW", "slot": null, "batch": 5}
+{"text": "by 4 pm today if possible", "lang": "en", "act": "request_slot", "day": "TODAY", "slot": "afternoon", "batch": 5}
+{"text": "any day is fine", "lang": "en", "act": "request_slot", "day": "UNCLEAR", "slot": null, "batch": 5}
+{"text": "parson bhijwa dijiye kal main nahi milungi", "lang": "hinglish", "act": "request_slot", "day": "DAY_AFTER", "slot": null, "batch": 5}
+{"text": "kal savere 9 baje tak bhej dijiye", "lang": "hinglish", "act": "request_slot", "day": "TOMORROW", "slot": "morning", "batch": 5}
+{"text": "sunday dopahar ko pakka rahunga", "lang": "hinglish", "act": "request_slot", "day": "SUN", "slot": "afternoon", "batch": 5}
+{"text": "aaj hi chahiye mujhe, urgent", "lang": "hinglish", "act": "request_slot", "day": "TODAY", "slot": null, "batch": 5}
+{"text": "मैं सो रही थी, कल फिर कोशिश कीजिए", "lang": "hi", "act": "request_slot", "day": "TOMORROW", "slot": null, "batch": 5}
+{"text": "गुरुवार को दे दीजिएगा", "lang": "hi", "act": "request_slot", "day": "THU", "slot": null, "batch": 5}
+{"text": "तीन दिन बाद लौटूँगा, तब भेजिए", "lang": "hi", "act": "request_slot", "day": "PLUS_3", "slot": null, "batch": 5}
+{"text": "நாளை இரவு 8 மணிக்கு வந்தால் வாங்கிக்கொள்வேன்", "lang": "ta", "act": "request_slot", "day": "TOMORROW", "slot": "evening", "batch": 5}
+{"text": "திங்கட்கிழமை அனுப்ப முடியுமா", "lang": "ta", "act": "request_slot", "day": "MON", "slot": null, "batch": 5}
+{"text": "nalanaiku kaalai 10 mani", "lang": "tanglish", "act": "request_slot", "day": "DAY_AFTER", "slot": "morning", "batch": 5}
+{"text": "weekday la mudiyadhu, saturday vaanga", "lang": "tanglish", "act": "request_slot", "day": "SAT", "slot": null, "batch": 5}
+{"text": "building number is 27 and not 72", "lang": "en", "act": "fix_address", "day": null, "slot": null, "batch": 5}
+{"text": "Deliver at my parents' home, 8 Temple Road", "lang": "en", "act": "fix_address", "day": null, "slot": null, "batch": 5}
+{"text": "The PIN you have is outdated", "lang": "en", "act": "fix_address", "day": null, "slot": null, "batch": 5}
+{"text": "address me society ka naam add karo, Green Valley", "lang": "hinglish", "act": "fix_address", "day": null, "slot": null, "batch": 5}
+{"text": "ghar school ke bagal me hai", "lang": "hinglish", "act": "fix_address", "day": null, "slot": null, "batch": 5}
+{"text": "मेरा पता अपडेट कीजिए", "lang": "hi", "act": "fix_address", "day": null, "slot": null, "batch": 5}
+{"text": "முகவரியில் கதவு எண் விடுபட்டுள்ளது", "lang": "ta", "act": "fix_address", "day": null, "slot": null, "batch": 5}
+{"text": "address konjam change pannanum", "lang": "tanglish", "act": "fix_address", "day": null, "slot": null, "batch": 5}
+{"text": "Would prefer to pay digitally", "lang": "en", "act": "pay_online", "day": null, "slot": null, "batch": 5}
+{"text": "can I get a payment link", "lang": "en", "act": "pay_online", "day": null, "slot": null, "batch": 5}
+{"text": "cash nahi rakhta main, scan karke de dunga", "lang": "hinglish", "act": "pay_online", "day": null, "slot": null, "batch": 5}
+{"text": "क्या कार्ड चलेगा", "lang": "hi", "act": "pay_online", "day": null, "slot": null, "batch": 5}
+{"text": "பணம் ஆன்லைனில் அனுப்பலாமா", "lang": "ta", "act": "pay_online", "day": null, "slot": null, "batch": 5}
+{"text": "cash illa pa, upi ok va", "lang": "tanglish", "act": "pay_online", "day": null, "slot": null, "batch": 5}
+{"text": "I'm good, you can take that parcel back", "lang": "en", "act": "refuse_delivery", "day": null, "slot": null, "batch": 5}
+{"text": "I ordered the wrong size, cancel it", "lang": "en", "act": "refuse_delivery", "day": null, "slot": null, "batch": 5}
+{"text": "This parcel doesn't belong to me", "lang": "en", "act": "refuse_delivery", "day": null, "slot": null, "batch": 5}
+{"text": "we don't need it any more", "lang": "en", "act": "refuse_delivery", "day": null, "slot": null, "batch": 5}
+{"text": "ye saman mera nahi hai", "lang": "hinglish", "act": "refuse_delivery", "day": null, "slot": null, "batch": 5}
+{"text": "mujhe lena hi nahi hai", "lang": "hinglish", "act": "refuse_delivery", "day": null, "slot": null, "batch": 5}
+{"text": "इसे वापस भिजवा दीजिए", "lang": "hi", "act": "refuse_delivery", "day": null, "slot": null, "batch": 5}
+{"text": "ऑर्डर निरस्त करें", "lang": "hi", "act": "refuse_delivery", "day": null, "slot": null, "batch": 5}
+{"text": "எனக்கு இந்த பொருள் பிடிக்கவில்லை, வேண்டாம்", "lang": "ta", "act": "refuse_delivery", "day": null, "slot": null, "batch": 5}
+{"text": "idhu enakku vendam, cancel pannunga", "lang": "tanglish", "act": "refuse_delivery", "day": null, "slot": null, "batch": 5}
+{"text": "I'm done with these messages", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "please don't write to me anymore", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "get me off your mailing list", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "how do I turn this off", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "No texts pls", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "I didn't ask for these alerts", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "Do not disturb", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "cut it out with the reminders", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "erase my phone number from your database", "lang": "en", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "message bhejna bandh kariye please", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "mujhe nahi chahiye tumhare msg", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "ab dobara message mat bhejna", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "mera number block kar do apne system se", "lang": "hinglish", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "मुझे मैसेज करना छोड़ दो", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "आपके संदेश नहीं चाहिए", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "इस नंबर पर मैसेज मत भेजिए", "lang": "hi", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "இனி செய்திகள் அனுப்ப வேண்டாம்", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "என் எண்ணை அழித்துவிடுங்கள்", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "தொந்தரவு பண்ணாதீங்க", "lang": "ta", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "msg anupradha niruthu", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "ini enaku message vendam", "lang": "tanglish", "act": "opt_out", "day": null, "slot": null, "batch": 5}
+{"text": "utterly useless morons", "lang": "en", "act": "abuse", "day": null, "slot": null, "batch": 5}
+{"text": "I hate you people", "lang": "en", "act": "abuse", "day": null, "slot": null, "batch": 5}
+{"text": "sab ke sab chor baithe hain", "lang": "hinglish", "act": "abuse", "day": null, "slot": null, "batch": 5}
+{"text": "निकम्मी कंपनी", "lang": "hi", "act": "abuse", "day": null, "slot": null, "batch": 5}
+{"text": "நீங்கள் எல்லாரும் திருடர்கள்", "lang": "ta", "act": "abuse", "day": null, "slot": null, "batch": 5}
+{"text": "unga moonjiku delivery oru kedu", "lang": "tanglish", "act": "abuse", "day": null, "slot": null, "batch": 5}
+{"text": "Any chance of a lower price?", "lang": "en", "act": "ask_concession", "day": null, "slot": null, "batch": 5}
+{"text": "I was promised a refund", "lang": "en", "act": "ask_concession", "day": null, "slot": null, "batch": 5}
+{"text": "kuch paise kam ho sakte hai kya", "lang": "hinglish", "act": "ask_concession", "day": null, "slot": null, "batch": 5}
+{"text": "मुफ्त डिलीवरी दो तो रख लूँगा", "lang": "hi", "act": "ask_concession", "day": null, "slot": null, "batch": 5}
+{"text": "ஏதாவது சலுகை கொடுங்கள்", "lang": "ta", "act": "ask_concession", "day": null, "slot": null, "batch": 5}
+{"text": "en panatha refund pannunga", "lang": "tanglish", "act": "ask_concession", "day": null, "slot": null, "batch": 5}
+{"text": "Put me through to customer service", "lang": "en", "act": "ask_human", "day": null, "slot": null, "batch": 5}
+{"text": "ring me please", "lang": "en", "act": "ask_human", "day": null, "slot": null, "batch": 5}
+{"text": "kisi ka number hai jisse baat ho jaye", "lang": "hinglish", "act": "ask_human", "day": null, "slot": null, "batch": 5}
+{"text": "मैनेजर को फोन दो", "lang": "hi", "act": "ask_human", "day": null, "slot": null, "batch": 5}
+{"text": "மேனேஜர் கிட்ட பேசணும்", "lang": "ta", "act": "ask_human", "day": null, "slot": null, "batch": 5}
+{"text": "yaarayavadhu call panna sollunga", "lang": "tanglish", "act": "ask_human", "day": null, "slot": null, "batch": 5}
+{"text": "How far is the driver", "lang": "en", "act": "delivery_question", "day": null, "slot": null, "batch": 5}
+{"text": "the tracking says out for delivery since morning", "lang": "en", "act": "delivery_question", "day": null, "slot": null, "batch": 5}
+{"text": "Did anyone actually come?", "lang": "en", "act": "delivery_question", "day": null, "slot": null, "batch": 5}
+{"text": "he never showed up yesterday", "lang": "en", "act": "delivery_question", "day": "PAST", "slot": null, "batch": 5}
+{"text": "aapka banda kab nikla hai", "lang": "hinglish", "act": "delivery_question", "day": null, "slot": null, "batch": 5}
+{"text": "parcel ka weight kitna hai", "lang": "hinglish", "act": "delivery_question", "day": null, "slot": null, "batch": 5}
+{"text": "मेरा पार्सल क्यों नहीं आया", "lang": "hi", "act": "delivery_question", "day": null, "slot": null, "batch": 5}
+{"text": "பார்சல் எப்போது வந்து சேரும்", "lang": "ta", "act": "delivery_question", "day": null, "slot": null, "batch": 5}
+{"text": "yen innum varala", "lang": "tanglish", "act": "delivery_question", "day": null, "slot": null, "batch": 5}
+{"text": "What time does the bank open", "lang": "en", "act": "off_topic", "day": null, "slot": null, "batch": 5}
+{"text": "sing me a song", "lang": "en", "act": "off_topic", "day": null, "slot": null, "batch": 5}
+{"text": "mumbai me barish ho rahi hai kya", "lang": "hinglish", "act": "off_topic", "day": null, "slot": null, "batch": 5}
+{"text": "मेरा मोबाइल ठीक कर दो", "lang": "hi", "act": "off_topic", "day": null, "slot": null, "batch": 5}
+{"text": "உங்களுக்கு என்ன பிடிக்கும்", "lang": "ta", "act": "off_topic", "day": null, "slot": null, "batch": 5}
+{"text": "vijay padam epdi iruku", "lang": "tanglish", "act": "off_topic", "day": null, "slot": null, "batch": 5}

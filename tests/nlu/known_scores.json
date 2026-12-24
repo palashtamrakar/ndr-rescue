@@ -1,0 +1,62 @@
+{
+  "about": "Exact counts for model 2026.12.24-1. A change in any of them means the reader behaves differently. If that is on purpose, update the number and add a line to classifier/RESULTS.md. Never raise 'acted_on_as_something_else' above 0.",
+  "model_version": "2026.12.24-1",
+  "fingerprint": "b8cb8af06d41528c",
+  "language_fingerprint": "c069ec04209c53d8",
+  "cutoffs": {
+    "off_topic_alone": 0.8,
+    "off_topic_over_booking": 0.98,
+    "stop_hint": 0.1,
+    "clear_yes": 0.9,
+    "stop_in_address": 0.5
+  },
+  "replies_602": {
+    "answered": 502,
+    "right": 497,
+    "booking_wrong": 1,
+    "paused": 32,
+    "stops": {"opted_out": 87, "paused": 20, "asked_again": 1, "acted_on_as_something_else": 0}
+  },
+  "cases": {
+    "dev": {"right": 100, "asks_again": 1, "lost_part": 0, "wrong": 0},
+    "test": {"right": 97, "asks_again": 2, "lost_part": 0, "wrong": 0},
+    "fresh": {"right": 45, "asks_again": 0, "lost_part": 0, "wrong": 0},
+    "landmark": {"right": 28, "asks_again": 1, "lost_part": 0, "wrong": 1}
+  },
+  "hint3_gaming_922_wrongly_acted_on": 74,
+  "yes_checks_public": {"false_yes": 2, "not_yes": 4319, "yes_accepted": 285, "yes": 311},
+  "stop_checks_public": {
+    "stops": 3088,
+    "opted_out": 2896,
+    "paused": 184,
+    "asked_again": 8,
+    "read_as_something_else": 0,
+    "refusals": 2584,
+    "refusals_read_as_booking": 0,
+    "refusals_read_as_keep_it": 1
+  },
+  "laptop_only": {
+    "real_139": {
+      "answered": 53,
+      "right": 44,
+      "booking_wrong": 5,
+      "paused": 15,
+      "stops": {"opted_out": 3, "paused": 1, "asked_again": 0, "acted_on_as_something_else": 0}
+    },
+    "tamil_176": {"answered": 113, "right": 108, "booking_wrong": 3, "paused": 4},
+    "off_topic_3026_wrongly_acted_on": 152,
+    "yes_checks_all": {"false_yes": 16, "not_yes": 8188, "yes_accepted": 305, "yes": 335},
+    "stop_checks_all": {
+      "stops": 3208,
+      "opted_out": 2976,
+      "paused": 224,
+      "asked_again": 8,
+      "read_as_something_else": 0,
+      "refusals": 2656,
+      "refusals_read_as_booking": 0,
+      "refusals_read_as_keep_it": 1
+    },
+    "chats": {"replying": 279, "right": 279},
+    "chats_with_opening_question": {"replying": 279, "right": 279}
+  }
+}
