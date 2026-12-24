@@ -1,0 +1,152 @@
+"""Logins. One shared password plus a name for operators, another shared password for managers.
+
+`check_password` is the only place a password is checked, so each operator can get their own later by changing
+that one function. The name is typed by the person and is not proof of who they are.
+"""
+
+import base64
+import binascii
+import ipaddress
+import json
+import threading
+import unicodedata
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Annotated
+from urllib.parse import urlsplit
+
+from fastapi import Depends, HTTPException, Request
+
+from core.context import Context
+
+COOKIE = "ops_session"
+LIFETIME = timedelta(hours=12)
+NAME_MAX = 40
+
+
+@dataclass(frozen=True, slots=True)
+class Session:
+    name: str
+    role: str  # operator | manager
+
+    @property
+    def actor(self) -> str:
+        """How this person is written down as the owner of a chat and as the sender of a message."""
+        return f"human:{self.name}"
+
+    @property
+    def manager(self) -> bool:
+        return self.role == "manager"
+
+
+def check_password(ctx: Context, name: str, password: str) -> str | None:
+    """The role this name may log in with, or None. If both passwords are set to the same value, nobody gets
+    the manager role, so operators can never open the override report by mistake."""
+    s = ctx.settings
+    if ctx.box.same(password, s.manager_password) and s.manager_password != s.ops_password:
+        return "manager"
+    if ctx.box.same(password, s.ops_password):
+        return "operator"
+    return None
+
+
+def clean_name(raw: str) -> str | None:
+    """Letters and digits of any script, spaces and . ' - _. None if nothing sensible is left."""
+    name = " ".join(unicodedata.normalize("NFC", raw or "").split())
+    ok = all(unicodedata.category(c)[0] in "LMN" or c in " .'-_" for c in name)
+    return name if ok and 0 < len(name) <= NAME_MAX else None
+
+
+class Throttle:
+    """Slows down wrong passwords. After FREE of them from one address, the next try is only looked at after a
+    pause that doubles each time, up to MAX_WAIT seconds. A right password clears the count."""
+
+    FREE, WINDOW, MAX_WAIT, KEEP = 5, timedelta(minutes=15), 300, 10_000
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()  # held by the caller while it checks, so parallel guesses cannot slip by
+        self._failed: dict[str, list[datetime]] = {}
+
+    def wait(self, who: str, now: datetime) -> int:
+        recent = [t for t in self._failed.get(who, []) if now - t < self.WINDOW]
+        if len(recent) < self.FREE:
+            return 0
+        pause = min(self.MAX_WAIT, 2 ** (len(recent) - self.FREE + 1))
+        left = (recent[-1] + timedelta(seconds=pause) - now).total_seconds()
+        return max(0, int(left + 0.999))
+
+    def failed(self, who: str, now: datetime) -> None:
+        if len(self._failed) >= self.KEEP:
+            self._failed = {k: v for k, v in self._failed.items() if now - v[-1] < self.WINDOW}
+        recent = [t for t in self._failed.get(who, []) if now - t < self.WINDOW]
+        self._failed[who] = [*recent, now][-20:]
+
+    def passed(self, who: str) -> None:
+        self._failed.pop(who, None)
+
+
+def client_of(request: Request) -> str:
+    """Who is trying. Behind a hosting proxy every request comes from the proxy, so the last forwarded address
+    is used, but only when the direct caller is a private address. A public caller cannot fake it."""
+    peer = request.client.host if request.client else "unknown"
+    forwarded = request.headers.get("x-forwarded-for")
+    try:
+        private = ipaddress.ip_address(peer).is_private
+    except ValueError:
+        private = False
+    return forwarded.split(",")[-1].strip() if forwarded and private else peer
+
+
+def is_local(request: Request) -> bool:
+    host = request.url.hostname or ""
+    return host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost")
+
+
+def _signature(ctx: Context, body: str, role: str) -> str:
+    # The password is mixed in, so changing it logs everyone with that role out.
+    password = ctx.settings.manager_password if role == "manager" else ctx.settings.ops_password
+    return ctx.box.digest("ops-session", f"{body}.{ctx.box.digest('ops-password', password)}")
+
+
+def sign(ctx: Context, session: Session) -> str:
+    data = {"n": session.name, "r": session.role, "e": (ctx.clock.now() + LIFETIME).timestamp()}
+    body = base64.urlsafe_b64encode(json.dumps(data).encode()).decode()
+    return f"{body}.{_signature(ctx, body, session.role)}"
+
+
+def read(ctx: Context, cookie: str | None) -> Session | None:
+    body, _, signature = (cookie or "").partition(".")
+    try:
+        data = json.loads(base64.urlsafe_b64decode(body.encode()))
+        name, role, expires = str(data["n"]), str(data["r"]), float(data["e"])
+    except binascii.Error, ValueError, KeyError, TypeError:
+        return None
+    if role not in ("operator", "manager") or not ctx.box.same(signature, _signature(ctx, body, role)):
+        return None
+    return Session(name, role) if ctx.clock.now().timestamp() < expires else None
+
+
+def same_origin(request: Request) -> bool:
+    """A second guard beside SameSite=Strict: a browser that names another site in Origin is refused."""
+    origin = request.headers.get("origin")
+    return origin is None or urlsplit(origin).netloc == request.headers.get("host")
+
+
+def guards(ctx: Context) -> tuple[Callable[..., Session], Callable[..., Session]]:
+    """The two dependencies for routes: logged in, and logged in as a manager."""
+
+    def logged_in(request: Request) -> Session:
+        session = read(ctx, request.cookies.get(COOKIE))
+        if session is None:
+            raise HTTPException(401, "Log in first.")
+        if request.method != "GET" and not same_origin(request):
+            raise HTTPException(403, "This request came from another site.")
+        return session
+
+    def manager(session: Annotated[Session, Depends(logged_in)]) -> Session:
+        if not session.manager:
+            raise HTTPException(403, "Only a manager can do this. Log in with the manager password.")
+        return session
+
+    return logged_in, manager
