@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from chat import templates
+from chat import slip, templates
 from core import calls, conversations
 
 WEB = Path(__file__).parent / "web"
@@ -19,7 +19,7 @@ HEADERS = {
 }
 NO_STORE = {"Cache-Control": "no-store"}
 PAGE_TEXT = ("page_title", "page_type", "page_send", "page_failed", "page_call", "page_call_wait", "page_call_on",
-             "page_call_end", "page_call_missed", "page_call_over", "page_call_mic", "page_call_failed")  # fmt: skip
+             "page_call_end", "page_call_missed", "page_call_over", "page_call_mic", "page_call_failed", "page_team", "safety")  # fmt: skip
 
 
 class Say(BaseModel):
@@ -65,12 +65,12 @@ def build(ctx) -> APIRouter:
                    WHERE conversation_id = %s AND seq > %s ORDER BY seq LIMIT 200""",
                 (conv["id"], max(0, min(after, 2**31 - 1))),
             ).fetchall()
-            brand = conversations.ndr_of(conn, conv["id"])["brand"]
+            parcel = slip.slip(ctx.chat, conn, conv, conversations.ndr_of(conn, conv["id"]))
             may_call = ctx.settings.calls_enabled and conversations.may_talk(conn, conv)
         text = templates.FILES[conv["language"]].TEXT
         body = {
             "messages": [_shown(r) for r in rows],
-            "brand": brand or "",
+            "parcel": parcel,
             "language": conv["language"],
             "text": {name.removeprefix("page_"): text[name] for name in PAGE_TEXT},
             "call": {"servers": ctx.settings.ice_servers} if may_call else None,
@@ -128,6 +128,7 @@ def _shown(row: dict) -> dict:
     """Operators are shown as the team, without their name."""
     who = {"customer": "customer", "bot": "bot"}.get(row["sender"], "team")
     return {
-        "seq": row["seq"], "from": who, "text": row["body"], "language": row["language"], "options": row["options"],
-        "client_id": row["client_id"], "at": row["created_at"].isoformat(),
+        "seq": row["seq"], "from": who, "text": slip.without_list(row["body"], row["options"]),
+        "language": row["language"], "options": row["options"], "client_id": row["client_id"],
+        "at": row["created_at"].isoformat(),
     }  # fmt: skip

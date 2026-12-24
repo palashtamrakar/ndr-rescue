@@ -367,7 +367,7 @@ function drawMessages(data, first) {
         type: 'button', class: 'link', onclick: () => act('/flag', { seq: m.seq }, 'Marked. It is now on the list to check.'),
       }, 'Bot got this wrong'));
     }
-    return el('li', { class: `msg ${m.from} ${m.after_override ? 'after-override' : ''}` },
+    return el('li', { class: `msg ${m.from === 'operator' ? 'own' : m.from} ${m.after_override ? 'after-override' : ''}` },
       el('div', { class: 'meta' }, el('span', {}, who), el('span', {}, when(m.at)),
         m.after_override && chip('Sent after a STOP', 'red')),
       el('div', { class: 'body' }, m.text),

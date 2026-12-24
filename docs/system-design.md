@@ -79,11 +79,11 @@ The orchestrator is this chat. **A part edits only its own files.** If it needs 
 ```
 src/core/     types.py settings.py db.py clock.py dates.py brands.py proposals.py
               messages.py conversations.py jobs.py events.py handoffs.py
-              secrets.py log.py context.py app.py calls.py web/call.js
+              secrets.py log.py context.py app.py calls.py web/{call.js,look.css}
 src/fakes/    reader.py courier.py chat.py console.py seed.py
 src/nlu/      as in final approach.md, section 9
 src/courier/  client.py wire.py limiter.py writes.py poller.py webhook.py
-src/chat/     service.py engine.py questions.py stop.py reminders.py
+src/chat/     service.py engine.py questions.py stop.py reminders.py slip.py
               chat_routes.py eval_routes.py templates/{en,hi,hinglish,ta,tanglish}.py web/
 src/console/  routes.py auth.py queries.py timeline.py metrics.py takeover.py
               actions.py labels.py calling.py web/
@@ -373,6 +373,7 @@ An override is meant for a misread STOP. It does not change the client's rule: i
 | `GET /c/{token}` | Chat | Customer web chat page |
 | `GET /api/chat/{token}/messages?after={seq}`, `POST /api/chat/{token}/messages` | Chat | The page asks for new messages every 2 seconds |
 | `POST /api/chat/{token}/call`, `/call/{id}/beat`, `/call/{id}/end` | Chat | The customer rings, stays on the call, hangs up |
+| `GET /look.css`, `GET /call.js` | Orchestrator | The style and the audio call code that the customer's page and the console share |
 | `POST /hooks/tms/{secret}` | Courier | Webhook: save, answer 200, wake the poller |
 | `GET /ops`, `POST /ops/login` | Ops | Console. One shared password plus a name for operators, another for managers |
 | `GET /ops/api/conversations`, `/{id}`, `/{id}/timeline` | Ops | List, view, timeline |
@@ -445,6 +446,16 @@ What was said is not recorded or read. The operator books on the "Book" tab, as 
 **The desk cannot ring the customer.** The page would have to be open, and an unasked call is a contact that the client's rules limit. Real phone calls need a provider and are not part of this.
 
 `ICE_SERVERS` lists the servers that help browsers find each other. Empty is enough on one computer or one network. Across networks it needs a STUN server, and on some mobile networks a relay (TURN). Browsers allow the microphone only on https or localhost.
+
+### One look for both pages
+
+The customer's page and the console take their colours, buttons and message boxes from one file, `src/core/web/look.css`. A test checks that both pages load this file and add no colour names of their own. A colour means the same on both: blue is something to press or a person from the team, amber is not settled, green is settled, red is stop or a fault.
+
+The customer's page is always light, like the console. Its text is larger, and everything to press is at least 44 pixels high. From top to bottom it shows:
+
+1. **The parcel slip** (`src/chat/slip.py`): the item, the cash due, the last four characters of the shipment number, and one line on how the delivery stands. All of it comes from our own records. The line turns green only when the courier system has confirmed. After a STOP there is no line.
+2. **The chat.** The choices are numbered rows inside the message. The page leaves out the typed list ("1. ...") because the rows show the same thing. The saved message, and what the test hook returns, still have it.
+3. **"We never ask for your card, PIN or OTP."**, always in view under the message box.
 
 ## 14. Brand settings
 

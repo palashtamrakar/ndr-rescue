@@ -65,7 +65,7 @@ More numbers are in [classifier/RESULTS.md](../classifier/RESULTS.md).
 
 ## Automatic tests
 
-1,026 tests pass: reader 135, courier 108, chat 607, console 102, shared code and whole app 74. Eight of the reader's need private files and are skipped elsewhere.
+1,038 tests pass: reader 135, courier 108, chat 619, console 102, shared code and whole app 74. Eight of the reader's need private files and are skipped elsewhere.
 
 ## Audio calls
 

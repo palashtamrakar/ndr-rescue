@@ -85,17 +85,17 @@ function check(what, good, detail = '') {
 try {
   const [phones, desks] = await Promise.all([browser(9341, 420, 780), browser(9342, 1440, 860)]);
   const [customer, missed, desk] = await Promise.all(
-    [page(phones, site + first), page(phones, site + second), page(desks, `${site}/ops`)]);
+    [page(phones, new URL(first, site).href), page(phones, new URL(second, site).href), page(desks, `${site}/ops`)]);
   const status = await desk.run(`(await fetch('/ops/login', { method: 'POST', body: new URLSearchParams(
     { name: 'Fatima', password: ${JSON.stringify(process.env.OPS_PASSWORD)} }) })).status`);
   check('the desk is logged in', status === 200, status);
   await desk.open(`${site}/ops`);
 
-  await missed.until('!document.getElementById("call").hidden');
+  await missed.until('document.getElementById("call")?.hidden === false');
   await missed.run('document.getElementById("call").click() || true');
   const missedAt = Date.now();
 
-  await customer.until('!document.getElementById("call").hidden');
+  await customer.until('document.getElementById("call")?.hidden === false');
   await customer.shot('1-customer-before.png');
   await customer.run('document.getElementById("call").click() || true');
   await customer.until(shows('Calling our team'));
@@ -122,7 +122,7 @@ try {
   await desk.until(shows('The customer hung up.'), 8);
   check('the customer hangs up and the desk is told', await desk.run('S.call === null'));
 
-  await customer.until('!document.getElementById("call").hidden');
+  await customer.until('document.getElementById("call")?.hidden === false');
   await customer.run('document.getElementById("call").click() || true');
   await desk.until(`S.ringing.some((r) => r.awb.endsWith('${awb}'))`);
   await desk.run(`answerCall(S.ringing.find((r) => r.awb.endsWith('${awb}'))) && true`);

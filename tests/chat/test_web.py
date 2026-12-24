@@ -6,10 +6,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from core import messages
+from chat import slip, templates
+from core import conversations, messages
 from core.app import create_app
 
-WEB = Path(__file__).parents[2] / "src" / "chat" / "web"
+SRC = Path(__file__).parents[2] / "src"
+WEB, LOOK = SRC / "chat" / "web", SRC / "core" / "web" / "look.css"
 
 
 @pytest.fixture
@@ -34,7 +36,7 @@ def test_a_chat_through_the_page(web, ctx, chat):
     c = chat()
     url = f"/api/chat/{c.row['public_token']}/messages"
     r = web.get(url).json()
-    assert r["brand"] == "boAt" and r["text"]["send"] == "Send"
+    assert r["parcel"]["goods"] == "boAt Trimmer" and r["text"]["send"] == "Send"
     opener = r["messages"][0]
     assert opener["from"] == "bot" and [o["send"] for o in opener["options"]] == ["1", "2", "3"]
     for text in ("1", "Yes, correct"):
@@ -65,9 +67,94 @@ def test_bad_calls(web, chat):
 
 def test_the_page_uses_no_outside_files_and_never_inserts_html():
     js, page, css = ((WEB / n).read_text() for n in ("chat.js", "chat.html", "chat.css"))
+    css += LOOK.read_text()
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(", js)
     assert (
         "//" not in re.sub(r"<svg.*?</svg>", "", page, flags=re.S)
         and "url(" not in css
         and "@import" not in css
+    )
+
+
+# ---- The look both pages share, and the parcel slip
+def test_both_pages_take_their_colours_from_one_file():
+    named = set(re.findall(r"(--[a-z0-9-]+):", LOOK.read_text()))
+    pages = [WEB / "chat.html", *(SRC / "console" / "web" / n for n in ("app.html", "login.html"))]
+    assert all('href="/look.css"' in p.read_text() for p in pages)
+    for css in (WEB / "chat.css", SRC / "console" / "web" / "app.css"):
+        text = css.read_text()
+        assert not re.search(r"--[a-z0-9-]+:", text), "a colour of its own"
+        assert set(re.findall(r"var\((--[a-z0-9-]+)\)", text)) <= named
+
+
+def parcel(web, c) -> dict:
+    return web.get(f"/api/chat/{c.row['public_token']}/messages").json()["parcel"]
+
+
+def test_the_slip_says_which_parcel_and_how_it_stands(web, chat):
+    c = chat()
+    first = parcel(web, c)
+    assert first["last4"] == c.row["awb"][-4:] and c.row["awb"] not in str(first)
+    assert first["due"].startswith("₹") and first["state"]["colour"] == "amber"
+    c.say("1")
+    assert parcel(web, c)["state"]["colour"] == "amber"  # picked, but nobody has said yes
+    c.say("Yes, correct")
+    assert parcel(web, c)["state"]["colour"] == "green" and "booked for" in parcel(web, c)["state"]["text"]
+
+
+def test_the_slip_when_a_person_has_the_chat_and_after_a_stop(web, chat):
+    c = chat()
+    c.take()
+    assert parcel(web, c)["state"] == {"colour": "blue", "text": "Our team will reply to you here."}
+    c = chat()
+    c.say("STOP")
+    assert c.row["suppressed"] and parcel(web, c)["state"] is None
+
+
+def test_the_slip_for_a_return_asks_for_no_money(web, ctx, chat):
+    c = chat()
+    with ctx.db.tx() as conn:
+        conversations.update(conn, c.cid, phase="RETURNING")
+    r = parcel(web, c)
+    assert r["due"] is None and r["state"] == {"colour": "green", "text": "Your return is recorded."}
+
+
+def test_the_slip_promises_no_answer_that_nobody_promised(web, ctx, chat):
+    c = chat()
+    for reason, colour in (("no_reply", "amber"), ("stop_check", "amber"), ("asked_human", "blue")):
+        with ctx.db.tx() as conn:
+            conversations.update(conn, c.cid, phase="NEEDS_DESK", desk_reason=reason)
+        assert parcel(web, c)["state"]["colour"] == colour
+
+
+def test_choices_are_buttons_so_the_text_does_not_list_them_again(web, ctx, chat):
+    c = chat()
+    shown = web.get(f"/api/chat/{c.row['public_token']}/messages").json()["messages"][0]
+    sent = c.sent()[0]["body"]  # what was sent stays as it was
+    assert "1. " in sent and "Reply with a number." in sent
+    assert "1. " not in shown["text"] and "Reply with a number." not in shown["text"]
+    assert shown["text"].endswith("suits you?") and len(shown["options"]) == 3
+
+
+def test_only_the_choices_themselves_are_left_out():
+    address = "Please check:\n5. Cross Street\nReply Yes or No."
+    yes_no = [{"label": "Yes", "send": "Yes, correct"}, {"label": "No", "send": "No"}]
+    assert slip.without_list(address, yes_no) == "Please check:\n5. Cross Street"
+    assert slip.without_list(address, None) == address
+    two = [{"label": "Friday / शुक्रवार", "send": "1"}]
+    assert slip.without_list("When?\n1. Friday\n\nकब?\n1. शुक्रवार", two) == "When?\n\nकब?"
+
+
+@pytest.mark.parametrize("language", list(templates.FILES))
+def test_the_amount_on_the_slip_reads_well_in_every_language(web, ctx, chat, language):
+    c = chat()
+    with ctx.db.tx() as conn:
+        conversations.update(conn, c.cid, language=language)
+    r = parcel(web, c)
+    assert (
+        r["due"][0] == "₹"
+        and "{" not in r["goods"] + r["due"]
+        and "  " not in str(r)
+        and r["number"]
+        and r["state"]["text"]
     )

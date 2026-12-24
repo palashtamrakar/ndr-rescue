@@ -6,36 +6,42 @@
   <meta name="robots" content="noindex">
   <title>Delivery help</title>
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/look.css">
   <link rel="stylesheet" href="/chat-web/chat.css">
 </head>
 <body>
-  <header>
-    <span class="mark" aria-hidden="true"></span>
-    <div>
-      <h1 id="title">Delivery help</h1>
-      <p id="brand">Dellivery</p>
-    </div>
+  <header class="top">
+    <strong>Dellivery</strong>
+    <h1 id="title">Delivery help</h1>
     <button id="call" type="button" hidden>
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.3 0 .7-.2 1z"/></svg>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.3 0 .7-.2 1z"/></svg>
       <span id="call-label"></span>
     </button>
   </header>
-  <div id="callbar" role="status" hidden>
+  <div id="callbar" class="note" role="status" hidden>
     <span id="call-text"></span>
     <span id="call-time" aria-hidden="true"></span>
-    <button id="call-end" type="button"></button>
+    <button id="call-end" class="danger" type="button"></button>
   </div>
-  <main id="scroll">
-    <ol id="log" role="log" aria-live="polite"></ol>
-    <div id="typing" hidden><i></i><i></i><i></i></div>
-    <div id="choices"></div>
-  </main>
-  <form id="form" autocomplete="off">
-    <textarea id="box" rows="1" maxlength="2000" enterkeyhint="send" placeholder="Type a message" aria-label="Type a message"></textarea>
-    <button id="send" type="submit" aria-label="Send" disabled>
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10.2 15 12 3.4 13.8z"/></svg>
-    </button>
-  </form>
+  <div class="panes">
+    <section id="slip" class="slip" aria-labelledby="slip-goods" hidden>
+      <h2 id="slip-goods"></h2>
+      <p id="slip-due"></p>
+      <p id="slip-number"><span></span> <strong class="mono"></strong></p>
+      <p id="slip-state" role="status"></p>
+    </section>
+    <section class="chat">
+      <main id="scroll" tabindex="-1">
+        <ol id="log" role="log" aria-live="polite"></ol>
+        <div id="typing" class="msg" hidden><i></i><i></i><i></i></div>
+      </main>
+      <form id="form" autocomplete="off">
+        <textarea id="box" rows="1" maxlength="2000" enterkeyhint="send" placeholder="Type a message" aria-label="Type a message"></textarea>
+        <button id="send" class="primary" type="submit" disabled>Send</button>
+      </form>
+      <p id="safety"></p>
+    </section>
+  </div>
   <noscript>This chat needs JavaScript.</noscript>
   <script src="/call.js"></script>
   <script src="/chat-web/chat.js"></script>

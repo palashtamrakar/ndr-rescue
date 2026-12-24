@@ -17,7 +17,8 @@ from core.secrets import ensure_tenant
 
 web = logging.getLogger("web")
 WEB_THREADS = 100
-CALL_JS = Path(__file__).parent / "web" / "call.js"
+WEB = Path(__file__).parent / "web"
+SHARED = {"call.js": "text/javascript", "look.css": "text/css"}  # for the customer's page and the console
 
 
 def create_app(ctx: context.Context | None = None) -> FastAPI:
@@ -84,10 +85,14 @@ def create_app(ctx: context.Context | None = None) -> FastAPI:
         }
         return JSONResponse(body, status_code=200 if ok else 503)
 
-    @app.get("/call.js")
-    def call_js() -> FileResponse:
-        """The half of an audio call that the customer's page and the console share."""
-        return FileResponse(CALL_JS, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+    def shared(name: str) -> None:
+        def file() -> FileResponse:
+            return FileResponse(WEB / name, media_type=SHARED[name], headers={"Cache-Control": "no-cache"})
+
+        app.add_api_route(f"/{name}", file, methods=["GET"])
+
+    for name in SHARED:
+        shared(name)
 
     @app.get("/")
     def home() -> RedirectResponse:

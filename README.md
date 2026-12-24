@@ -13,7 +13,7 @@ It was built for the Dellivery pilot in the India AI Open hackathon. *NDR* means
 | 300 sample chats, whole app | 300 right, 130 of 130 different ones |
 | The same with about 15% of courier calls failing, ten times | 3,000 of 3,000 right, **no parcel booked twice** |
 | Five whole chats on the real sandbox | 5 right |
-| Automatic tests | 1,026 pass |
+| Automatic tests | 1,038 pass |
 | A real call between two Chrome windows | Sound measured both ways |
 
 **Accuracy with real customers is unknown.** The rules were built from the sample chats, and no real reply has been tested. Details are in [docs/eval-results.md](docs/eval-results.md).

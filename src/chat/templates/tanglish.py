@@ -111,6 +111,8 @@ TEXT = {
     "page_type": "Message type pannunga",
     "page_send": "Anuppu",
     "page_failed": "Anuppala. Marubadiyum anuppa tap pannunga.",
+    "page_number": "Shipment number oda kadaisi letters:",
+    "page_team": "Enga team",
     # audio calls
     "page_call": "Call pannunga",
     "page_call_wait": "Enga team ku call pogudhu…",

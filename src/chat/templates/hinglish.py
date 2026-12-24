@@ -113,6 +113,8 @@ TEXT = {
     "page_type": "Message likhiye",
     "page_send": "Bhejein",
     "page_failed": "Nahi gaya. Dobara bhejne ke liye tap kijiye.",
+    "page_number": "Shipment number ke last letters:",
+    "page_team": "Hamari team",
     # audio calls
     "page_call": "Call kijiye",
     "page_call_wait": "Hamari team ko call lag rahi hai…",

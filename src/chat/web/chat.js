@@ -5,9 +5,10 @@ const home = "/api/chat/" + encodeURIComponent(location.pathname.split("/")[2]);
 const url = home + "/messages";
 const LANG = { hinglish: "hi-Latn", tanglish: "ta-Latn" };
 const $ = (id) => document.getElementById(id);
-const log = $("log"), box = $("box"), choices = $("choices"), scroller = $("scroll");
+const log = $("log"), box = $("box"), scroller = $("scroll");
 const pending = new Map(); // client_id -> list item, until the server has the message
 let last = 0, rest = 0, waiting = 0, polling = false, again = false, words = { failed: "Not sent. Tap to try again." };
+let asked = null; // the choices of the newest message from us, and where they are drawn
 
 function el(tag, name, text) {
   const node = document.createElement(tag);
@@ -29,38 +30,97 @@ function fill(node, text, links) {
   }
 }
 
-function bubble(who, text, language) {
-  const item = el("li", who), say = el("div", "say");
-  if (language) say.lang = LANG[language] || language;
-  fill(say, text, who !== "customer");
-  item.append(say);
+// The script tells which language a part is in. That helps screen readers when a message is in two languages.
+function speaks(text, language) {
+  if (/[\u0900-\u097f]/.test(text)) return "hi";
+  if (/[\u0b80-\u0bff]/.test(text)) return "ta";
+  return ["hinglish", "tanglish"].includes(language) ? LANG[language] : "en";
+}
+
+function bubble(who, text, language, at) {
+  const own = who === "customer", item = el("li", own ? "msg own" : "msg"), meta = el("div", "meta");
+  if (who === "bot") meta.append(el("span", "", "Dellivery"));
+  if (who === "team") meta.append(el("span", "person", words.team));
+  if (at) {
+    const time = el("time", "", new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+    time.dateTime = at;
+    meta.append(time);
+  }
+  item.append(meta);
+  for (const part of who === "bot" ? text.split("\n\n") : [text]) { // two languages: one part each
+    const say = el("div", "body");
+    if (!own) say.lang = speaks(part, language);
+    fill(say, part, !own);
+    item.append(say);
+  }
   return item;
 }
 
 function show(m) {
   if (m.seq <= last) return;
   last = m.seq;
-  const sent = m.client_id && pending.get(m.client_id);
-  const item = bubble(m.from, m.text, m.language);
-  const at = el("time", "", new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-  at.dateTime = m.at;
-  item.append(at);
+  const sent = m.client_id && pending.get(m.client_id), own = m.from === "customer";
+  const item = bubble(m.from, own ? meant(m.text) : m.text, m.language, m.at);
   if (sent) {
     pending.delete(m.client_id);
     sent.remove();
   }
-  const firstPending = log.querySelector(".pending");
-  log.insertBefore(item, firstPending);
-  offer(m.from === "customer" ? null : m.options);
+  log.insertBefore(item, log.querySelector(".pending"));
+  if (own) answered(m.text);
+  else offer(item, m.options);
 }
 
-// Buttons belong to the newest message only. A tap sends the same text a customer could type.
-function offer(options) {
-  choices.replaceChildren(...(options || []).map((o) => {
-    const button = el("button", "", o.label);
+// ---- Choices. They belong to the newest message from us, and stay there afterwards as plain text.
+const numbered = (options) => options.every((o) => /^[1-9]$/.test(o.send));
+
+function lines(label) { // a label in two languages gets a line for each
+  const what = el("span", "what");
+  for (const part of label.split(" / ")) {
+    const line = el("span", "", part);
+    line.lang = speaks(part, "en");
+    what.append(line);
+  }
+  return what;
+}
+
+function offer(item, options) {
+  answered(null);
+  asked = null;
+  if (!options || !options.length) return;
+  const rows = numbered(options), place = el("div", rows ? "rows" : "answers");
+  place.append(...options.map((o, n) => {
+    // The first of two answers is the yes that books it
+    const button = el("button", rows ? "pick" : options.length === 2 && n === 0 ? "primary" : "");
     button.type = "button";
-    button.addEventListener("click", () => send(o.send));
+    if (rows) button.append(el("span", "nr", o.send), lines(o.label));
+    else button.textContent = o.label;
+    button.addEventListener("click", () => send(o.send)); // the same text a customer could type
     return button;
+  }));
+  if (rows) item.classList.add("asks");
+  item.append(place);
+  asked = { options, place, rows };
+}
+
+// A bare "2" says little a minute later, so the page shows the words that stood on the button.
+function meant(text) {
+  const picked = asked && asked.options.find((o) => o.send === text.trim());
+  return picked ? picked.label.split(" / ")[0] : text;
+}
+
+function answered(text) {
+  if (!asked || asked.done) return;
+  const { options, place, rows } = asked;
+  asked.done = true;
+  if (place.contains(document.activeElement)) scroller.focus({ preventScroll: true }); // Tab goes on from here
+  if (!rows) {
+    place.remove();
+    return;
+  }
+  place.replaceChildren(...options.map((o) => {
+    const row = el("div", text && o.send === text.trim() ? "pick chosen" : "pick");
+    row.append(el("span", "nr", o.send), lines(o.label));
+    return row;
   }));
 }
 
@@ -98,14 +158,30 @@ function dress(data) {
   words = data.text;
   document.documentElement.lang = LANG[data.language] || data.language;
   document.title = $("title").textContent = words.title;
-  $("brand").textContent = data.brand ? data.brand + " · Dellivery" : "Dellivery";
   box.placeholder = words.type;
   box.setAttribute("aria-label", words.type);
-  $("send").setAttribute("aria-label", words.send);
+  $("send").textContent = words.send;
+  $("safety").textContent = words.safety;
+  slip(data.parcel);
   servers = data.call && data.call.servers;
   $("call-label").textContent = words.call;
   $("call-end").textContent = words.call_end;
   $("call").hidden = !servers || Boolean(call) || !AudioCall.possible();
+}
+
+let drawn = "";
+function slip(parcel) {
+  const now = JSON.stringify(parcel);
+  if (now === drawn) return; // so a screen reader is told once
+  drawn = now;
+  const [label, last4] = $("slip-number").children, state = parcel.state || {};
+  $("slip").hidden = false;
+  $("slip-goods").textContent = parcel.goods;
+  $("slip-due").textContent = parcel.due || "";
+  label.textContent = parcel.number;
+  last4.textContent = parcel.last4;
+  $("slip-state").className = "note " + (state.colour || "");
+  $("slip-state").textContent = state.text || "";
 }
 
 function newId() {
@@ -113,10 +189,11 @@ function newId() {
 }
 
 function send(text) {
-  const id = newId(), item = bubble("customer pending", text);
+  const id = newId(), item = bubble("customer", meant(text));
+  item.classList.add("pending");
   pending.set(id, item);
   log.append(item);
-  offer(null);
+  answered(text);
   deliver(id, text, item);
 }
 
@@ -184,8 +261,10 @@ function tell(path, body, last) {
   });
 }
 
-function bar(text, open) {
+function bar(text, colour) { // blue while it rings, green while they talk, none when it is over
+  const open = Boolean(colour);
   clearTimeout(barTimer);
+  $("callbar").className = "note " + colour;
   $("callbar").hidden = false;
   $("call-text").textContent = text;
   $("call-time").textContent = "";
@@ -199,7 +278,7 @@ function finish(text, why) {
   old.audio.close();
   clearInterval(old.clock);
   if (why && old.id) tell("/" + old.id + "/end", { failed: why === "failed" }, true).catch(() => {});
-  bar(text, false);
+  bar(text, "");
   poll();
 }
 
@@ -209,7 +288,7 @@ async function ring() {
     connected: () => {
       if (mine.clock) return; // it can drop for a moment and come back
       const from = Date.now();
-      bar(words.call_on, true);
+      bar(words.call_on, "green");
       mine.clock = setInterval(() => {
         const s = Math.floor((Date.now() - from) / 1000);
         $("call-time").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
@@ -218,7 +297,7 @@ async function ring() {
     failed: () => call === mine && finish(words.call_failed, "failed"),
   });
   $("call").hidden = true;
-  bar(words.call_wait, true);
+  bar(words.call_wait, "blue");
   try {
     const sdp = await mine.audio.offer();
     if (call !== mine) return;

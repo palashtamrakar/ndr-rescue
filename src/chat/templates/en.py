@@ -120,6 +120,8 @@ TEXT = {
     "page_type": "Type a message",
     "page_send": "Send",
     "page_failed": "Not sent. Tap to try again.",
+    "page_number": "Shipment number ending",
+    "page_team": "Our team",
     # audio calls
     "page_call": "Call us",
     "page_call_wait": "Calling our team…",
