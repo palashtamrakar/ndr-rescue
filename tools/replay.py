@@ -59,7 +59,7 @@ class Score:
         self.chats[action] += 1
         self.right[action] += not wrong
         self.problems += [f"{chat['conversation_id']} ({action}): {w}" for w in wrong]
-        same = json.dumps([chat["reason_code"], chat["customer_turns"]], ensure_ascii=False)
+        same = json.dumps(chat["customer_turns"], ensure_ascii=False)
         self.different[same] = self.different.get(same, True) and not wrong
 
 

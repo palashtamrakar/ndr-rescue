@@ -2,7 +2,7 @@
 
 **One Python service and one Postgres database.** Plain code decides every step. The reader only says what the customer meant, and the courier part is the only code that talks to the courier system. Nothing changes a parcel until the customer says yes to a read-back, except STOP, which is obeyed at once.
 
-Status: approved by the user on 24 December 2026, with one change: the STOP pop-up in section 11. The copy in `app/docs/system-design.md` is the contract for all four parts.
+Status: approved by the user on 24 December 2026, with one change: the STOP pop-up in section 11. Built and joined the same day. This text was then updated to match the code. Test results are in `docs/eval-results.md`.
 
 **Words used.** *NDR*: a failed delivery attempt. *TMS*: the courier's system. *AWB*: shipment number. *Ops* or *desk*: Dellivery's people. *RTO*: return to the seller. *Read-back*: the bot repeats the exact action and asks for a yes. *Proposal*: a saved action waiting for that yes. *Reader*: our local message classifier. *Tenant*: one TMS key and everything under it. *Epoch*: a number that goes up each time a chat changes hands. *Lease*: a short lock, so one chat handles one message at a time.
 
@@ -30,7 +30,7 @@ The source files disagree in a few places. This is what we build.
 | First message | Within 30 minutes of the failed attempt |
 | Load | Pack: 2,000 NDRs over about 5 days, so about 400 a day. All 2,000 arrive at once on first start |
 | TMS limit | 30 calls a minute per key. It is slow and sometimes returns 500 |
-| Test-hook reply | Sent only after acting, within 25 seconds (our setting; the testers' limit is unknown) |
+| Test-hook reply | Sent only after acting. It may wait up to 65 seconds for a free TMS call (our setting; the testers' limit is unknown) |
 | Never | Book twice, message after STOP, promise money, send a phone number or address to an AI company, commit customer data |
 
 ## 3. The parts
@@ -60,7 +60,7 @@ Five hard rules, each with a test:
 
 1. Only `courier/` calls the TMS.
 2. Only `courier.commit()` turns a proposal into a write.
-3. Only `core.messages.send()` saves an outgoing message. It refuses if the customer has opted out, a STOP pop-up is open, or the chat has changed hands.
+3. Only `core.messages.send()` saves an outgoing message. It refuses if the customer has opted out, a STOP pop-up is open in any of their live chats, or the chat has changed hands.
 4. The reader keeps no memory, writes nothing and sees no name, phone or AWB.
 5. No database transaction stays open during a TMS call.
 
@@ -162,9 +162,10 @@ class Reader(Protocol):
 class Courier(Protocol):
     def get_ndr(self, tenant_ref, awb, deadline) -> Ndr | None              # reads raise CourierDown
     def get_shipment(self, tenant_ref, awb, deadline, priority=1) -> Shipment
-    def check_pincode(self, tenant_ref, pincode, deadline) -> PincodeResult
+    def check_pincode(self, tenant_ref, pincode, deadline, conversation_id=None) -> PincodeResult
     def commit(self, proposal_id, confirmed_by: str, expected_epoch: int, deadline) -> WriteResult
     def send_opt_out(self, conversation_id, deadline) -> WriteResult
+    def recheck(self, write_id, by: str, deadline) -> WriteResult           # an operator, for a write at needs_human
     def job_handlers(self) -> dict[str, Callable]
 
 class Chat(Protocol):
@@ -206,7 +207,7 @@ class Console(Protocol):
 ## 8. One customer message, step by step
 
 1. Save the message with the next number. If already opted out, stop here and send nothing.
-2. Rebuild `asked`, call the reader, and save one `message_reading` row.
+2. Rebuild `asked`, call the reader, and save one `message_reading` row. Two small word lists in `chat/words.py` correct it: a plain thank-you is never a possible STOP, and a short first reply such as "kal shaam" sets the language to Hinglish.
 3. **`stop`:** if the bot owns the chat, opt out at once. If a person owns it, start the 10-second pop-up (section 11). Neither waits for the lease.
 4. **A person owns the chat:** send nothing. On `pause` or `stop_hint`, show a "maybe STOP" banner, with no timer. A test hook gets one holding line the first time, then an empty list.
 5. **`stop_check` is set:** send nothing.
@@ -238,7 +239,7 @@ class Console(Protocol):
 | 13 | open | `request_slot`, legal | `AWAITING_CONFIRMATION` | New proposal. Read back weekday, date and slot |
 | 14 | open | `request_slot`, part missing or not legal | `COLLECTING` | Ask for that part, or offer two legal slots |
 | 15 | open | `fix_address`, complete, pincode served | `AWAITING_CONFIRMATION` | New proposal. Read back the address |
-| 16 | open | `fix_address`, part missing or pincode refused | `COLLECTING` | Ask for that part only. Keep the rest in `draft` |
+| 16 | open | `fix_address`, part missing or pincode refused | `COLLECTING` | Ask for that part only. Keep the rest in `draft`. If the TMS did not answer the pincode check, say so, and check the same pincode again on the customer's next message |
 | 17 | open | `pay_online` | `AWAITING_CONFIRMATION` | New proposal. If a link was already sent, say so instead |
 | 18 | open | `refuse_delivery` | `AWAITING_CONFIRMATION` | Read back the item, the amount and "Shall I return it?" Once only |
 | 19 | open | `confirm` with nothing to confirm, other `deny`, or `unsure` | same | First time: numbered question. Second time in a row: `NEEDS_DESK`, `unclear` |
@@ -296,6 +297,8 @@ This follows 00, section 4. `courier.commit()` does all of it:
 5. **Settle:** in one transaction, save the result and call `conversations.apply_write()`, which moves the chat to its next state. Chat then only writes the message.
 6. **Still unknown:** the `recover_write` job reads the shipment, then retries with the same key. After 10 minutes it becomes `needs_human`.
 
+**A write left at `needs_human`** blocks new bookings on that shipment. An operator presses "Check with the courier". `courier.recheck()` reads the shipment and sends nothing: if the change is there, it is saved as done, and if not, it is dropped and booking opens again. It waits 2 minutes after our last try, because that try could still arrive.
+
 An operator's booking uses the same function, with `confirmed_by="operator:<name>"` and a tick box saying the customer agreed.
 
 **Rate limit.** `limiter.take(tenant, priority)` locks the tenant row and counts `api_call` rows from the last 60 seconds.
@@ -322,6 +325,7 @@ An operator's booking uses the same function, with `confirmed_by="operator:<name
 | `silent_handoff` | Chat | 45 minutes after the reminder, or after a later silence |
 | `stop_popup` | Chat | 10 seconds after a STOP in a chat a person runs. Opts out if nobody clicked |
 | `recover_write` | Courier | 15 s, then doubling up to 2 minutes, for 10 minutes |
+| `opt_out_send` | Courier | Saved together with a STOP: at once for the person's other parcels, and after 1 minute for this one in case the app died. No call if the TMS already knows |
 | `opt_out_retry` | Courier | The same start, then every 5 minutes until it works |
 | `poll_latest`, `poll_sweep` | Courier | 1 minute, 10 minutes. Live key only |
 | `purge` | Ops | Daily, after `KEEP_DAYS` |
@@ -331,6 +335,8 @@ Each job checks the state again before acting: still the bot's chat, no reply si
 ## 11. STOP and takeover
 
 **STOP.** In one transaction: set `suppressed`, add 1 to the epoch, void the proposal, cancel jobs and any write not yet sent, save the opt-out. Then send the one confirmation and call the TMS. If that call fails, stay silent and retry in the background. A write already sent is only checked, never sent again. An operator cannot message the customer either.
+
+**Other parcels.** With `OPT_OUT_SCOPE=person`, a STOP also closes the same person's other live chats and is sent to the TMS for each parcel. While a pop-up is open, nobody can write to that person about any parcel. After an override, the bot never writes to them again: their other open chats and any new failed delivery go to the desk.
 
 **STOP while a person runs the chat.** The bot does not opt out by itself straight away. It asks the operator first:
 
@@ -361,7 +367,7 @@ An override is meant for a misread STOP, so it is allowed and reported, not bloc
 | `POST /hooks/tms/{secret}` | Courier | Webhook: save, answer 200, wake the poller |
 | `GET /ops`, `POST /ops/login` | Ops | Console. One shared password plus a name for operators, another for managers |
 | `GET /ops/api/conversations`, `/{id}`, `/{id}/timeline` | Ops | List, view, timeline |
-| `POST /ops/api/conversations/{id}/takeover`, `/handback`, `/messages`, `/actions`, `/opt-out`, `/stop-override`, `/close`, `/flag` | Ops | Operator actions |
+| `POST /ops/api/conversations/{id}/takeover`, `/handback`, `/messages`, `/actions`, `/recheck`, `/opt-out`, `/stop-override`, `/close`, `/flag` | Ops | Operator actions |
 | `GET /ops/api/metrics` | Ops | All numbers |
 | `GET /ops/api/overrides`, `POST /ops/api/overrides/{id}/seen` | Ops | The override report. Manager login only |
 | `POST /ops/api/readings/{message_id}/label` | Ops | A person's label |
@@ -384,6 +390,7 @@ POST /api/eval/conversations/{id}/messages
 | Bad key / unknown AWB / TMS down past the deadline | 401 / 404 / 503 |
 | No open NDR | One line: nothing to fix. No write |
 | Already opted out, or paused for a STOP check | An empty list |
+| All 28 calls of the last minute are used | We wait, up to 65 seconds. Then 503 at the start, or "not confirmed yet" for a booking, which a job finishes |
 | Started twice before the customer spoke | The same conversation. Otherwise a new one |
 | A result arrived between two calls | It is included in the next reply, except after STOP |
 
@@ -433,7 +440,7 @@ One Render web service in Singapore, always on, plus one Render Postgres: about 
 |---|---|
 | `DATABASE_URL`, `APP_SECRET`, `OPS_PASSWORD`, `MANAGER_PASSWORD`, `TMS_BASE_URL`, `TMS_API_KEY`, `HOOK_SECRET` | None. The app says which one is missing |
 | `EVAL_ENABLED` / `POLL_ENABLED` | `false` / `false` |
-| `TURN_DEADLINE_S` | 25 |
+| `TURN_DEADLINE_S` / `HOOK_DEADLINE_S` | 25 / 65 |
 | `REMINDER_MIN` / `HANDOFF_MIN` | 45 / 45 |
 | `STOP_POPUP_S` | 10 |
 | `SLOT_STARTS` | 09:00, 13:00, 17:00 |
@@ -452,7 +459,7 @@ Tests run on Python 3.14 and a real Postgres. Each run creates its own database 
 | 2. Courier | Reply lost after success: one booking. Reply lost every time: read-back, never a new key. 500 before and after the write. 429. Killed between success and saving. Two commits at once: one write. Never over 30 calls in any 60 seconds. Paging finds a new last page |
 | 3. Chat | One test per engine row. Yes with nothing open writes nothing. "Yes, but morning" reads back again. Evening, morning, evening ends as evening. STOP during a write. Takeover during a turn. STOP while a person owns the chat: no click opts out after 10 seconds, an override lets only that person write and adds one report row. One reminder, then the desk. Exact test-hook shapes |
 | 4. Ops | Two takeovers: one wins. No message after opt-out, or while the STOP pop-up is open. Every override is in the report, and only a manager can open it or mark it as seen. Each metric against a hand-counted example. Each filter. The timeline shows every event kind in order |
-| Whole app | The 300 sample chats against the fake TMS, clock set to Wednesday 23 December 2026, 10:00 India time. Checks the TMS timeline, not the wording. No write before a yes |
+| Whole app | `tools/replay.py`: the 300 sample chats against the fake TMS, clock set to Wednesday 23 December 2026, 10:00 India time. Checks the TMS timeline, not the wording. No write before a yes. Again with 15% of TMS calls failing |
 
 `tools/fake_tms/` copies the behaviour in 00, section 3, and can lose a reply, return 500 or 429, or be slow. It runs inside tests and as a small server for local use.
 
@@ -471,13 +478,13 @@ Tests run on Python 3.14 and a real Postgres. Each run creates its own database 
 
 **Never cut:** the write ledger, the fake TMS, STOP, takeover, the timeline or the filters.
 
-**Join order.** Merge each branch after I have read its diff and run its tests, and you have said yes. Then empty `FAKES`, run the 300 chats, and write the README, `docs/discovery.md`, `docs/eval-results.md` and `docs/runbook.md`.
+**Joined** on 24 December 2026: all four branches merged into the local `main`, `FAKES` emptied, the 300 chats run.
 
 ## 19. Where each scored item is met
 
 | Item | Points | Where |
 |---|---:|---|
-| Discovery note | 10 | `docs/discovery.md`, written in step 4 |
+| Discovery note | 10 | `docs/discovery.md` |
 | TMS integration | 15 | Sections 9 and 10 |
 | Conversation | 20 | Sections 8 and 11 |
 | Write-back and timeline | 15 | Sections 9 and 13 |
@@ -499,7 +506,9 @@ Tests run on Python 3.14 and a real Postgres. Each run creates its own database 
 
 ## 21. Open points
 
-- **Templates need a native reader.** No Hindi or Tamil speaker has checked any wording yet.
+- **Templates need a native reader.** No native speaker has checked the wording in any of the five languages. The Tamil and Tanglish return read-back is the least sure.
+- **The STOP override is a legal risk.** The client's brief allows no exceptions. Tell Ritu before the demo.
+- **All operators share one password.** The name in a report is the name they typed, not a proven identity.
 - **Accuracy on real customers is unknown.** No real reply has ever been tested.
 - **A changed pincode can leave the old city in the TMS.** The console shows a warning when the first three digits change.
 - **The customer's link is not sent anywhere.** The console opens it. Real sending needs WhatsApp approval.
