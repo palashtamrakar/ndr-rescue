@@ -126,12 +126,27 @@ def test_a_name_is_needed_and_must_be_plain(app):
 
 
 def test_a_request_from_another_site_is_refused(desk, make_chat, ctx):
-    cid = make_chat(ctx)
-    bad = {"Origin": "https://evil.example"}
-    path = f"/ops/api/conversations/{cid}/takeover"
-    assert desk.web.post(path, json={"epoch": 0}, headers=bad).status_code == 403
-    assert desk.web.post(path, json={"epoch": 0}, headers={"Origin": "http://localhost"}).status_code == 200
-    assert desk.web.post("/ops/login", data={"name": "a", "password": "b"}, headers=bad).status_code == 403
+    path = f"/ops/api/conversations/{make_chat(ctx)}/takeover"
+    post = lambda headers: desk.web.post(path, json={"epoch": 0}, headers=headers).status_code
+    # Another site, another port on this machine, and an old browser that only sends Origin.
+    for site in ("cross-site", "same-site"):
+        assert post({"Sec-Fetch-Site": site, "Origin": "null"}) == 403
+    assert post({"Origin": "https://evil.example"}) == 403
+    login = {"name": "a", "password": "b"}
+    assert (
+        desk.web.post("/ops/login", data=login, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    )
+    assert post({"Origin": "http://localhost"}) == 200
+
+
+def test_our_own_pages_post_with_a_null_origin(app, make_chat, ctx):
+    """What a real browser sends under `Referrer-Policy: no-referrer`."""
+    web = Desk(app, "", "").web
+    ours = {"Origin": "null", "Sec-Fetch-Site": "same-origin"}
+    login = web.post("/ops/login", data={"name": "Fatima", "password": "test-password"}, headers=ours)
+    assert login.status_code == 303 and login.headers["referrer-policy"] == "no-referrer"
+    path = f"/ops/api/conversations/{make_chat(ctx)}/takeover"
+    assert web.post(path, json={"epoch": 0}, headers=ours).status_code == 200
 
 
 def test_pages_are_locked_down(desk):

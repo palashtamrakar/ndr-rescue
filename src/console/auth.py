@@ -128,9 +128,14 @@ def read(ctx: Context, cookie: str | None) -> Session | None:
 
 
 def same_origin(request: Request) -> bool:
-    """A second guard beside SameSite=Strict: a browser that names another site in Origin is refused."""
+    """A second guard beside SameSite=Strict, which treats another port on the same machine as the same site.
+    Browsers say where a request came from in Sec-Fetch-Site. Origin cannot be relied on here: the app sends
+    `Referrer-Policy: no-referrer`, so our own pages post with `Origin: null`."""
+    site = request.headers.get("sec-fetch-site")
+    if site:
+        return site in ("same-origin", "none")
     origin = request.headers.get("origin")
-    return origin is None or urlsplit(origin).netloc == request.headers.get("host")
+    return origin in (None, "null") or urlsplit(origin).netloc == request.headers.get("host")
 
 
 def guards(ctx: Context) -> tuple[Callable[..., Session], Callable[..., Session]]:
