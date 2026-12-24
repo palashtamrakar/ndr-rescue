@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NDR desk: log in</title>
+  <link rel="stylesheet" href="/ops/static/app.css">
+</head>
+<body class="login">
+  <main>
+    <h1>NDR desk</h1>
+    <p class="error" role="alert"><!--error--></p>
+    <form method="post" action="/ops/login">
+      <label>Your name
+        <input name="name" autocomplete="username" required maxlength="40" autofocus>
+      </label>
+      <label>Password
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="primary">Log in</button>
+    </form>
+    <p class="hint">Use the desk password. Managers use the manager password to open the override report.</p>
+  </main>
+</body>
+</html>
