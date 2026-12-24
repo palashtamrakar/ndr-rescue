@@ -1,4 +1,4 @@
-"""Fills a local database with 40 invented chats that cover every state. Never uses real customer data.
+"""Fills a local database with 42 invented chats that cover every state. Never uses real customer data.
 
 PYTHONPATH=src .venv/bin/python -m fakes.seed          # adds them to DATABASE_URL
 PYTHONPATH=src .venv/bin/python -m fakes.seed --reset  # empties that local database first
@@ -34,6 +34,7 @@ STATES = [
     "RETURNING", "CLOSED_POLITELY", "OPTED_OUT", "desk:stop_check", "desk:write_unknown", "desk:write_rejected",
     "desk:fixed_no_slot", "desk:asked_human", "desk:change_after_booking", "desk:unclear", "desk:no_reply",
     "human", "stop_popup",
+    "stop_overridden",
 ]  # fmt: skip
 
 
@@ -78,15 +79,18 @@ def _advance(ctx: Context, cid, state: str, lang: str, now) -> None:
     if state == "OPTED_OUT":
         ctx.chat.opt_out(cid, "customer")
         return
-    if state in ("human", "stop_popup"):
+    if state in ("human", "stop_popup", "stop_overridden"):
         with ctx.db.tx() as conn:
             handoffs.open(conn, cid, "asked_human", now)
             conversations.change_owner(conn, cid, "human:Fatima", 0, now)
             messages.send(
                 conn, cid, "Hello, this is Fatima from the delivery team.", now, sender="human:Fatima"
             )
-            if state == "stop_popup":
+            if state != "human":
                 conversations.request_stop(conn, cid, now, popup_s=600)
+            if state == "stop_overridden":
+                conversations.override_stop(conn, cid, "human:Fatima", now)
+                messages.send(conn, cid, "Sorry, did you mean stop the delivery?", now, sender="human:Fatima")
         return
     write = {
         "WRITING": ("reattempt", WriteResult("unknown")),

@@ -95,6 +95,26 @@ def test_popup_override_lets_only_that_operator_write(ctx, make_chat):
     assert stop(ctx, cid) and send(ctx, cid, sender=ME) is None  # a second STOP opens it again
 
 
+def test_every_override_is_reported_and_nothing_else_is(ctx, make_chat):
+    a, b = make_chat(ctx), make_chat(ctx)
+    for cid in (a, b):
+        take(ctx, cid)
+    for cid in (a, a, b):  # the same chat twice gives two rows
+        assert stop(ctx, cid)
+        ctx.clock.advance(seconds=4)
+        assert ctx.chat.override_stop(cid, ME) and not ctx.chat.override_stop(cid, ME)
+    assert stop(ctx, b)
+    ctx.chat.opt_out(b, ME)  # opting out is not an override
+    with ctx.db.tx() as conn:
+        rows = conn.execute("SELECT * FROM stop_override ORDER BY override_at").fetchall()
+        assert (
+            conn.execute("SELECT count(*) AS n FROM event WHERE kind = 'stop_overridden'").fetchone()["n"]
+            == 3
+        )
+    assert [r["conversation_id"] for r in rows] == [a, a, b] and {r["operator"] for r in rows} == {ME}
+    assert all((r["override_at"] - r["stop_at"]).seconds == 4 and r["reviewed_at"] is None for r in rows)
+
+
 def test_popup_is_not_used_while_the_bot_runs_the_chat(ctx, make_chat):
     assert not stop(ctx, make_chat(ctx))
 

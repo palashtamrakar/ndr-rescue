@@ -232,16 +232,24 @@ def request_stop(conn: Connection, conversation_id: UUID, now: datetime, popup_s
 
 
 def override_stop(conn: Connection, conversation_id: UUID, by: str, now: datetime) -> bool:
-    """The operator who runs the chat keeps chatting. False if the pop-up is gone or it is not their chat."""
-    changed = conn.execute(
+    """The operator who runs the chat keeps chatting. False if the pop-up is gone or it is not their chat.
+    Always adds a row to the managers' override report, in the same transaction."""
+    conv = lock(conn, conversation_id)
+    if conv["suppressed"] or conv["stop_requested_at"] is None or conv["owner"] != by:
+        return False
+    conn.execute(
         """UPDATE conversation SET stop_requested_at = NULL, stop_override_by = %s, stop_override_at = %s
-           WHERE id = %s AND owner = %s AND NOT suppressed AND stop_requested_at IS NOT NULL""",
-        (by, now, conversation_id, by),
-    ).rowcount
-    if changed:
-        jobs.cancel(conn, conversation_id, ("stop_popup",))
-        events.record(conn, "stop_overridden", now, conversation_id, actor=by)
-    return bool(changed)
+           WHERE id = %s""",
+        (by, now, conversation_id),
+    )
+    conn.execute(
+        """INSERT INTO stop_override (id, conversation_id, awb, mode, operator, stop_at, override_at)
+           VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+        (uuid4(), conversation_id, conv["awb"], conv["mode"], by, conv["stop_requested_at"], now),
+    )
+    jobs.cancel(conn, conversation_id, ("stop_popup",))
+    events.record(conn, "stop_overridden", now, conversation_id, actor=by)
+    return True
 
 
 def apply_write(conn: Connection, conversation_id: UUID, op: str, result: WriteResult, now: datetime) -> None:

@@ -14,6 +14,9 @@ class Settings:
     database_url: str = field(repr=False)
     app_secret: str = field(repr=False)
     ops_password: str = field(repr=False)
+    manager_password: str = field(
+        repr=False
+    )  # opens the override report, which operators cannot mark as seen
     hook_secret: str = field(repr=False)
     tms_base_url: str
     tms_api_key: str = field(repr=False)
@@ -37,7 +40,15 @@ class Settings:
     app_version: str = "dev"
 
 
-REQUIRED = ("DATABASE_URL", "APP_SECRET", "OPS_PASSWORD", "HOOK_SECRET", "TMS_BASE_URL", "TMS_API_KEY")
+REQUIRED = (
+    "DATABASE_URL",
+    "APP_SECRET",
+    "OPS_PASSWORD",
+    "MANAGER_PASSWORD",
+    "HOOK_SECRET",
+    "TMS_BASE_URL",
+    "TMS_API_KEY",
+)
 
 
 def read_env_file(path: Path) -> dict[str, str]:

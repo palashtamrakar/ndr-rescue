@@ -50,7 +50,8 @@ def clock():
 
 def make_settings(**kw) -> Settings:
     base = dict(
-        database_url="unused", app_secret="test-secret", ops_password="test-password", hook_secret="test-hook",
+        database_url="unused", app_secret="test-secret", ops_password="test-password",
+        manager_password="test-manager", hook_secret="test-hook",
         tms_base_url="http://tms.invalid", tms_api_key="test-tms-key", eval_enabled=True, jobs_enabled=False,
         fakes=frozenset(PARTS),
     )  # fmt: skip

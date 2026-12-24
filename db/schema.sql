@@ -129,6 +129,16 @@ CREATE TABLE IF NOT EXISTS handoff (
   created_at timestamptz NOT NULL DEFAULT now(), taken_at timestamptz, taken_by text, closed_at timestamptz);
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_handoff ON handoff (conversation_id) WHERE closed_at IS NULL;
 
+-- The override report for managers. One row each time an operator kept chatting after a STOP.
+-- Never deleted by the clean-up job, and no part of the app may change anything but the two review fields.
+CREATE TABLE IF NOT EXISTS stop_override (
+  id uuid PRIMARY KEY, conversation_id uuid NOT NULL REFERENCES conversation,
+  awb text NOT NULL, mode text NOT NULL,
+  operator text NOT NULL,                                    -- human:<name>
+  stop_at timestamptz NOT NULL, override_at timestamptz NOT NULL,
+  reviewed_at timestamptz, reviewed_by text);
+CREATE INDEX IF NOT EXISTS stop_override_time ON stop_override (override_at);
+
 CREATE TABLE IF NOT EXISTS message_reading (                 -- one row per customer message, no text
   message_id uuid PRIMARY KEY REFERENCES message, conversation_id uuid NOT NULL REFERENCES conversation,
   created_at timestamptz NOT NULL DEFAULT now(),

@@ -64,7 +64,7 @@ def test_seed_covers_every_state(ctx):
     assert {r["phase"] for r in rows} == set(PHASES)
     assert {r["desk_reason"] for r in rows if r["desk_reason"]} == set(DESK_REASONS) - {"action_not_allowed"}
     assert (
-        sum(r["owner"] != "bot" for r in rows) == 2
+        sum(r["owner"] != "bot" for r in rows) == 3
         and sum(r["stop_requested_at"] is not None for r in rows) == 1
     )
     assert {"write_result", "opted_out", "taken_over", "stop_requested", "read_back"} <= kinds
