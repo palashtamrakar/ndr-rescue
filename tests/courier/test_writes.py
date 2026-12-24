@@ -2,13 +2,16 @@
 
 import random
 import threading
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 
+import courier
 from core import conversations, messages, proposals
-from core.types import PincodeResult, WriteResult
+from core.types import WriteResult
 from tests.courier.conftest import PAYLOADS, soon
+from tools.fake_tms.server import Server
 
 STATUS_AFTER = {
     "reattempt": "BOOKED",
@@ -235,6 +238,7 @@ def test_rules_the_tms_does_not_check(world, clock):
         ("reattempt", {"date": "2026-12-27"}, "too_late"),
         ("reattempt", {"slot": "night"}, "bad_slot"),
         ("reattempt", {"date": "soon"}, "bad_payload"),
+        ("reattempt", {"date": "20261224"}, "bad_payload"),
         ("address", {"landmark": " "}, "no_landmark"),
         ("address", {"line1": ""}, "bad_payload"),
         ("address", {"pincode": "12345"}, "BAD_PINCODE"),
@@ -291,10 +295,9 @@ def test_opted_out_between_our_check_and_the_write(world):
     assert world.row("conversation")["suppressed"] and world.tms.bookings(awb) == []
 
 
-def test_the_tms_says_no(world, monkeypatch):
+def test_the_tms_says_no(world):
     cid, awb = world.chat()
-    monkeypatch.setattr(world.tms, "_pincode", lambda pin: {"valid": True, "serviceable": pin != "411045"})
-    monkeypatch.setattr(world.courier.writes, "check_pincode", lambda *a: PincodeResult(True, True))
+    world.tms.fail("refuse", on="address", code="NOT_SERVICEABLE")
     got = world.book(cid, "address")
     assert (got.state, got.code) == ("rejected", "NOT_SERVICEABLE")
     assert world.row("conversation")["phase"] == "COLLECTING"
@@ -308,6 +311,20 @@ def test_any_other_no_goes_to_the_desk(world):
     got = world.book(cid)
     assert (got.state, got.code) == ("rejected", "NOT_FOUND")
     assert world.row("conversation")["desk_reason"] == "write_rejected"
+
+
+def test_a_no_after_a_lost_yes_is_checked(world):
+    """The first try worked but its answer was lost. The second try gets a no: the booking is still real."""
+    cid, awb = world.chat()
+    world.tms.fail("lose_reply", on="reattempt")
+    world.tms.fail("refuse", on="reattempt")
+    assert world.book(cid).state == "succeeded"
+    assert len(world.tms.bookings(awb)) == 1 and world.row("tms_write")["proof"] == "read_back"
+    other, _ = world.chat()
+    world.tms.fail("lose_request", on="reattempt")
+    world.tms.fail("refuse", on="reattempt")
+    got = world.book(other)
+    assert (got.state, got.code) == ("rejected", "BAD_DATE")
 
 
 # ---- STOP and takeover
@@ -386,6 +403,63 @@ def test_recovery_reads_first_then_uses_the_same_key(world):
     assert [c["op"] for c in world.tms.calls()[before:]] == ["shipment", "reattempt"]
     assert len(world.tms.bookings(awb)) == 1 and len(set(world.keys())) == 1
     assert world.ctx.chat.settled[0][1].state == "succeeded"
+
+
+def test_recovery_sends_nothing_when_it_cannot_read(world):
+    cid, awb = world.chat()
+    world.tms.fail("lose_request", on="reattempt", times=3)
+    world.tms.on_call = lambda: len(world.keys()) == 3 and world.tms.fail("error_before", on="read", times=5)
+    world.book(cid)
+    world.tms.on_call = None
+    n = len(world.keys())
+    world.tms.fail("error_before", on="read", times=None)
+    world.run_jobs(seconds=15)
+    assert len(world.keys()) == n and world.row("tms_write")["error_code"] == "no_read"
+    world.tms.heal()
+    world.run_jobs(minutes=1)
+    assert len(world.tms.bookings(awb)) == 1
+
+
+def test_a_write_that_is_being_worked_on_is_left_alone(world, clock):
+    cid, awb = world.chat()
+    world.tms.fail("lose_request", on="reattempt", times=3)
+    world.book(cid)
+    n, w = len(world.tms.calls()), world.row("tms_write")
+    until = clock.now() + timedelta(seconds=30)
+    with world.ctx.db.tx() as conn:
+        conn.execute("UPDATE tms_write SET lease_until = %s", (until,))
+    assert world.courier.job_handlers()["recover_write"]({"write_id": w["id"], "tries": 1}) == until
+    assert len(world.tms.calls()) == n
+
+
+def test_reading_back_needs_a_new_entry_not_only_equal_values(world):
+    """The same address was saved before, so equal values say nothing about this write."""
+    cid, awb = world.chat()
+    assert world.book(cid, "address").state == "succeeded"
+    world.tms.fail("lose_request", on="address", times=3)
+    assert world.book(cid, "address").state == "unknown"
+    world.run_jobs(seconds=15)
+    assert len(world.tms.entries(awb, "ADDRESS_UPDATED")) == 2
+    assert {w["state"] for w in world.rows("tms_write")} == {"succeeded"}
+
+
+def test_the_slot_starts_before_the_job_can_send_it(world, clock):
+    clock.advance(hours=2, minutes=58)  # 12:58, two minutes before the afternoon slot
+    never_sent, a = world.chat()
+    world.tms.fail("error_before", on="read", times=None)
+    assert world.book(never_sent, date="2026-12-23", slot="afternoon").state == "unknown"
+    world.tms.heal()
+    sent, b = world.chat()
+    world.tms.fail("lose_request", on="reattempt", times=3)
+    assert world.book(sent, date="2026-12-23", slot="afternoon").state == "unknown"
+    n = len(world.keys())
+    with world.ctx.db.tx() as conn:  # both jobs come late
+        conn.execute("UPDATE job SET run_at = run_at + interval '3 minutes' WHERE state = 'waiting'")
+    world.run_jobs(minutes=4)
+    assert world.tms.bookings(a) == world.tms.bookings(b) == [] and len(world.keys()) == n
+    assert world.ctx.chat.settled[0][0] == never_sent and world.ctx.chat.settled[0][1].code == "slot_started"
+    assert world.row("conversation", id=never_sent)["phase"] == "COLLECTING"
+    assert world.row("tms_write", awb=b)["state"] == "unknown"  # sent once, so we only look
 
 
 def test_a_slow_first_call_that_lands_late_does_no_harm(world):
@@ -544,3 +618,24 @@ def test_random_faults_never_book_twice_or_claim_a_false_success(world, seed):
     )  # one key for each write, however many tries
     assert world.tms.busiest_minute() <= 28
     assert set(world.tms.open_transactions) == {0}
+
+
+def test_over_a_real_connection(world, monkeypatch):
+    """Everything above runs without a network. This one uses real sockets: a dropped one, then a slow answer."""
+    server = Server(port=0)
+    server.tms = world.tms
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr("courier.client.CALL_S", 0.5)
+    try:
+        settings = replace(world.ctx.settings, tms_base_url=f"http://127.0.0.1:{server.server_port}")
+        world.ctx.settings = settings
+        world.courier = world.ctx.courier = courier.build(world.ctx)
+        for fault, detail in (("lose_reply", {}), ("slow", {"seconds": 0.8})):
+            cid, awb = world.chat()
+            world.tms.fail(fault, on="reattempt", **detail)
+            assert world.book(cid).state == "succeeded"
+            assert len(world.tms.bookings(awb)) == 1
+            assert world.row("tms_write", awb=awb)["proof"] == "same_key_replay"
+    finally:
+        server.shutdown()
+        server.server_close()

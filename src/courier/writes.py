@@ -144,6 +144,8 @@ class Writes:
                 day = date.fromisoformat(payload["date"])
             except ValueError:
                 return "bad_payload"
+            if day.isoformat() != payload["date"]:  # 20261224 is a date too, but the reply would not match it
+                return "bad_payload"
             return dates.check(day, payload["slot"], self.ctx.clock.now(), self.ctx.settings.slot_starts)
         if op == "address" and not str(payload.get("landmark") or "").strip():
             return "no_landmark"

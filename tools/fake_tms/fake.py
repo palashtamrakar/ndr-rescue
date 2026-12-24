@@ -30,6 +30,7 @@ FAULTS = {
     "late": "no answer comes, and the call is done later, at deliver_late()",
     "error_before": "500, nothing done",
     "error_after": "500, but the call was done",
+    "refuse": "a 4xx: status=422, code='BAD_DATE', nothing done",
     "limit": "429 with Retry-After (retry_after=5), nothing done",
     "slow": "the call is done and answered after seconds=10",
     "garbage": "the call is done, the answer is 200 but not JSON",
@@ -242,6 +243,8 @@ class FakeTms:
         what = fault["kind"] if fault else None
         if what == "error_before":
             return error(500, "INTERNAL")
+        if what == "refuse":
+            return error(fault.get("status", 422), fault.get("code", "BAD_DATE"))
         if what == "limit":
             return self._too_many(fault.get("retry_after", 5))
         if what in ("lose_request", "late"):

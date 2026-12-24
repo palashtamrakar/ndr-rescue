@@ -66,7 +66,7 @@ class Client:
         params: dict | None = None,
         body: dict | None = None,
         idem_key: str | None = None,
-        timeout: float = CALL_S,
+        timeout: float | None = None,
     ) -> Reply:
         """One call. Never raises. The caller has already taken a place from the limiter."""
         key = self._key(tenant_ref)
@@ -75,6 +75,7 @@ class Client:
         headers = {"Authorization": f"Bearer {key}"}
         if idem_key:
             headers["Idempotency-Key"] = idem_key
+        timeout = timeout or CALL_S
         ends = time.monotonic() + timeout
         try:
             with self.http.stream(
