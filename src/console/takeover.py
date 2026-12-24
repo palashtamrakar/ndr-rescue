@@ -133,6 +133,8 @@ def override_stop(ctx: Context, session: Session, conversation_id: UUID) -> dict
             raise HTTPException(409, "No STOP is waiting in this chat.")
         if conv["owner"] != session.actor:
             raise HTTPException(409, f"Only {words.person(conv['owner'])} can override: it is their chat.")
+        if not conversations.override_allowed(conn):
+            raise HTTPException(409, "Overriding a STOP is switched off. This customer will be opted out.")
         late = ctx.clock.now() - conv["stop_requested_at"] >= timedelta(seconds=ctx.settings.stop_popup_s)
     if late:  # the timer job may be a moment behind: the rule holds all the same
         ctx.chat.opt_out(conversation_id, "timer")

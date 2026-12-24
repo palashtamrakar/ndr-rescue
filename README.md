@@ -13,7 +13,7 @@ It was built for the Dellivery pilot in the India AI Open hackathon. *NDR* means
 | 300 sample chats, whole app | 300 right, 130 of 130 different ones |
 | The same with about 15% of courier calls failing, ten times | 3,000 of 3,000 right, **no parcel booked twice** |
 | Five whole chats on the real sandbox | 5 right |
-| Automatic tests | 998 pass |
+| Automatic tests | 1,004 pass |
 
 **Accuracy with real customers is unknown.** The rules were built from the sample chats, and no real reply has been tested. Details are in [docs/eval-results.md](docs/eval-results.md).
 
@@ -61,7 +61,7 @@ Fill in `.env`. A sandbox key comes from `POST /v1/sandbox/tenants` on the couri
 
 | Address | What it is |
 |---|---|
-| `http://localhost:8010/ops` | The desk's console. Log in with any name and `OPS_PASSWORD`, or `MANAGER_PASSWORD` for the override report |
+| `http://localhost:8010/ops` | The desk's console. Log in with any name and `OPS_PASSWORD`, or `MANAGER_PASSWORD` for the override report and its switch |
 | `http://localhost:8010/healthz` | Health check |
 | `POST /api/eval/conversations` | The organisers' test routes, open when `EVAL_ENABLED=true` |
 
@@ -106,7 +106,7 @@ It makes its own database and removes it afterwards. The reader's tests take abo
 ## Known limits
 
 - **No native speaker has checked the wording** in any of the five languages.
-- **The desk can override a STOP.** It is a safety net for a misread STOP, and each use is reported to managers. The client's brief allows no exceptions, so their legal team must decide on it.
+- **Overriding a STOP is off by default.** The client's brief allows no exceptions. A manager can switch it on as a safety net for a misread STOP, and each use is reported. Their legal team should agree first.
 - **"Rescued" means booked, not delivered.** The courier system has not shown us a delivered status.
 - **Costs use assumed prices:** INR 0.82 a chat and INR 12 a handoff.
 - **Customers do not get the link by themselves.** Real sending needs an approved WhatsApp account.

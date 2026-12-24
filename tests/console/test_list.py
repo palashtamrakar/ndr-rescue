@@ -1,5 +1,7 @@
 """The live list: every filter, 50 a page, and the queue order."""
 
+import pytest
+
 from core import handoffs
 
 
@@ -14,6 +16,7 @@ def to_desk(ctx, cid, reason):
         handoffs.open(conn, cid, reason, ctx.clock.now())
 
 
+@pytest.mark.usefixtures("overrides_on")
 def test_the_queue_order_and_oldest_first_in_each_group(desk, ctx, make_chat, world, clock):
     """Made in the reverse of the wanted order, so creation time cannot explain the result."""
     chats = {}

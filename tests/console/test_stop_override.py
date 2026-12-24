@@ -1,6 +1,9 @@
 """The STOP pop-up, the override, its report row and the hand-back rule."""
 
+import pytest
 from conftest import Desk, nowhere
+
+pytestmark = pytest.mark.usefixtures("overrides_on")
 
 
 def running(ctx, make_chat, world, person, **kw):

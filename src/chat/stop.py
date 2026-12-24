@@ -21,7 +21,8 @@ def gate(chat, conversation_id: UUID, reading: Reading) -> TurnResult | None:
         conv = conversations.lock(conn, conversation_id)
         if conv["suppressed"]:
             return TurnResult([], conv["phase"])
-        if conv["owner"] != "bot":
+        ask_first = status != "stop" or conversations.override_allowed(conn)
+        if conv["owner"] != "bot" and ask_first:
             return _while_a_person_runs_it(ctx, conn, conv, reading, now)
         if status != "stop":
             if conv["stop_check"]:

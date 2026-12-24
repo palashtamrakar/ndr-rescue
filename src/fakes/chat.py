@@ -30,7 +30,7 @@ class FakeChat:
             conv = conversations.get(conn, conversation_id)
             if not new or conv["suppressed"]:
                 return TurnResult([], conv["phase"])
-            if read["status"] == "stop" and conv["owner"] != "bot":
+            if read["status"] == "stop" and conv["owner"] != "bot" and conversations.override_allowed(conn):
                 conversations.request_stop(conn, conversation_id, now, self.ctx.settings.stop_popup_s)
                 return TurnResult([], conv["phase"], "paused")
             if read["status"] != "stop":

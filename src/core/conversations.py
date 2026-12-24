@@ -274,8 +274,27 @@ def change_owner(
     return True
 
 
+def override_switch(conn: Connection) -> dict | None:
+    """The newest setting: allowed, changed_by and changed_at. None if no manager ever touched it."""
+    return conn.execute("SELECT * FROM override_switch ORDER BY id DESC LIMIT 1").fetchone()
+
+
+def override_allowed(conn: Connection) -> bool:
+    """May an operator keep chatting after a STOP? Off until a manager switches it on."""
+    row = override_switch(conn)
+    return bool(row and row["allowed"])
+
+
+def allow_override(conn: Connection, allowed: bool, by: str, now: datetime) -> None:
+    conn.execute(
+        "INSERT INTO override_switch (allowed, changed_by, changed_at) VALUES (%s, %s, %s)",
+        (allowed, by, now),
+    )
+
+
 def request_stop(conn: Connection, conversation_id: UUID, now: datetime, popup_s: float) -> bool:
-    """STOP while a person runs the chat: opens the pop-up, blocks sending and starts the timer."""
+    """STOP while a person runs the chat, and overriding is allowed: opens the pop-up, blocks sending and starts
+    the timer. If it is not allowed, the caller opts the customer out instead."""
     changed = conn.execute(
         """UPDATE conversation SET stop_requested_at = %s, stop_override_by = NULL, stop_override_at = NULL
            WHERE id = %s AND owner <> 'bot' AND NOT suppressed AND stop_requested_at IS NULL""",
@@ -288,11 +307,14 @@ def request_stop(conn: Connection, conversation_id: UUID, now: datetime, popup_s
 
 
 def override_stop(conn: Connection, conversation_id: UUID, by: str, now: datetime) -> bool:
-    """The operator who runs the chat keeps chatting. False if the pop-up is gone or it is not their chat.
+    """The operator who runs the chat keeps chatting. False if the pop-up is gone, it is not their chat, or
+    managers do not allow it.
     Always adds a row to the managers' override report, in the same transaction. The bot may no longer write to
     this person at all, so their other open chats go to the desk."""
     conv = lock(conn, conversation_id)
     if conv["suppressed"] or conv["stop_requested_at"] is None or conv["owner"] != by:
+        return False
+    if not override_allowed(conn):
         return False
     conn.execute(
         """UPDATE conversation SET stop_requested_at = NULL, stop_override_by = %s, stop_override_at = %s

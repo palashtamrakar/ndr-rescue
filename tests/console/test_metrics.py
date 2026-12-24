@@ -2,6 +2,8 @@
 
 from datetime import timedelta
 
+import pytest
+
 from core import handoffs
 
 
@@ -143,6 +145,7 @@ def test_no_bookings_makes_any_handoff_red_but_none_is_fine(desk, ctx, make_chat
     assert numbers(desk)["handoffs"]["level"] == "red"
 
 
+@pytest.mark.usefixtures("overrides_on")
 def test_the_zero_counts(desk, ctx, make_chat, world, clock):
     def smuggle(cid):  # a message saved without `messages.send`: the fault these numbers are there to catch
         world.sql(

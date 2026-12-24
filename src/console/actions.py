@@ -60,7 +60,7 @@ def send(ctx: Context, session: Session, conversation_id: UUID, text: str, epoch
         )
         if sent is None:
             conv = conversations.get(conn, conversation_id)
-            why = queries.why_locked(conv, session) or "This chat changed while you were typing."
+            why = queries.why_locked(conn, conv, session) or "This chat changed while you were typing."
             raise HTTPException(409, f"Not sent. {why}")
     return {"ok": True, "seq": sent.seq}
 

@@ -87,6 +87,10 @@ def _advance(ctx: Context, cid, state: str, lang: str, now) -> None:
                 conn, cid, "Hello, this is Fatima from the delivery team.", now, sender="human:Fatima"
             )
             if state != "human":
+                if not conversations.override_allowed(
+                    conn
+                ):  # the demo shows what the switch does when it is on
+                    conversations.allow_override(conn, True, "human:Ritu", now)
                 conversations.request_stop(conn, cid, now, popup_s=600)
             if state == "stop_overridden":
                 conversations.override_stop(conn, cid, "human:Fatima", now)

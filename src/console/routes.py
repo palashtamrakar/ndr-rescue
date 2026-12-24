@@ -42,6 +42,10 @@ HEADERS = {
 }
 
 
+class Switch(BaseModel):
+    allowed: bool
+
+
 class Epoch(BaseModel):
     epoch: int  # the chat's owner_epoch as the operator saw it
 
@@ -255,6 +259,10 @@ def router(ctx: Context) -> APIRouter:
     def override_report() -> dict:
         with ctx.db.tx() as conn:
             return overrides.report(conn)
+
+    @api.post("/override-switch")
+    def override_switch(body: Switch, session: Boss) -> dict:
+        return overrides.switch(ctx, session, body.allowed)
 
     @api.post("/overrides/{override_id}/seen")
     def override_seen(override_id: UUID, session: Boss) -> dict:

@@ -5,6 +5,9 @@ import pytest
 from core import conversations, messages
 from core.jobs import Runner
 
+pytestmark = pytest.mark.usefixtures("overrides_on")
+
+
 ME = "human:Fatima"
 SAME = {"phone": "0000000077"}
 

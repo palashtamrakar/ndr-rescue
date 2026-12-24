@@ -13,7 +13,7 @@ The source files disagree in a few places. This is what we build.
 | # | Topic | The files say | This design |
 |---|---|---|---|
 | 1 | Reply to STOP | `final approach.md`: send nothing more. Sample chats: "confirm opt-out once, send nothing more" | One confirmation, then nothing, ever |
-| 2 | STOP while a person runs the chat | `final approach.md` checks takeover before the reader, so a STOP would go unread | The reader still runs. A STOP shows the operator a pop-up with a 10-second timer: opt out, or override with a warning. No click opts the customer out and closes the chat |
+| 2 | STOP while a person runs the chat | `final approach.md` checks takeover before the reader, so a STOP would go unread | The reader still runs, and a STOP opts the customer out at once. A manager can switch on overriding. Then the operator gets a pop-up with a 10-second timer: opt out, or override with a warning. No click opts the customer out and closes the chat |
 | 3 | Booking with one tap | PM-03 lets a button count as choice and yes | No. Every booking gets a read-back, as `final approach.md` requires |
 | 4 | Rate limit | 00 suggests a 28-token bucket | Count real calls in the last 60 seconds. A 28-token bucket can send 55 calls in 60 seconds (simulated), and the limit is 30 |
 | 5 | Chats waiting for the desk | 04 lets the bot resume only after "no reply" | Also after "unclear" and "fixed, no slot", until a person takes over. A read-back still protects the booking |
@@ -109,6 +109,7 @@ Postgres 17. Times are stored in UTC and shown in India time. The tables are in 
 | `event` | Each step on the timeline | Rows are only added |
 | `handoff` | Each time a chat goes to the desk | One open handoff per chat |
 | `stop_override` | Each time an operator kept chatting after a STOP | Kept for good. Only the two review fields may change |
+| `override_switch` | Each time a manager allowed or forbade overriding | The newest row counts. No row means forbidden. Kept for good |
 | `message_reading` | What the reader said about each message, with no text | - |
 
 `event.detail` holds IDs and codes only, never message text, a phone number or an address.
@@ -200,7 +201,7 @@ class Console(Protocol):
 | `proposals.create(conn, conv, op, payload, source)`, `void_current(conn, conv)` | Voids the older version first |
 | `messages.save_customer(...)`, `messages.send(..., expected_epoch)` | `send` returns `None` if refused. Both add the timeline event |
 | `conversations.create_for_ndr(...)`, `lock(...)`, `lease(...)`, `update(...)` | One chat per live NDR, one turn at a time. `update` refuses the protected fields |
-| `conversations.suppress(...)`, `request_stop(...)`, `override_stop(...)`, `change_owner(...)` | The only code that changes STOP and ownership |
+| `conversations.suppress(...)`, `request_stop(...)`, `override_stop(...)`, `allow_override(...)`, `change_owner(...)` | The only code that changes STOP and ownership |
 | `conversations.apply_write(...)` | Moves the chat after a write. **Only Courier calls it**, in the transaction that settles the write |
 | `jobs.schedule(...)`, `jobs.cancel(...)`, `handoffs.open(...)`, `events.record(...)` | All inside the caller's transaction |
 
@@ -338,7 +339,9 @@ Each job checks the state again before acting: still the bot's chat, no reply si
 
 **Other parcels.** With `OPT_OUT_SCOPE=person`, a STOP also closes the same person's other live chats and is sent to the TMS for each parcel. While a pop-up is open, nobody can write to that person about any parcel. After an override, the bot never writes to them again: their other open chats and any new failed delivery go to the desk.
 
-**STOP while a person runs the chat.** The bot does not opt out by itself straight away. It asks the operator first:
+**STOP while a person runs the chat.** The same: the customer is opted out at once, and the operator sees a notice that the chat is closed. The client's brief allows no exceptions, so this is how the app starts.
+
+**Overriding, if a manager switches it on.** The switch is on the override report page. Only the manager login can change it, and every change is kept with the name and time. While it is on, a STOP asks the operator first:
 
 1. Save `stop_requested_at` and schedule the `stop_popup` job for 10 seconds later. From now on `messages.send` refuses everything in this chat.
 2. The console shows a pop-up with a countdown:
@@ -352,7 +355,9 @@ Each job checks the state again before acting: still the bot's chat, no reply si
 
 **The override report** is how management sees them. It lists every override: operator, shipment, time of the STOP, time of the override, and how many messages were sent after it, with a link to the chat. New ones show as a red count at the top of the manager's screen until a manager marks them as seen. It opens with `MANAGER_PASSWORD`. Operators cannot hide, change or delete a row, and the clean-up job skips this table. The report lives in the console; nothing is emailed.
 
-An override is meant for a misread STOP, so it is allowed and reported, not blocked. It does not change the client's rule: if the customer really meant STOP, messaging them still breaks it.
+**Switching it off again** takes effect at once. A pop-up that is still open can only opt out. Customers whose STOP was overridden earlier cannot be messaged any more, and closing their case opts them out.
+
+An override is meant for a misread STOP. It does not change the client's rule: if the customer really meant STOP, messaging them still breaks it.
 
 **Takeover.** One update sets `owner='human:<name>'` and adds 1 to the epoch, only if the epoch is what the operator saw. If two people click, one wins. Reminders are cancelled. A write already sent is finished and shown as in progress. **Hand-back** is a button: it voids the open proposal and calls `chat.resume()`, which reads the shipment again and waits for the customer.
 
@@ -370,6 +375,7 @@ An override is meant for a misread STOP, so it is allowed and reported, not bloc
 | `POST /ops/api/conversations/{id}/takeover`, `/handback`, `/messages`, `/actions`, `/recheck`, `/opt-out`, `/stop-override`, `/close`, `/flag` | Ops | Operator actions |
 | `GET /ops/api/metrics` | Ops | All numbers |
 | `GET /ops/api/overrides`, `POST /ops/api/overrides/{id}/seen` | Ops | The override report. Manager login only |
+| `POST /ops/api/override-switch` | Ops | Allow or forbid overriding. Manager login only |
 | `POST /ops/api/readings/{message_id}/label` | Ops | A person's label |
 | `GET /healthz` | Core | Database, model version and fingerprint, app version |
 
@@ -458,7 +464,7 @@ Tests run on Python 3.14 and a real Postgres. Each run creates its own database 
 | 1. Reader | Every pinned number in `final approach.md` section 10, the fingerprint, 63 bad inputs, language 99.7% on the 602, same answers from 4 threads |
 | 2. Courier | Reply lost after success: one booking. Reply lost every time: read-back, never a new key. 500 before and after the write. 429. Killed between success and saving. Two commits at once: one write. Never over 30 calls in any 60 seconds. Paging finds a new last page |
 | 3. Chat | One test per engine row. Yes with nothing open writes nothing. "Yes, but morning" reads back again. Evening, morning, evening ends as evening. STOP during a write. Takeover during a turn. STOP while a person owns the chat: no click opts out after 10 seconds, an override lets only that person write and adds one report row. One reminder, then the desk. Exact test-hook shapes |
-| 4. Ops | Two takeovers: one wins. No message after opt-out, or while the STOP pop-up is open. Every override is in the report, and only a manager can open it or mark it as seen. Each metric against a hand-counted example. Each filter. The timeline shows every event kind in order |
+| 4. Ops | Two takeovers: one wins. No message after opt-out, or while the STOP pop-up is open. Overriding is off until a manager switches it on. Every override is in the report, and only a manager can open it or mark it as seen. Each metric against a hand-counted example. Each filter. The timeline shows every event kind in order |
 | Whole app | `tools/replay.py`: the 300 sample chats against the fake TMS, clock set to Wednesday 23 December 2026, 10:00 India time. Checks the TMS timeline, not the wording. No write before a yes. Again with 15% of TMS calls failing |
 
 `tools/fake_tms/` copies the behaviour in 00, section 3, and can lose a reply, return 500 or 429, or be slow. It runs inside tests and as a small server for local use.
@@ -507,7 +513,7 @@ Tests run on Python 3.14 and a real Postgres. Each run creates its own database 
 ## 21. Open points
 
 - **Templates need a native reader.** No native speaker has checked the wording in any of the five languages. The Tamil and Tanglish return read-back is the least sure.
-- **The STOP override is a legal risk.** The client's brief allows no exceptions. Tell Ritu before the demo.
+- **The STOP override is a legal risk if it is switched on.** It is off by default, because the client's brief allows no exceptions. Switch it on only if the client's legal team agrees.
 - **All operators share one password.** The name in a report is the name they typed, not a proven identity.
 - **Accuracy on real customers is unknown.** No real reply has ever been tested.
 - **A changed pincode can leave the old city in the TMS.** The console shows a warning when the first three digits change.

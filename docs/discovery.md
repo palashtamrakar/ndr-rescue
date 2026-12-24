@@ -65,7 +65,7 @@
 | **The bot misreads someone** | It repeats the exact change and waits for a yes |
 | **Accuracy on real customers is unknown** | The 300 sample chats all come out right, but no real reply has been tested. Start with one brand and read every chat in week 1 |
 | **Wording in five languages** | No native speaker has checked it yet. This must happen before real customers see it |
-| **The desk can override a STOP** | A safety net for a misread STOP. Each use is reported to managers with the operator's name. The brief allows no exceptions, so **Legal must decide whether it stays** |
+| **A STOP is misread** | The customer is opted out anyway, because the brief allows no exceptions. A manager can switch on an override for the desk, with every use reported by name. It is **off by default, and Legal must agree first** |
 | **The TMS is down** | The customer is told that nothing is final. The app keeps trying for 10 minutes, then alerts the desk |
 
 ## Questions for the client

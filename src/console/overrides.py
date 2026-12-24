@@ -1,7 +1,7 @@
 """The override report for managers: every time an operator kept chatting after a STOP.
 
 The rows are written by core in the same transaction as the override. Here they are only read, and a manager
-may fill the two review fields. Nothing in the console deletes a row or changes any other field.
+may fill the two review fields. Managers also switch overriding on and off here. It starts off. Nothing in the console deletes a row or changes any other field.
 """
 
 from uuid import UUID
@@ -11,7 +11,24 @@ from psycopg import Connection
 
 from console import words
 from console.auth import Session
+from core import conversations
 from core.context import Context
+
+
+def switch(ctx: Context, session: Session, allowed: bool) -> dict:
+    """A manager lets operators override a STOP, or forbids it. Every change is kept, with the name."""
+    with ctx.db.tx() as conn:
+        if conversations.override_allowed(conn) != allowed:
+            conversations.allow_override(conn, allowed, session.actor, ctx.clock.now())
+        return _switch(conn)
+
+
+def _switch(conn: Connection) -> dict:
+    row = conversations.override_switch(conn)
+    if row is None:
+        return {"allowed": False, "changed_by": None, "changed_at": None}
+    by, at = words.person(row["changed_by"]), row["changed_at"].isoformat()
+    return {"allowed": row["allowed"], "changed_by": by, "changed_at": at}
 
 
 def unseen(conn: Connection) -> int:
@@ -32,6 +49,7 @@ def report(conn: Connection) -> dict:
     ).fetchall()
     when = lambda t: t.isoformat() if t else None
     return {
+        "switch": _switch(conn),
         "unseen": sum(1 for r in rows if r["reviewed_at"] is None),
         "overrides": [
             {

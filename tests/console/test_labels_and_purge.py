@@ -1,6 +1,7 @@
 from datetime import timedelta
 from uuid import UUID
 
+import pytest
 from conftest import Desk, nowhere
 
 from console import labels, purge
@@ -68,6 +69,7 @@ def counts(world, cid) -> list[int]:
     ]
 
 
+@pytest.mark.usefixtures("overrides_on")
 def test_old_chats_are_deleted_and_the_report_is_not(desk, boss, ctx, make_chat, world, clock):
     old = make_chat(ctx)
     ctx.chat.start(old)

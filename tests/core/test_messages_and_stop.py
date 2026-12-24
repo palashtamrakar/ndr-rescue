@@ -71,6 +71,7 @@ def test_two_takeovers_one_wins(ctx, make_chat):
     assert len(won) == 1 and get(ctx, cid)["owner"] == f"human:{won[0]}" and get(ctx, cid)["owner_epoch"] == 1
 
 
+@pytest.mark.usefixtures("overrides_on")
 def test_popup_locks_the_chat_and_no_click_opts_out(ctx, make_chat):
     cid, runner = make_chat(ctx), Runner(ctx.db, ctx.clock, ctx.job_handlers())
     runner.run_due()
@@ -83,6 +84,7 @@ def test_popup_locks_the_chat_and_no_click_opts_out(ctx, make_chat):
     assert runner.run_due() == 1 and get(ctx, cid)["phase"] == "OPTED_OUT"
 
 
+@pytest.mark.usefixtures("overrides_on")
 def test_popup_override_lets_only_that_operator_write(ctx, make_chat):
     cid, runner = make_chat(ctx), Runner(ctx.db, ctx.clock, ctx.job_handlers())
     runner.run_due()
@@ -95,6 +97,7 @@ def test_popup_override_lets_only_that_operator_write(ctx, make_chat):
     assert stop(ctx, cid) and send(ctx, cid, sender=ME) is None  # a second STOP opens it again
 
 
+@pytest.mark.usefixtures("overrides_on")
 def test_every_override_is_reported_and_nothing_else_is(ctx, make_chat):
     a, b = make_chat(ctx), make_chat(ctx)
     for cid in (a, b):

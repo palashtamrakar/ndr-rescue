@@ -44,6 +44,13 @@ def db(database):
 
 
 @pytest.fixture
+def overrides_on(db):
+    """A manager has allowed operators to override a STOP. It is off otherwise."""
+    with db.tx() as conn:
+        conversations.allow_override(conn, True, "human:Ritu", FakeClock().now())
+
+
+@pytest.fixture
 def clock():
     return FakeClock()
 

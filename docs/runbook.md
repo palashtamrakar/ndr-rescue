@@ -77,6 +77,7 @@ Do not blame the customer, the courier or "the AI". Do not offer money.
 
 1. Open **Numbers**. "Messages after a stop, with no override" must be 0. Above 0 is a fault in the app: set `JOBS_ENABLED=false`, then find the message on the timeline.
 2. Log in with the manager password and open the override report. It shows who overrode the STOP and what they sent.
+   Overriding only works if a manager switched it on. The same page shows who did, and switches it off.
 3. Press **Opt out** on the chat, and tell Legal.
 
 ### The courier system answers 429
@@ -90,5 +91,5 @@ All 2,000 sandbox cases arrive at once. Fresh first attempts are messaged straig
 ## Personal data
 
 - The database keeps the last 4 digits of a phone and a coded form of the number, never the number itself. It does keep names, addresses and messages.
-- Chats are deleted after `KEEP_DAYS` (365). The override report is kept.
+- Chats are deleted after `KEEP_DAYS` (365). The override report and the history of its switch are kept.
 - Never commit the organisers' pack or `.env`. `scripts/check_public.py` checks for this.

@@ -139,6 +139,11 @@ CREATE TABLE IF NOT EXISTS stop_override (
   reviewed_at timestamptz, reviewed_by text);
 CREATE INDEX IF NOT EXISTS stop_override_time ON stop_override (override_at);
 
+-- May operators override a STOP? The newest row decides, and no row means no. Only a manager adds rows.
+CREATE TABLE IF NOT EXISTS override_switch (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  allowed boolean NOT NULL, changed_by text NOT NULL, changed_at timestamptz NOT NULL);
+
 CREATE TABLE IF NOT EXISTS message_reading (                 -- one row per customer message, no text
   message_id uuid PRIMARY KEY REFERENCES message, conversation_id uuid NOT NULL REFERENCES conversation,
   created_at timestamptz NOT NULL DEFAULT now(),

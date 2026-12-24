@@ -130,6 +130,7 @@ def test_the_bot_is_silent_while_a_person_runs_the_chat(chat):
     assert c.ctx.reader.calls[-1][1] is None  # they answer the person, not our old question
 
 
+@pytest.mark.usefixtures("overrides_on")
 def test_stop_with_no_click_opts_out_after_ten_seconds(chat):
     c = chat()
     c.take()
@@ -141,6 +142,7 @@ def test_stop_with_no_click_opts_out_after_ten_seconds(chat):
     assert c.rows("SELECT 1 FROM stop_override WHERE conversation_id = %s") == []
 
 
+@pytest.mark.usefixtures("overrides_on")
 def test_an_override_lets_only_that_person_write_and_adds_one_report_row(chat, ctx):
     c = chat()
     c.take()
@@ -159,6 +161,7 @@ def test_an_override_lets_only_that_person_write_and_adds_one_report_row(chat, c
     assert len(c.rows("SELECT 1 FROM stop_override WHERE conversation_id = %s")) == 2
 
 
+@pytest.mark.usefixtures("overrides_on")
 def test_a_click_just_before_the_timer_wins(chat, ctx):
     from chat import stop
 
@@ -172,6 +175,7 @@ def test_a_click_just_before_the_timer_wins(chat, ctx):
     )
 
 
+@pytest.mark.usefixtures("overrides_on")
 def test_an_operator_can_opt_the_customer_out(chat, ctx):
     c = chat()
     c.take()
@@ -221,6 +225,7 @@ def test_hand_back_with_the_courier_down_or_silent_customer(chat, ctx):
     assert c.wait(minutes=44) == 0 and c.wait(minutes=1) == 1 and c.row["desk_reason"] == "no_reply"
 
 
+@pytest.mark.usefixtures("overrides_on")
 def test_hand_back_after_an_override_opts_out(chat, ctx):
     c = chat()
     c.take()
@@ -237,3 +242,12 @@ def test_hand_back_clears_a_maybe_stop(chat):
     c.take()
     c.hand_back()
     assert not c.row["stop_check"] and c.say("tomorrow evening").phase == "AWAITING_CONFIRMATION"
+
+
+def test_with_overriding_off_a_stop_in_a_persons_chat_is_obeyed_at_once(chat, ctx):
+    c = chat()
+    c.take()
+    r = c.say("stop")
+    assert (r.phase, r.action_taken, len(r.messages)) == ("OPTED_OUT", "opted_out", 1)
+    assert c.row["stop_requested_at"] is None and c.writes("opt_out") == [("opt_out", {})]
+    assert not ctx.chat.override_stop(c.cid, ME)

@@ -133,7 +133,7 @@ def shipment_writes(conn: Connection, tenant_ref: str, awb: str) -> list[dict]:
     ).fetchall()
 
 
-def why_locked(conv: dict, session: Session) -> str | None:
+def why_locked(conn: Connection, conv: dict, session: Session) -> str | None:
     """Why this person cannot write in this chat right now. The same rules `messages.send` enforces."""
     if conv["suppressed"]:
         return "This customer opted out. Nothing more can be sent."
@@ -145,6 +145,8 @@ def why_locked(conv: dict, session: Session) -> str | None:
         return f"{words.person(conv['owner'])} has this chat. Take it over to write."
     if conv["stop_override_by"] and conv["stop_override_by"] != session.actor:
         return f"Only {words.person(conv['stop_override_by'])} may write here since their STOP override."
+    if conversations.overridden_by(conn, conv["id"]) and not conversations.override_allowed(conn):
+        return "This customer said STOP, and overriding is switched off. Close the case to opt them out."
     return None
 
 
@@ -265,7 +267,9 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
         stop = {
             "seconds_left": round(left, 2),
             "total": total,
-            "can_override": conv["owner"] == session.actor and left > 0,
+            "can_override": conv["owner"] == session.actor
+            and left > 0
+            and conversations.override_allowed(conn),
         }
 
     today = now.astimezone(IST).date()
@@ -318,7 +322,7 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
         "stop": stop,
         "messages": _messages(conn, conversation_id),
         "card": card(conv, mine, read_back, overrode),
-        "reply_locked": why_locked(conv, session),
+        "reply_locked": why_locked(conn, conv, session),
         "booking": {
             "locked": why_no_booking(conv, session, writes),
             "stuck": stuck_write(writes) is not None and conv["owner"] == session.actor,

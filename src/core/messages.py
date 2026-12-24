@@ -63,6 +63,7 @@ def send(
     - the sender does not run this chat, or the operator overrode a STOP and this is someone else
     - the same person said STOP in another live chat: nobody writes while its pop-up waits, and after an
       override the bot never does
+    - an operator overrode a STOP, but a manager has switched overriding off since
     """
     conv = conversations.lock(conn, conversation_id)
     if template_id == STOP_REPLY:
@@ -83,7 +84,8 @@ def send(
             return None
         if conversations.stop_waits_elsewhere(conn, conversation_id):
             return None
-        if sender == "bot" and conversations.overridden_by(conn, conversation_id):
+        people_may = sender != "bot" and conversations.override_allowed(conn)
+        if not people_may and conversations.overridden_by(conn, conversation_id):
             return None
     seq = _next_seq(conn, conversation_id)
     conn.execute(

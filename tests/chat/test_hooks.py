@@ -175,6 +175,7 @@ def settle(ctx):
     ctx.courier.settle(w["id"])
 
 
+@pytest.mark.usefixtures("overrides_on")
 def test_a_person_runs_the_chat_one_holding_line_then_nothing(web, ctx, parcel, clock):
     cid = begin(web).json()["conversation_id"]
     clock.advance(seconds=5)

@@ -544,6 +544,8 @@ async function loadTimeline() {
 
 function drawPopup(data) {
   const c = data.chat;
+  const wasMine = S.open === c.id;
+  S.open = c.mine && !c.opted_out ? c.id : null;
   if (data.stop) {
     S.popup = c.id;
     S.deadline = performance.now() + data.stop.seconds_left * 1000;
@@ -551,10 +553,15 @@ function drawPopup(data) {
     $('popup-ask').hidden = false;
     $('popup-done').hidden = true;
     $('popup-chat').textContent = `${c.awb} · ${data.customer.name || ''}`;
-    $('popup-override').hidden = !c.mine;
+    $('popup-override').hidden = !data.stop.can_override;
     $('popup-note').textContent = c.mine ? '' : `${c.owner} runs this chat. Only they can override.`;
     tick();
   } else if (S.popup === c.id && c.opted_out) {
+    finishPopup(optedOutBy(c.opted_out_by));
+  } else if (wasMine && c.opted_out_by === 'customer') { // overriding is off, so nobody was asked
+    S.popup = c.id;
+    $('popup').hidden = false;
+    $('popup-chat').textContent = `${c.awb} · ${data.customer.name || ''}`;
     finishPopup(optedOutBy(c.opted_out_by));
   } else {
     closePopup(); // answered elsewhere, or another chat
@@ -656,9 +663,27 @@ async function loadOverrides() {
           refreshList();
         },
       }, 'Mark as seen'))));
+  const { allowed, changed_by: by, changed_at: at } = data.switch;
+  const flip = async () => {
+    try {
+      await api('/override-switch', { allowed: !allowed });
+      toast(allowed ? 'Overriding is now off.' : 'Overriding is now on.');
+    } catch (error) { toast(error.message, true); }
+    loadOverrides();
+  };
   const head = ['Operator', 'Shipment', 'Live or test', 'STOP at', 'Override at', 'Messages sent after', 'Chat', 'Review'];
   $('view-overrides').replaceChildren(
-    el('h2', {}, 'STOP override report'),
+    el('h2', {}, 'Overriding a STOP'),
+    el('div', { id: 'override-switch', class: 'switch' },
+      el('p', {}, el('strong', {}, allowed ? 'On. ' : 'Off. '), allowed
+        ? 'When a customer says STOP to an operator, a pop-up gives the operator 10 seconds to override it.'
+        : 'When a customer says STOP, they are opted out at once, also in a chat an operator runs.'),
+      el('p', { class: 'note' }, allowed
+        ? 'If you switch it off, customers whose STOP was overridden can no longer be messaged.'
+        : 'The client allows no exceptions to STOP. Switch this on only if their legal team agrees.'),
+      twice(allowed ? 'Switch off' : 'Switch on', allowed ? 'Click again to switch off' : 'Legal agreed? Click again', flip),
+      by && el('p', { class: 'note' }, `Last changed by ${by}, ${when(at)}`)),
+    el('h2', {}, 'Override report'),
     el('p', { class: 'note' }, 'Every time an operator kept chatting after a customer asked to stop. Newest first. ' +
       'Rows are never edited or deleted. Operator names are the ones typed at login.'),
     rows.length
