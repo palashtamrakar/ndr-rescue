@@ -1,0 +1,141 @@
+-- Runs at every start, so every statement must be safe to repeat.
+-- Only ever add columns: a rollback must still work with this schema.
+
+CREATE TABLE IF NOT EXISTS tenant (
+  ref text PRIMARY KEY,                                      -- keyed hash of the TMS key
+  key_encrypted bytea NOT NULL,
+  mode text NOT NULL CHECK (mode IN ('live','eval','demo')),
+  poll boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now());
+
+CREATE TABLE IF NOT EXISTS ndr_event (
+  id uuid PRIMARY KEY,
+  tenant_ref text NOT NULL REFERENCES tenant,
+  ndr_id text NOT NULL,
+  awb text NOT NULL,
+  brand text, reason_code text, courier_remark text, attempt_no int,
+  attempted_at timestamptz NOT NULL,
+  payment_mode text, cod_amount int, item_name text,
+  customer_name text, phone_hash text, phone_last4 text,     -- the full number is never stored
+  preferred_language text, address jsonb,
+  seen_via text NOT NULL,                                    -- poll | webhook | eval | seed
+  seen_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_ref, ndr_id));
+
+CREATE TABLE IF NOT EXISTS conversation (
+  id uuid PRIMARY KEY,
+  ndr_event_id uuid NOT NULL REFERENCES ndr_event,
+  tenant_ref text NOT NULL, awb text NOT NULL, mode text NOT NULL,
+  public_token text NOT NULL UNIQUE,                         -- customer link, cannot be guessed
+  phase text NOT NULL DEFAULT 'NEW', desk_reason text,
+  owner text NOT NULL DEFAULT 'bot',                         -- bot | human:<name>
+  owner_epoch int NOT NULL DEFAULT 0,
+  suppressed boolean NOT NULL DEFAULT false,                 -- opted out
+  stop_requested_at timestamptz,                             -- STOP pop-up is waiting for the operator
+  stop_override_by text, stop_override_at timestamptz,       -- the operator chose to keep chatting
+  stop_check boolean NOT NULL DEFAULT false,                 -- maybe STOP: silent until a person looks
+  language text NOT NULL DEFAULT 'en',
+  open_question jsonb, current_proposal_id uuid,
+  draft jsonb NOT NULL DEFAULT '{}', unsure_count int NOT NULL DEFAULT 0,
+  shipment jsonb, shipment_at timestamptz,                   -- last TMS read
+  lease_owner text, lease_until timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  first_contact_at timestamptz, last_customer_message_at timestamptz, reminder_sent_at timestamptz,
+  outcome text CHECK (outcome IN ('booked','returned')), resolved_at timestamptz);
+CREATE UNIQUE INDEX IF NOT EXISTS one_live_chat ON conversation (ndr_event_id) WHERE mode = 'live';
+CREATE INDEX IF NOT EXISTS conversation_phase ON conversation (phase, created_at);
+CREATE INDEX IF NOT EXISTS conversation_awb ON conversation (tenant_ref, awb);
+
+CREATE TABLE IF NOT EXISTS message (
+  id uuid PRIMARY KEY,
+  conversation_id uuid NOT NULL REFERENCES conversation,
+  seq int NOT NULL,
+  sender text NOT NULL,                                      -- customer | bot | human:<name>
+  body text NOT NULL, template_id text, language text, options jsonb,
+  client_id text, returned_at timestamptz,                   -- when a test hook returned it
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (conversation_id, seq), UNIQUE (conversation_id, client_id));
+CREATE UNIQUE INDEX IF NOT EXISTS one_stop_reply ON message (conversation_id) WHERE template_id = 'opt_out_done';
+
+CREATE TABLE IF NOT EXISTS proposal (
+  id uuid PRIMARY KEY,
+  conversation_id uuid NOT NULL REFERENCES conversation,
+  version int NOT NULL,
+  op text NOT NULL CHECK (op IN ('reattempt','address','payment_mode','rto')),
+  payload jsonb NOT NULL,
+  source text NOT NULL CHECK (source IN ('customer','operator')),
+  status text NOT NULL CHECK (status IN ('read_back','confirmed','committed','superseded','void')),
+  readback_seq int, confirmed_by text,                       -- message:<seq> | operator:<name>
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (conversation_id, version));
+CREATE UNIQUE INDEX IF NOT EXISTS one_current_proposal ON proposal (conversation_id)
+  WHERE status IN ('read_back','confirmed');
+
+CREATE TABLE IF NOT EXISTS tms_write (
+  id uuid PRIMARY KEY,
+  tenant_ref text NOT NULL,
+  conversation_id uuid NOT NULL REFERENCES conversation,
+  proposal_id uuid UNIQUE REFERENCES proposal,
+  awb text NOT NULL,
+  op text NOT NULL CHECK (op IN ('reattempt','address','payment_mode','rto','opt_out')),
+  revision int NOT NULL,
+  idem_key uuid NOT NULL UNIQUE,                             -- random, saved before the first call
+  body jsonb NOT NULL,                                       -- never changes
+  baseline jsonb,                                            -- TMS timeline before the write
+  state text NOT NULL CHECK (state IN
+    ('prepared','sending','unknown','needs_human','succeeded','rejected','cancelled')),
+  attempts int NOT NULL DEFAULT 0, response jsonb, error_code text,
+  proof text CHECK (proof IN ('response','same_key_replay','read_back')),
+  owner_epoch int NOT NULL, lease_until timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(), settled_at timestamptz,
+  UNIQUE (tenant_ref, awb, op, revision),
+  CHECK (op = 'opt_out' OR proposal_id IS NOT NULL));
+-- One unsettled write per shipment. Opt-out is left out, so STOP is never blocked.
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_write ON tms_write (tenant_ref, awb)
+  WHERE op <> 'opt_out' AND state IN ('prepared','sending','unknown','needs_human');
+CREATE INDEX IF NOT EXISTS tms_write_conversation ON tms_write (conversation_id);
+
+CREATE TABLE IF NOT EXISTS job (
+  id uuid PRIMARY KEY,
+  conversation_id uuid REFERENCES conversation, write_id uuid REFERENCES tms_write, tenant_ref text,
+  kind text NOT NULL,
+  priority int NOT NULL DEFAULT 5,                           -- 0 runs first
+  run_at timestamptz NOT NULL,
+  state text NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting','running','done','cancelled','failed')),
+  lease_until timestamptz, tries int NOT NULL DEFAULT 0);
+CREATE UNIQUE INDEX IF NOT EXISTS one_reminder_ever ON job (conversation_id) WHERE kind = 'reminder';
+CREATE UNIQUE INDEX IF NOT EXISTS one_waiting_job ON job (conversation_id, kind)
+  WHERE state = 'waiting' AND write_id IS NULL AND conversation_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS one_poll_job ON job (tenant_ref, kind) WHERE kind IN ('poll_latest','poll_sweep');
+CREATE INDEX IF NOT EXISTS job_due ON job (run_at) WHERE state IN ('waiting','running');
+
+CREATE TABLE IF NOT EXISTS opt_out (
+  scope_key text PRIMARY KEY, conversation_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now(), tms_confirmed_at timestamptz);
+
+CREATE TABLE IF NOT EXISTS api_call (                        -- the last minute of TMS calls, for the rate limit
+  id bigserial PRIMARY KEY, tenant_ref text NOT NULL, called_at timestamptz NOT NULL);
+CREATE INDEX IF NOT EXISTS api_call_recent ON api_call (tenant_ref, called_at);
+
+CREATE TABLE IF NOT EXISTS event (                           -- the timeline. Rows are only added
+  id bigserial PRIMARY KEY, conversation_id uuid REFERENCES conversation, awb text,
+  kind text NOT NULL, actor text, detail jsonb NOT NULL DEFAULT '{}',
+  at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS event_awb ON event (awb, at);
+CREATE INDEX IF NOT EXISTS event_conversation ON event (conversation_id, at);
+
+CREATE TABLE IF NOT EXISTS handoff (
+  id uuid PRIMARY KEY, conversation_id uuid NOT NULL REFERENCES conversation, reason text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(), taken_at timestamptz, taken_by text, closed_at timestamptz);
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_handoff ON handoff (conversation_id) WHERE closed_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS message_reading (                 -- one row per customer message, no text
+  message_id uuid PRIMARY KEY REFERENCES message, conversation_id uuid NOT NULL REFERENCES conversation,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  model_version text, rules_version text, asked_kind text, asked_act text,
+  language text, text_length int, signals jsonb, rules_act text, clf_act text,
+  status text, acts text[], day text, slot text, why text,
+  ai_used text NOT NULL DEFAULT 'no', action_taken text, stratum text, sample_prob real,
+  label_act text, label_day text, label_slot text, label_by text, label_at timestamptz,
+  label_blind smallint, reader_right smallint);
+CREATE INDEX IF NOT EXISTS message_reading_time ON message_reading (created_at);

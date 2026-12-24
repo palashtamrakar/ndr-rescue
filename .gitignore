@@ -1,0 +1,29 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+tms_key*.json
+
+# never public: customer data, restricted text, fetched rows (final approach.md, section 9)
+provided_data/
+extra_data/
+research_notes/
+ndr_events*.jsonl
+sample_conversations*.jsonl
+classifier/data/fetched/
+classifier.json.gz
+**/ml-model/
+private/
+
+# local
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+.idea/
+.claude/
+*.log
+/tmp/

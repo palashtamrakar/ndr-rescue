@@ -1,0 +1,31 @@
+[project]
+name = "ndr-app"
+version = "0.1.0"
+description = "Rescues failed deliveries by chat and writes the outcome to the courier system"
+requires-python = ">=3.14"
+dependencies = [
+  "fastapi>=0.168,<1",
+  "uvicorn[standard]>=0.58,<1",
+  "httpx>=0.29,<1",
+  "psycopg[binary,pool]>=3.3,<4",
+  "cryptography>=51",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9,<10", "ruff>=0.17,<1"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py314"
+
+[tool.setuptools]
+packages = []
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "B", "I", "UP"]
+ignore = ["E731"]

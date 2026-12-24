@@ -1,0 +1,16 @@
+{
+  "default": {"tone": "formal", "allowed_actions": ["reattempt", "address", "payment_mode", "rto"],
+              "languages": ["en", "hi", "hinglish", "ta", "tanglish"], "default_language": "en", "show_item": true},
+  "brands": {
+    "boAt": {"tone": "friendly"},
+    "Bewakoof": {"tone": "friendly"},
+    "The Souled Store": {"tone": "friendly"},
+    "Snitch": {"tone": "friendly"},
+    "Sugar Cosmetics": {"tone": "friendly"},
+    "Mamaearth": {"tone": "friendly"},
+    "Plum": {"tone": "friendly"},
+    "Bombay Shaving Co": {"show_item": false},
+    "Lenskart Lite": {},
+    "Wakefit": {}
+  }
+}

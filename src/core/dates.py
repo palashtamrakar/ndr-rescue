@@ -1,0 +1,56 @@
+"""The only code that turns day words into dates, and the only place the delivery window is checked."""
+
+from datetime import date, datetime, time, timedelta
+
+from core.clock import IST
+from core.types import SLOTS
+
+OFFSETS = {"TODAY": 0, "TOMORROW": 1, "DAY_AFTER": 2, "PLUS_3": 3}
+WEEKDAYS = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
+WINDOW_DAYS = 3
+SLOT_STARTS = {"morning": time(9), "afternoon": time(13), "evening": time(17)}
+
+
+def resolve(token: str | None, today: date) -> date | None:
+    """TOMORROW or FRI to a date. PAST, UNCLEAR, LATER_THAN_WINDOW and None give None."""
+    if token in OFFSETS:
+        return today + timedelta(days=OFFSETS[token])
+    if token in WEEKDAYS:
+        return today + timedelta(days=(WEEKDAYS.index(token) - today.weekday()) % 7)
+    return None
+
+
+def to_token(day: date, today: date) -> str | None:
+    """The word the reader expects for a date. None when the date is outside the window."""
+    return {v: k for k, v in OFFSETS.items()}.get((day - today).days)
+
+
+def check(day: date, slot: str, now: datetime, starts: dict[str, time] = SLOT_STARTS) -> str | None:
+    """None if this delivery may be booked, else bad_slot, past, too_late, sunday or slot_started."""
+    local = now.astimezone(IST)
+    if slot not in SLOTS:
+        return "bad_slot"
+    if day < local.date():
+        return "past"
+    if day > local.date() + timedelta(days=WINDOW_DAYS):
+        return "too_late"
+    if day.weekday() == 6:
+        return "sunday"
+    if day == local.date() and local.time() >= starts[slot]:
+        return "slot_started"
+    return None
+
+
+def next_slots(now: datetime, n: int = 2, starts: dict[str, time] = SLOT_STARTS) -> list[tuple[date, str]]:
+    """Up to n legal slots to offer, soonest first. Starts with tomorrow evening, then the next morning."""
+    today = now.astimezone(IST).date()
+    order = [(1, "evening"), (2, "morning"), (2, "evening"), (3, "morning"), (1, "morning"), (3, "evening")]
+    order += [(1, "afternoon"), (2, "afternoon"), (3, "afternoon"), (0, "evening"), (0, "afternoon")]
+    legal = [(today + timedelta(days=d), s) for d, s in order]
+    legal = [(d, s) for d, s in legal if check(d, s, now, starts) is None][:n]
+    return sorted(legal, key=lambda x: (x[0], SLOTS.index(x[1])))
+
+
+def label_en(day: date, slot: str | None = None) -> str:
+    """Thursday 24 December, evening. Other languages belong to the chat templates."""
+    return f"{day:%A} {day.day} {day:%B}" + (f", {slot}" if slot else "")
