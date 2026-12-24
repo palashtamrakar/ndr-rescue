@@ -72,8 +72,6 @@ TEXT = {
     "closing_friendly": "Romba thanks!",
     "not_confirmed_yet": "Courier system idha innum confirm pannala, adhanala idhu mudivu illa. Inga ye solluvom.",
     "still_writing": "Unga munnadi request innum confirm aagala. Inga ye solluvom.",
-    "courier_down": "Courier system reply pannala, adhanala innum edhuvum save aagala. Konja nimisham kazhichu marubadiyum "
-    "Aama nu anuppunga.",
     "past": "Andha time mudinjiduchu.",
     "too_late": "{last} varaikkum dhaan book panna mudiyum.",
     "sunday": "Sunday delivery illa.",

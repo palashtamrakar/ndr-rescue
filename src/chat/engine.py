@@ -17,12 +17,7 @@ BOT_MAY_RESUME = ("no_reply", "unclear", "fixed_no_slot")  # desk reasons where 
 WAITING = ("AWAITING_CUSTOMER", "COLLECTING", "AWAITING_CONFIRMATION", "SLOT_OFFERED")
 BAD_PIN = {"BAD_PINCODE": "pincode_unknown", "NOT_SERVICEABLE": "pincode_not_served"}
 BAD_SLOT = ("past", "too_late", "sunday", "slot_started", "bad_slot")
-TRY_AGAIN = (
-    "courier_down",
-    "deadline",
-    "rate_limited",
-    "busy",
-)  # nothing was sent, and a second yes may work
+SETTLED_ELSEWHERE = ("already_booked", "returned")  # someone else booked or returned it since the read-back
 
 
 @dataclass(frozen=True, slots=True)
@@ -580,15 +575,12 @@ def _done(v: View, e: Written) -> Decision:
 def _refused(v: View, e: Written) -> Decision:
     """Our own check stopped the write, so nothing was sent."""
     code = e.result.code
-    if code in (
-        "cancelled",
-        "not_current",
-    ):  # a STOP, a takeover or a newer version: that one does the talking
+    if code in ("cancelled", "not_current"):  # a STOP, a takeover or a newer version does the talking
         return _d(v, v.phase, question=v.question, taken="none")
     if e.op == "reattempt" and code in BAD_SLOT:
         return _offer(v, S(code, **_limit(v)))
-    if v.proposal and v.question and v.question.proposal_id == v.proposal["id"] and code in TRY_AGAIN:
-        return _d(v, "AWAITING_CONFIRMATION", S("courier_down"), question=v.question, taken="asked_again")
+    if code in SETTLED_ELSEWHERE and v.recorded:
+        return replace(_d(v, v.phase, *_recorded(v)), draft={})
     return _d(v, "NEEDS_DESK", S("desk_rejected"), desk="write_rejected", taken="handed_over")
 
 

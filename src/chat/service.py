@@ -233,7 +233,22 @@ class ChatService:
         with self.ctx.db.tx() as conn:
             events.record(conn, "customer_yes", self.ctx.clock.now(), cid, actor="customer", seq=seq)
         result = self.ctx.courier.commit(proposal["id"], f"message:{seq}", epoch, deadline)
+        if result.state == "refused" and result.code in engine.SETTLED_ELSEWHERE:
+            self._read_again(cid, deadline)
         return Written(proposal["op"], proposal["payload"], result)
+
+    def _read_again(self, cid: UUID, deadline: float) -> None:
+        """The parcel was settled outside this chat, so the customer is told what is recorded now."""
+        with self.ctx.db.tx() as conn:
+            conv = conversations.get(conn, cid)
+        try:
+            ship = self.ctx.courier.get_shipment(conv["tenant_ref"], conv["awb"], deadline)
+        except CourierDown, NotFound:
+            return
+        with self.ctx.db.tx() as conn:
+            phase = reminders.settled_phase(ship.to_json()) or conversations.lock(conn, cid)["phase"]
+            reminders.save_shipment(conn, cid, ship, self.ctx.clock.now())
+            conversations.update(conn, cid, phase=phase)
 
     def _remember(self, cid: UUID, e: Written) -> None:
         """Keeps our copy of the shipment in step with a write, so later answers are right without a new read."""

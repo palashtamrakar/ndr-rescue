@@ -409,3 +409,40 @@ def test_the_chance_that_a_person_checks_a_message(chat, ctx, r, text, stratum, 
     c.say(text)
     row = c.rows("SELECT stratum, sample_prob FROM message_reading WHERE conversation_id = %s")[0]
     assert (row["stratum"], round(row["sample_prob"], 2)) == (stratum, chance)
+
+
+# ---- The courier part's `refused` codes
+def refuse(ctx, monkeypatch, code):
+    monkeypatch.setattr(ctx.courier, "commit", lambda *args: WriteResult("refused", code))
+
+
+def test_a_parcel_booked_elsewhere_since_the_read_back(chat, ctx, monkeypatch):
+    c = chat()
+    c.say("tomorrow evening")
+    ctx.courier._apply(c.row["awb"], "reattempt", {"date": "2026-12-25", "slot": "morning"}, ctx.clock.now())
+    refuse(ctx, monkeypatch, "already_booked")
+    r = c.say("yes")
+    assert (
+        r.phase == "BOOKED"
+        and r.messages[0].text == "Your delivery is booked for Friday 25 December, morning."
+    )
+    assert c.row["current_proposal_id"] is None and c.wait(days=1) == 0
+
+
+@pytest.mark.parametrize("code", ["already_booked", "ndr_closed", "write_open", "bad_payload", "a_new_code"])
+def test_any_other_refusal_goes_to_a_person_and_claims_nothing(chat, ctx, monkeypatch, code):
+    c = chat()
+    c.say("tomorrow evening")
+    refuse(ctx, monkeypatch, code)
+    r = c.say("yes")
+    assert (r.phase, c.row["desk_reason"]) == ("NEEDS_DESK", "write_rejected")
+    assert "nothing was changed" in r.messages[0].text and "Booked" not in r.messages[0].text
+
+
+@pytest.mark.parametrize("code", ["slot_started", "sunday", "too_late", "past", "bad_slot"])
+def test_a_slot_that_became_illegal_is_explained(chat, ctx, monkeypatch, code):
+    c = chat()
+    c.say("tomorrow evening")
+    refuse(ctx, monkeypatch, code)
+    r = c.say("yes")
+    assert r.phase == "COLLECTING" and "1. " in r.messages[0].text and c.row["current_proposal_id"] is None

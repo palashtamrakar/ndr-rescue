@@ -73,8 +73,6 @@ TEXT = {
     "not_confirmed_yet": "Courier system ne abhi ise confirm nahi kiya hai, isliye yeh pakka nahi hai. Hum aapko yahin "
     "batayenge.",
     "still_writing": "Aapki pichhli request abhi confirm ho rahi hai. Hum aapko yahin batayenge.",
-    "courier_down": "Courier system se jawab nahi mil raha, isliye abhi kuch bhi save nahi hua hai. Please kuch minute "
-    "baad phir Haan likhiye.",
     "past": "Woh time nikal chuka hai.",
     "too_late": "Hum {last} tak ki hi booking kar sakte hain.",
     "sunday": "Sunday ko delivery nahi hoti.",

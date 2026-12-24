@@ -77,8 +77,6 @@ TEXT = {
     "closing_friendly": "Thanks a lot!",
     "not_confirmed_yet": "The courier system has not confirmed this yet, so it is not final. I will message you here.",
     "still_writing": "Your last request is still being confirmed. I will message you here.",
-    "courier_down": "The courier system is not answering, so nothing is saved yet. Please reply Yes again in a few "
-    "minutes.",
     # problems
     "past": "That time has already passed.",
     "too_late": "We can only book up to {last}.",
