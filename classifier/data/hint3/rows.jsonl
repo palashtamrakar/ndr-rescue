@@ -1,0 +1,611 @@
+{"text": "What time is your call centre operational during COVID?", "act": "ask_human", "file": "curekart_train.csv", "row": 0, "label": "CALL_CENTER"}
+{"text": "is the call center still functioning during lockdown", "act": "ask_human", "file": "curekart_train.csv", "row": 1, "label": "CALL_CENTER"}
+{"text": "what are the working hours of your call center during covid lockdown", "act": "ask_human", "file": "curekart_train.csv", "row": 2, "label": "CALL_CENTER"}
+{"text": "does covid affext your call center time", "act": "ask_human", "file": "curekart_train.csv", "row": 3, "label": "CALL_CENTER"}
+{"text": "is your call center working during covid?", "act": "ask_human", "file": "curekart_train.csv", "row": 4, "label": "CALL_CENTER"}
+{"text": "when can i call the call center during coronvirus lockdown", "act": "ask_human", "file": "curekart_train.csv", "row": 5, "label": "CALL_CENTER"}
+{"text": "what is the time when call center is working", "act": "ask_human", "file": "curekart_train.csv", "row": 6, "label": "CALL_CENTER"}
+{"text": "Contact Call Center", "act": "ask_human", "file": "curekart_train.csv", "row": 7, "label": "CALL_CENTER"}
+{"text": "what time are you guys open", "act": "ask_human", "file": "curekart_train.csv", "row": 8, "label": "CALL_CENTER"}
+{"text": "I want to call your call centre", "act": "ask_human", "file": "curekart_train.csv", "row": 9, "label": "CALL_CENTER"}
+{"text": "Toll Free Number", "act": "ask_human", "file": "curekart_train.csv", "row": 10, "label": "CALL_CENTER"}
+{"text": "Customer care number", "act": "ask_human", "file": "curekart_train.csv", "row": 11, "label": "CALL_CENTER"}
+{"text": "pls give me customer care no", "act": "ask_human", "file": "curekart_train.csv", "row": 12, "label": "CALL_CENTER"}
+{"text": "want to contact your customer care number send me", "act": "ask_human", "file": "curekart_train.csv", "row": 13, "label": "CALL_CENTER"}
+{"text": "Consumer care number", "act": "ask_human", "file": "curekart_train.csv", "row": 14, "label": "CALL_CENTER"}
+{"text": "where do I call you", "act": "ask_human", "file": "curekart_train.csv", "row": 15, "label": "CALL_CENTER"}
+{"text": "i want to get in touch", "act": "ask_human", "file": "curekart_train.csv", "row": 16, "label": "CALL_CENTER"}
+{"text": "I want your number", "act": "ask_human", "file": "curekart_train.csv", "row": 17, "label": "CALL_CENTER"}
+{"text": "i want your contact number where I can call you", "act": "ask_human", "file": "curekart_train.csv", "row": 18, "label": "CALL_CENTER"}
+{"text": "your contact number", "act": "ask_human", "file": "curekart_train.csv", "row": 19, "label": "CALL_CENTER"}
+{"text": "How do I Reach you guys", "act": "ask_human", "file": "curekart_train.csv", "row": 20, "label": "CALL_CENTER"}
+{"text": "I'd like to cancel my pending order", "act": "refuse_delivery", "file": "curekart_train.csv", "row": 21, "label": "CANCEL_ORDER"}
+{"text": "How can I cancel my pending order?", "act": "refuse_delivery", "file": "curekart_train.csv", "row": 22, "label": "CANCEL_ORDER"}
+{"text": "Kindly cancel my order", "act": "refuse_delivery", "file": "curekart_train.csv", "row": 23, "label": "CANCEL_ORDER"}
+{"text": "I want to cancel my placed order", "act": "refuse_delivery", "file": "curekart_train.csv", "row": 24, "label": "CANCEL_ORDER"}
+{"text": "I want to place cancellation", "act": "refuse_delivery", "file": "curekart_train.csv", "row": 26, "label": "CANCEL_ORDER"}
+{"text": "How can i cancel my order?", "act": "refuse_delivery", "file": "curekart_train.csv", "row": 27, "label": "CANCEL_ORDER"}
+{"text": "Cancelling", "act": "refuse_delivery", "file": "curekart_train.csv", "row": 30, "label": "CANCEL_ORDER"}
+{"text": "I want to cancel a product", "act": "refuse_delivery", "file": "curekart_train.csv", "row": 31, "label": "CANCEL_ORDER"}
+{"text": "Tell me weight gaining", "act": "off_topic", "file": "curekart_train.csv", "row": 73, "label": "CONSULT_START"}
+{"text": "Consult Start", "act": "off_topic", "file": "curekart_train.csv", "row": 74, "label": "CONSULT_START"}
+{"text": "suggest me beginner diet", "act": "off_topic", "file": "curekart_train.csv", "row": 75, "label": "CONSULT_START"}
+{"text": "can you make my ideal diet plan ?", "act": "off_topic", "file": "curekart_train.csv", "row": 76, "label": "CONSULT_START"}
+{"text": "Get Diet & Fitness Advice", "act": "off_topic", "file": "curekart_train.csv", "row": 77, "label": "CONSULT_START"}
+{"text": "Diet plan for runner", "act": "off_topic", "file": "curekart_train.csv", "row": 78, "label": "CONSULT_START"}
+{"text": "Advice a diet chart", "act": "off_topic", "file": "curekart_train.csv", "row": 79, "label": "CONSULT_START"}
+{"text": "Recommend me workout schedule diet and protein", "act": "off_topic", "file": "curekart_train.csv", "row": 80, "label": "CONSULT_START"}
+{"text": "Hi i am looking for diet chart", "act": "off_topic", "file": "curekart_train.csv", "row": 81, "label": "CONSULT_START"}
+{"text": "Hii I am looking for lean muscle body advice me diet chart", "act": "off_topic", "file": "curekart_train.csv", "row": 82, "label": "CONSULT_START"}
+{"text": "Can u provide fitness advice ?", "act": "off_topic", "file": "curekart_train.csv", "row": 83, "label": "CONSULT_START"}
+{"text": "Muscle diet", "act": "off_topic", "file": "curekart_train.csv", "row": 85, "label": "CONSULT_START"}
+{"text": "Bodybuilding diet", "act": "off_topic", "file": "curekart_train.csv", "row": 86, "label": "CONSULT_START"}
+{"text": "Weight Loss diet", "act": "off_topic", "file": "curekart_train.csv", "row": 87, "label": "CONSULT_START"}
+{"text": "Workout plan", "act": "off_topic", "file": "curekart_train.csv", "row": 88, "label": "CONSULT_START"}
+{"text": "Diet and Fitness Advice for Bulk Muscle Gain", "act": "off_topic", "file": "curekart_train.csv", "row": 90, "label": "CONSULT_START"}
+{"text": "Diet and Fitness Advice for Lean Muscle Gain", "act": "off_topic", "file": "curekart_train.csv", "row": 91, "label": "CONSULT_START"}
+{"text": "Diet and Fitness Advice for Weight Gain", "act": "off_topic", "file": "curekart_train.csv", "row": 92, "label": "CONSULT_START"}
+{"text": "Diet and Fitness Advice for Maintain Weight", "act": "off_topic", "file": "curekart_train.csv", "row": 93, "label": "CONSULT_START"}
+{"text": "Diet and Fitness Advice for Weight Loss", "act": "off_topic", "file": "curekart_train.csv", "row": 94, "label": "CONSULT_START"}
+{"text": "I want a diet chart prepared for me", "act": "off_topic", "file": "curekart_train.csv", "row": 95, "label": "CONSULT_START"}
+{"text": "Can you tell me what diet is perfect for me", "act": "off_topic", "file": "curekart_train.csv", "row": 96, "label": "CONSULT_START"}
+{"text": "Generate Diet Analysis", "act": "off_topic", "file": "curekart_train.csv", "row": 97, "label": "CONSULT_START"}
+{"text": "Generate Advice", "act": "off_topic", "file": "curekart_train.csv", "row": 98, "label": "CONSULT_START"}
+{"text": "Is there a delay in delivery becuase of the pandemic?", "act": "delivery_question", "file": "curekart_train.csv", "row": 99, "label": "DELAY_IN_PARCEL"}
+{"text": "How long is parcel delayed because of COVID?", "act": "delivery_question", "file": "curekart_train.csv", "row": 100, "label": "DELAY_IN_PARCEL"}
+{"text": "Why is my delivery late", "act": "delivery_question", "file": "curekart_train.csv", "row": 101, "label": "DELAY_IN_PARCEL"}
+{"text": "Why is my parcel delayed", "act": "delivery_question", "file": "curekart_train.csv", "row": 102, "label": "DELAY_IN_PARCEL"}
+{"text": "why is parcel taking so long", "act": "delivery_question", "file": "curekart_train.csv", "row": 103, "label": "DELAY_IN_PARCEL"}
+{"text": "My order is very late", "act": "delivery_question", "file": "curekart_train.csv", "row": 104, "label": "DELAY_IN_PARCEL"}
+{"text": "Delivery is showing very late", "act": "delivery_question", "file": "curekart_train.csv", "row": 105, "label": "DELAY_IN_PARCEL"}
+{"text": "My Order is Delayed", "act": "delivery_question", "file": "curekart_train.csv", "row": 106, "label": "DELAY_IN_PARCEL"}
+{"text": "Delay Order", "act": "delivery_question", "file": "curekart_train.csv", "row": 107, "label": "DELAY_IN_PARCEL"}
+{"text": "Why there is a delay", "act": "delivery_question", "file": "curekart_train.csv", "row": 108, "label": "DELAY_IN_PARCEL"}
+{"text": "Product delayed", "act": "delivery_question", "file": "curekart_train.csv", "row": 109, "label": "DELAY_IN_PARCEL"}
+{"text": "order delayed", "act": "delivery_question", "file": "curekart_train.csv", "row": 110, "label": "DELAY_IN_PARCEL"}
+{"text": "why my order is delayed", "act": "delivery_question", "file": "curekart_train.csv", "row": 111, "label": "DELAY_IN_PARCEL"}
+{"text": "Why my parcel is delay", "act": "delivery_question", "file": "curekart_train.csv", "row": 112, "label": "DELAY_IN_PARCEL"}
+{"text": "Why it's getting delayed", "act": "delivery_question", "file": "curekart_train.csv", "row": 113, "label": "DELAY_IN_PARCEL"}
+{"text": "I am not received my order yet", "act": "delivery_question", "file": "curekart_train.csv", "row": 114, "label": "DELAY_IN_PARCEL"}
+{"text": "Delay during Covid-19", "act": "delivery_question", "file": "curekart_train.csv", "row": 115, "label": "DELAY_IN_PARCEL"}
+{"text": "my order was delayed", "act": "delivery_question", "file": "curekart_train.csv", "row": 116, "label": "DELAY_IN_PARCEL"}
+{"text": "it's been delayed", "act": "delivery_question", "file": "curekart_train.csv", "row": 117, "label": "DELAY_IN_PARCEL"}
+{"text": "why my order keep getting delayed", "act": "delivery_question", "file": "curekart_train.csv", "row": 118, "label": "DELAY_IN_PARCEL"}
+{"text": "i have not received my order till today.", "act": "delivery_question", "file": "curekart_train.csv", "row": 119, "label": "DELAY_IN_PARCEL"}
+{"text": "I have still not received my order", "act": "delivery_question", "file": "curekart_train.csv", "row": 120, "label": "DELAY_IN_PARCEL"}
+{"text": "My order was supposed to arrive long ago. Can you please tell me when will it come?", "act": "delivery_question", "file": "curekart_train.csv", "row": 121, "label": "DELAY_IN_PARCEL"}
+{"text": "What if I receive expired product", "act": "off_topic", "file": "curekart_train.csv", "row": 122, "label": "EXPIRY_DATE"}
+{"text": "I have received an Expired product", "act": "off_topic", "file": "curekart_train.csv", "row": 123, "label": "EXPIRY_DATE"}
+{"text": "Expiry Date", "act": "off_topic", "file": "curekart_train.csv", "row": 124, "label": "EXPIRY_DATE"}
+{"text": "Product Expiry", "act": "off_topic", "file": "curekart_train.csv", "row": 125, "label": "EXPIRY_DATE"}
+{"text": "Where can we find expiry information regarding product", "act": "off_topic", "file": "curekart_train.csv", "row": 126, "label": "EXPIRY_DATE"}
+{"text": "Where can i check the expiry information of the product?", "act": "off_topic", "file": "curekart_train.csv", "row": 127, "label": "EXPIRY_DATE"}
+{"text": "How do i find out the expiry date of a product", "act": "off_topic", "file": "curekart_train.csv", "row": 128, "label": "EXPIRY_DATE"}
+{"text": "How to find the expiry date of a product", "act": "off_topic", "file": "curekart_train.csv", "row": 129, "label": "EXPIRY_DATE"}
+{"text": "Get Franchise", "act": "off_topic", "file": "curekart_train.csv", "row": 130, "label": "FRANCHISE"}
+{"text": "would like to associated as seller", "act": "off_topic", "file": "curekart_train.csv", "row": 131, "label": "FRANCHISE"}
+{"text": "I would like to get dealership", "act": "off_topic", "file": "curekart_train.csv", "row": 133, "label": "FRANCHISE"}
+{"text": "i want to become the seller partner", "act": "off_topic", "file": "curekart_train.csv", "row": 134, "label": "FRANCHISE"}
+{"text": "I wanted to be a seller", "act": "off_topic", "file": "curekart_train.csv", "row": 135, "label": "FRANCHISE"}
+{"text": "I want to became a seller", "act": "off_topic", "file": "curekart_train.csv", "row": 138, "label": "FRANCHISE"}
+{"text": "How do i become a seller on curekart?", "act": "off_topic", "file": "curekart_train.csv", "row": 139, "label": "FRANCHISE"}
+{"text": "i want to become a seller", "act": "off_topic", "file": "curekart_train.csv", "row": 140, "label": "FRANCHISE"}
+{"text": "can i become a seller", "act": "off_topic", "file": "curekart_train.csv", "row": 141, "label": "FRANCHISE"}
+{"text": "What is my shipment status", "act": "delivery_question", "file": "curekart_train.csv", "row": 143, "label": "ORDER_STATUS"}
+{"text": "What is the progress of my orders", "act": "delivery_question", "file": "curekart_train.csv", "row": 144, "label": "ORDER_STATUS"}
+{"text": "Can you tell me about my previous orders", "act": "delivery_question", "file": "curekart_train.csv", "row": 145, "label": "ORDER_STATUS"}
+{"text": "What is my current order status", "act": "delivery_question", "file": "curekart_train.csv", "row": 146, "label": "ORDER_STATUS"}
+{"text": "Can you tell me my current order status", "act": "delivery_question", "file": "curekart_train.csv", "row": 147, "label": "ORDER_STATUS"}
+{"text": "What is my order shipment progress?", "act": "delivery_question", "file": "curekart_train.csv", "row": 148, "label": "ORDER_STATUS"}
+{"text": "Where do you live", "act": "delivery_question", "file": "curekart_train.csv", "row": 149, "label": "ORDER_STATUS"}
+{"text": "The delivery date says 5 more days, are there any hopes i will receive my order before that", "act": "delivery_question", "file": "curekart_train.csv", "row": 150, "label": "ORDER_STATUS"}
+{"text": "I want to track my order, when will it arrive?", "act": "delivery_question", "file": "curekart_train.csv", "row": 151, "label": "ORDER_STATUS"}
+{"text": "I have been eager to receive my order how long it will take to deliver?", "act": "delivery_question", "file": "curekart_train.csv", "row": 152, "label": "ORDER_STATUS"}
+{"text": "how will I come to know where my order has reached so far because it is so difficult to track the delivery agent", "act": "delivery_question", "file": "curekart_train.csv", "row": 153, "label": "ORDER_STATUS"}
+{"text": "My order status has not been updated on the website please tell where it is", "act": "delivery_question", "file": "curekart_train.csv", "row": 154, "label": "ORDER_STATUS"}
+{"text": "hi can you track my order", "act": "delivery_question", "file": "curekart_train.csv", "row": 155, "label": "ORDER_STATUS"}
+{"text": "Could you please help me tracking my order", "act": "delivery_question", "file": "curekart_train.csv", "row": 156, "label": "ORDER_STATUS"}
+{"text": "Where is my order?", "act": "delivery_question", "file": "curekart_train.csv", "row": 157, "label": "ORDER_STATUS"}
+{"text": "Where can I see order status? Whether it's shipped or not yet?", "act": "delivery_question", "file": "curekart_train.csv", "row": 158, "label": "ORDER_STATUS"}
+{"text": "please provide the status", "act": "delivery_question", "file": "curekart_train.csv", "row": 159, "label": "ORDER_STATUS"}
+{"text": "Status of my order", "act": "delivery_question", "file": "curekart_train.csv", "row": 160, "label": "ORDER_STATUS"}
+{"text": "I need my order status", "act": "delivery_question", "file": "curekart_train.csv", "row": 161, "label": "ORDER_STATUS"}
+{"text": "tracking details", "act": "delivery_question", "file": "curekart_train.csv", "row": 162, "label": "ORDER_STATUS"}
+{"text": "get order status", "act": "delivery_question", "file": "curekart_train.csv", "row": 163, "label": "ORDER_STATUS"}
+{"text": "order tracking", "act": "delivery_question", "file": "curekart_train.csv", "row": 164, "label": "ORDER_STATUS"}
+{"text": "check the order status", "act": "delivery_question", "file": "curekart_train.csv", "row": 165, "label": "ORDER_STATUS"}
+{"text": "Whats my order status", "act": "delivery_question", "file": "curekart_train.csv", "row": 166, "label": "ORDER_STATUS"}
+{"text": "can i get the tracking id", "act": "delivery_question", "file": "curekart_train.csv", "row": 167, "label": "ORDER_STATUS"}
+{"text": "Whats the tracking number", "act": "delivery_question", "file": "curekart_train.csv", "row": 168, "label": "ORDER_STATUS"}
+{"text": "I want to track my order", "act": "delivery_question", "file": "curekart_train.csv", "row": 169, "label": "ORDER_STATUS"}
+{"text": "Track Order", "act": "delivery_question", "file": "curekart_train.csv", "row": 170, "label": "ORDER_STATUS"}
+{"text": "When will my order will be delivered", "act": "delivery_question", "file": "curekart_train.csv", "row": 171, "label": "ORDER_STATUS"}
+{"text": "when will i recieve my order?", "act": "delivery_question", "file": "curekart_train.csv", "row": 172, "label": "ORDER_STATUS"}
+{"text": "When can I expect my delivery because of the pandemic?", "act": "delivery_question", "file": "curekart_train.csv", "row": 173, "label": "ORDER_STATUS"}
+{"text": "Will I receive my order after covid19 lockdown?", "act": "delivery_question", "file": "curekart_train.csv", "row": 174, "label": "ORDER_STATUS"}
+{"text": "how will covid lockdown affect my order", "act": "delivery_question", "file": "curekart_train.csv", "row": 175, "label": "ORDER_STATUS"}
+{"text": "It has not been delivered yet. So I want to know when it will be delivered", "act": "delivery_question", "file": "curekart_train.csv", "row": 176, "label": "ORDER_STATUS"}
+{"text": "How much more time do I have to wait for my parcel", "act": "delivery_question", "file": "curekart_train.csv", "row": 177, "label": "ORDER_STATUS"}
+{"text": "Is it possible to get my order early", "act": "delivery_question", "file": "curekart_train.csv", "row": 178, "label": "ORDER_STATUS"}
+{"text": "when can i expect my delivery", "act": "delivery_question", "file": "curekart_train.csv", "row": 179, "label": "ORDER_STATUS"}
+{"text": "In how many days I will get delivery", "act": "delivery_question", "file": "curekart_train.csv", "row": 180, "label": "ORDER_STATUS"}
+{"text": "my order has not reached", "act": "delivery_question", "file": "curekart_train.csv", "row": 181, "label": "ORDER_STATUS"}
+{"text": "when will my order be delivered?", "act": "delivery_question", "file": "curekart_train.csv", "row": 182, "label": "ORDER_STATUS"}
+{"text": "when will i receive this product?", "act": "delivery_question", "file": "curekart_train.csv", "row": 183, "label": "ORDER_STATUS"}
+{"text": "can my order be delivered early", "act": "delivery_question", "file": "curekart_train.csv", "row": 184, "label": "ORDER_STATUS"}
+{"text": "when i will get the product?", "act": "delivery_question", "file": "curekart_train.csv", "row": 185, "label": "ORDER_STATUS"}
+{"text": "When will it arrive", "act": "delivery_question", "file": "curekart_train.csv", "row": 186, "label": "ORDER_STATUS"}
+{"text": "I had ordered before the covid breakout how much more time it will take to deliver?", "act": "delivery_question", "file": "curekart_train.csv", "row": 187, "label": "ORDER_STATUS"}
+{"text": "my order is not delivered yet", "act": "delivery_question", "file": "curekart_train.csv", "row": 188, "label": "ORDER_STATUS"}
+{"text": "Delivery out of India", "act": "off_topic", "file": "curekart_train.csv", "row": 189, "label": "INTERNATIONAL_SHIPPING"}
+{"text": "International Shipping", "act": "off_topic", "file": "curekart_train.csv", "row": 190, "label": "INTERNATIONAL_SHIPPING"}
+{"text": "Out of India", "act": "off_topic", "file": "curekart_train.csv", "row": 191, "label": "INTERNATIONAL_SHIPPING"}
+{"text": "Change delivery address?", "act": "fix_address", "file": "curekart_train.csv", "row": 199, "label": "MODIFY_ADDRESS"}
+{"text": "Delivery address is wrong it is to be changed", "act": "fix_address", "file": "curekart_train.csv", "row": 200, "label": "MODIFY_ADDRESS"}
+{"text": "I want to change my delivery address", "act": "fix_address", "file": "curekart_train.csv", "row": 201, "label": "MODIFY_ADDRESS"}
+{"text": "i have to change my address", "act": "fix_address", "file": "curekart_train.csv", "row": 202, "label": "MODIFY_ADDRESS"}
+{"text": "i wanna change shipping address", "act": "fix_address", "file": "curekart_train.csv", "row": 203, "label": "MODIFY_ADDRESS"}
+{"text": "Need to change shipping address", "act": "fix_address", "file": "curekart_train.csv", "row": 204, "label": "MODIFY_ADDRESS"}
+{"text": "Edit shipping address", "act": "fix_address", "file": "curekart_train.csv", "row": 205, "label": "MODIFY_ADDRESS"}
+{"text": "I want to change my shipping address", "act": "fix_address", "file": "curekart_train.csv", "row": 206, "label": "MODIFY_ADDRESS"}
+{"text": "I want change my addresses", "act": "fix_address", "file": "curekart_train.csv", "row": 207, "label": "MODIFY_ADDRESS"}
+{"text": "change of address", "act": "fix_address", "file": "curekart_train.csv", "row": 208, "label": "MODIFY_ADDRESS"}
+{"text": "Regarding change of address of my order.", "act": "fix_address", "file": "curekart_train.csv", "row": 209, "label": "MODIFY_ADDRESS"}
+{"text": "I need to change the address of my order", "act": "fix_address", "file": "curekart_train.csv", "row": 210, "label": "MODIFY_ADDRESS"}
+{"text": "can i change the addres on the order", "act": "fix_address", "file": "curekart_train.csv", "row": 211, "label": "MODIFY_ADDRESS"}
+{"text": "Can you please change the address?", "act": "fix_address", "file": "curekart_train.csv", "row": 212, "label": "MODIFY_ADDRESS"}
+{"text": "Modify Address", "act": "fix_address", "file": "curekart_train.csv", "row": 213, "label": "MODIFY_ADDRESS"}
+{"text": "Address Issue", "act": "fix_address", "file": "curekart_train.csv", "row": 214, "label": "MODIFY_ADDRESS"}
+{"text": "Original Products", "act": "off_topic", "file": "curekart_train.csv", "row": 261, "label": "ORIGINAL_PRODUCT"}
+{"text": "do you have authentic products", "act": "off_topic", "file": "curekart_train.csv", "row": 262, "label": "ORIGINAL_PRODUCT"}
+{"text": "Is your product original", "act": "off_topic", "file": "curekart_train.csv", "row": 263, "label": "ORIGINAL_PRODUCT"}
+{"text": "are your products genuine", "act": "off_topic", "file": "curekart_train.csv", "row": 264, "label": "ORIGINAL_PRODUCT"}
+{"text": "can i get original product", "act": "off_topic", "file": "curekart_train.csv", "row": 265, "label": "ORIGINAL_PRODUCT"}
+{"text": "Show me your authenticity", "act": "off_topic", "file": "curekart_train.csv", "row": 266, "label": "ORIGINAL_PRODUCT"}
+{"text": "Fake product", "act": "off_topic", "file": "curekart_train.csv", "row": 267, "label": "ORIGINAL_PRODUCT"}
+{"text": "Authentication", "act": "off_topic", "file": "curekart_train.csv", "row": 268, "label": "ORIGINAL_PRODUCT"}
+{"text": "Authenticate", "act": "off_topic", "file": "curekart_train.csv", "row": 269, "label": "ORIGINAL_PRODUCT"}
+{"text": "Authentic", "act": "off_topic", "file": "curekart_train.csv", "row": 270, "label": "ORIGINAL_PRODUCT"}
+{"text": "How I check product is original or fake", "act": "off_topic", "file": "curekart_train.csv", "row": 271, "label": "ORIGINAL_PRODUCT"}
+{"text": "How to check products is original or not", "act": "off_topic", "file": "curekart_train.csv", "row": 272, "label": "ORIGINAL_PRODUCT"}
+{"text": "how to verify its original or duplicate", "act": "off_topic", "file": "curekart_train.csv", "row": 273, "label": "ORIGINAL_PRODUCT"}
+{"text": "My supplement is original or not", "act": "off_topic", "file": "curekart_train.csv", "row": 274, "label": "ORIGINAL_PRODUCT"}
+{"text": "How to know if product is orignal", "act": "off_topic", "file": "curekart_train.csv", "row": 275, "label": "ORIGINAL_PRODUCT"}
+{"text": "Authenticated", "act": "off_topic", "file": "curekart_train.csv", "row": 276, "label": "ORIGINAL_PRODUCT"}
+{"text": "What if I find it fake after receiving", "act": "off_topic", "file": "curekart_train.csv", "row": 277, "label": "ORIGINAL_PRODUCT"}
+{"text": "Product seems fake", "act": "off_topic", "file": "curekart_train.csv", "row": 278, "label": "ORIGINAL_PRODUCT"}
+{"text": "Product is fake", "act": "off_topic", "file": "curekart_train.csv", "row": 279, "label": "ORIGINAL_PRODUCT"}
+{"text": "I got fake product", "act": "off_topic", "file": "curekart_train.csv", "row": 280, "label": "ORIGINAL_PRODUCT"}
+{"text": "I would like to know the originality of the product", "act": "off_topic", "file": "curekart_train.csv", "row": 281, "label": "ORIGINAL_PRODUCT"}
+{"text": "how can i check the authenticity of the product", "act": "off_topic", "file": "curekart_train.csv", "row": 282, "label": "ORIGINAL_PRODUCT"}
+{"text": "Are your products 100% original?", "act": "off_topic", "file": "curekart_train.csv", "row": 283, "label": "ORIGINAL_PRODUCT"}
+{"text": "Product Service", "act": "delivery_question", "file": "curekart_train.csv", "row": 368, "label": "CHECK_PINCODE"}
+{"text": "pincode serviceable", "act": "delivery_question", "file": "curekart_train.csv", "row": 369, "label": "CHECK_PINCODE"}
+{"text": "I wanted to know whether you are delivering in", "act": "delivery_question", "file": "curekart_train.csv", "row": 370, "label": "CHECK_PINCODE"}
+{"text": "Are you shipping to my pincode", "act": "delivery_question", "file": "curekart_train.csv", "row": 371, "label": "CHECK_PINCODE"}
+{"text": "Is it deliverable to my pin code", "act": "delivery_question", "file": "curekart_train.csv", "row": 372, "label": "CHECK_PINCODE"}
+{"text": "Will you deliver to my pincode", "act": "delivery_question", "file": "curekart_train.csv", "row": 373, "label": "CHECK_PINCODE"}
+{"text": "Are you delivering products at my pincode", "act": "delivery_question", "file": "curekart_train.csv", "row": 374, "label": "CHECK_PINCODE"}
+{"text": "Can my product be delivered to my pincode", "act": "delivery_question", "file": "curekart_train.csv", "row": 375, "label": "CHECK_PINCODE"}
+{"text": "Can you check my pincode delivery", "act": "delivery_question", "file": "curekart_train.csv", "row": 376, "label": "CHECK_PINCODE"}
+{"text": "Can you check if my pincode is serviceable", "act": "delivery_question", "file": "curekart_train.csv", "row": 377, "label": "CHECK_PINCODE"}
+{"text": "Is delivery available at my pincode", "act": "delivery_question", "file": "curekart_train.csv", "row": 378, "label": "CHECK_PINCODE"}
+{"text": "How many days will take to deliver", "act": "delivery_question", "file": "curekart_train.csv", "row": 379, "label": "CHECK_PINCODE"}
+{"text": "Do you deliver at my pincode", "act": "delivery_question", "file": "curekart_train.csv", "row": 380, "label": "CHECK_PINCODE"}
+{"text": "Get Product Service", "act": "delivery_question", "file": "curekart_train.csv", "row": 381, "label": "CHECK_PINCODE"}
+{"text": "Recommend a product", "act": "off_topic", "file": "curekart_train.csv", "row": 382, "label": "RECOMMEND_PRODUCT"}
+{"text": "What are all the products you have?", "act": "off_topic", "file": "curekart_train.csv", "row": 383, "label": "RECOMMEND_PRODUCT"}
+{"text": "I'm here to browse some products because my friend said heathkart has some superb varieties", "act": "off_topic", "file": "curekart_train.csv", "row": 385, "label": "RECOMMEND_PRODUCT"}
+{"text": "give me all kinds of products you have", "act": "off_topic", "file": "curekart_train.csv", "row": 386, "label": "RECOMMEND_PRODUCT"}
+{"text": "give me some other products regarding building a good health and body", "act": "off_topic", "file": "curekart_train.csv", "row": 387, "label": "RECOMMEND_PRODUCT"}
+{"text": "Select another goal", "act": "off_topic", "file": "curekart_train.csv", "row": 388, "label": "RECOMMEND_PRODUCT"}
+{"text": "Can you help me with building an athletic body so that I participate in sports competition", "act": "off_topic", "file": "curekart_train.csv", "row": 389, "label": "RECOMMEND_PRODUCT"}
+{"text": "Which products can you help me?", "act": "off_topic", "file": "curekart_train.csv", "row": 390, "label": "RECOMMEND_PRODUCT"}
+{"text": "I am aiming to get a lean body, can you help me?", "act": "off_topic", "file": "curekart_train.csv", "row": 391, "label": "RECOMMEND_PRODUCT"}
+{"text": "I want help to reach my weight goal, can you suggest some products?", "act": "off_topic", "file": "curekart_train.csv", "row": 392, "label": "RECOMMEND_PRODUCT"}
+{"text": "what products would you suggest to lose weight?", "act": "off_topic", "file": "curekart_train.csv", "row": 393, "label": "RECOMMEND_PRODUCT"}
+{"text": "I am trying to cut down on my weight", "act": "off_topic", "file": "curekart_train.csv", "row": 394, "label": "RECOMMEND_PRODUCT"}
+{"text": "I need some hair care products since I have been experiencing a lot for problems lately", "act": "off_topic", "file": "curekart_train.csv", "row": 395, "label": "RECOMMEND_PRODUCT"}
+{"text": "I want to transform my lifestyle to be more healthy", "act": "off_topic", "file": "curekart_train.csv", "row": 396, "label": "RECOMMEND_PRODUCT"}
+{"text": "I have been trying to maintain a healthy lifestyle as a new year goal, which products whould you recommend to me", "act": "off_topic", "file": "curekart_train.csv", "row": 397, "label": "RECOMMEND_PRODUCT"}
+{"text": "Can you suggest me some products?", "act": "off_topic", "file": "curekart_train.csv", "row": 398, "label": "RECOMMEND_PRODUCT"}
+{"text": "I need some product suggestion depending on my health goal", "act": "off_topic", "file": "curekart_train.csv", "row": 399, "label": "RECOMMEND_PRODUCT"}
+{"text": "i'm beginner in gym", "act": "off_topic", "file": "curekart_train.csv", "row": 400, "label": "RECOMMEND_PRODUCT"}
+{"text": "Best mass gainer??", "act": "off_topic", "file": "curekart_train.csv", "row": 401, "label": "RECOMMEND_PRODUCT"}
+{"text": "I want get muscle mass and lean mass", "act": "off_topic", "file": "curekart_train.csv", "row": 402, "label": "RECOMMEND_PRODUCT"}
+{"text": "Lose weight and gain lean muscles", "act": "off_topic", "file": "curekart_train.csv", "row": 403, "label": "RECOMMEND_PRODUCT"}
+{"text": "i mean i want protein supplement", "act": "off_topic", "file": "curekart_train.csv", "row": 404, "label": "RECOMMEND_PRODUCT"}
+{"text": "i want to gain musclemass", "act": "off_topic", "file": "curekart_train.csv", "row": 405, "label": "RECOMMEND_PRODUCT"}
+{"text": "Sir I want to fast gain weight.", "act": "off_topic", "file": "curekart_train.csv", "row": 406, "label": "RECOMMEND_PRODUCT"}
+{"text": "which is the best one to use for body gainer", "act": "off_topic", "file": "curekart_train.csv", "row": 407, "label": "RECOMMEND_PRODUCT"}
+{"text": "Please suggest me what is the best medicine of immunity boosting", "act": "off_topic", "file": "curekart_train.csv", "row": 408, "label": "RECOMMEND_PRODUCT"}
+{"text": "I want a muscular body", "act": "off_topic", "file": "curekart_train.csv", "row": 409, "label": "RECOMMEND_PRODUCT"}
+{"text": "give products for protein", "act": "off_topic", "file": "curekart_train.csv", "row": 410, "label": "RECOMMEND_PRODUCT"}
+{"text": "What is the best pre workout protein to boost heavy duty workout", "act": "off_topic", "file": "curekart_train.csv", "row": 411, "label": "RECOMMEND_PRODUCT"}
+{"text": "Wanted to get Protein powder", "act": "off_topic", "file": "curekart_train.csv", "row": 412, "label": "RECOMMEND_PRODUCT"}
+{"text": "give me all the products required for bodybuilding", "act": "off_topic", "file": "curekart_train.csv", "row": 413, "label": "RECOMMEND_PRODUCT"}
+{"text": "Protein shakes for weight loss", "act": "off_topic", "file": "curekart_train.csv", "row": 414, "label": "RECOMMEND_PRODUCT"}
+{"text": "plz suggest me a best mass mass gainer...", "act": "off_topic", "file": "curekart_train.csv", "row": 415, "label": "RECOMMEND_PRODUCT"}
+{"text": "I want to lose 10 kg in 1 month", "act": "off_topic", "file": "curekart_train.csv", "row": 416, "label": "RECOMMEND_PRODUCT"}
+{"text": "I want to gain more muscles", "act": "off_topic", "file": "curekart_train.csv", "row": 417, "label": "RECOMMEND_PRODUCT"}
+{"text": "I want to buy best mass gainer but I am confused", "act": "off_topic", "file": "curekart_train.csv", "row": 418, "label": "RECOMMEND_PRODUCT"}
+{"text": "i want to a product for weight gain", "act": "off_topic", "file": "curekart_train.csv", "row": 419, "label": "RECOMMEND_PRODUCT"}
+{"text": "i need supplements", "act": "off_topic", "file": "curekart_train.csv", "row": 420, "label": "RECOMMEND_PRODUCT"}
+{"text": "i i want weight loss", "act": "off_topic", "file": "curekart_train.csv", "row": 421, "label": "RECOMMEND_PRODUCT"}
+{"text": "For biceps and tricep muscle growth supplements", "act": "off_topic", "file": "curekart_train.csv", "row": 422, "label": "RECOMMEND_PRODUCT"}
+{"text": "energy boost in body", "act": "off_topic", "file": "curekart_train.csv", "row": 423, "label": "RECOMMEND_PRODUCT"}
+{"text": "Can you please suggest me some products specified to help me gain weight", "act": "off_topic", "file": "curekart_train.csv", "row": 424, "label": "RECOMMEND_PRODUCT"}
+{"text": "Best whey protein", "act": "off_topic", "file": "curekart_train.csv", "row": 425, "label": "RECOMMEND_PRODUCT"}
+{"text": "Best whey for lean body", "act": "off_topic", "file": "curekart_train.csv", "row": 426, "label": "RECOMMEND_PRODUCT"}
+{"text": "best supplement for biceps and triceps growth", "act": "off_topic", "file": "curekart_train.csv", "row": 427, "label": "RECOMMEND_PRODUCT"}
+{"text": "Best protein for lein body", "act": "off_topic", "file": "curekart_train.csv", "row": 428, "label": "RECOMMEND_PRODUCT"}
+{"text": "Best pre workout supplement", "act": "off_topic", "file": "curekart_train.csv", "row": 429, "label": "RECOMMEND_PRODUCT"}
+{"text": "Best multivitamins for bulking", "act": "off_topic", "file": "curekart_train.csv", "row": 430, "label": "RECOMMEND_PRODUCT"}
+{"text": "I want to purchase", "act": "off_topic", "file": "curekart_train.csv", "row": 431, "label": "RECOMMEND_PRODUCT"}
+{"text": "Height increasing nutrition", "act": "off_topic", "file": "curekart_train.csv", "row": 432, "label": "RECOMMEND_PRODUCT"}
+{"text": "I want to gain my weight", "act": "off_topic", "file": "curekart_train.csv", "row": 433, "label": "RECOMMEND_PRODUCT"}
+{"text": "I want to reduce my fat", "act": "off_topic", "file": "curekart_train.csv", "row": 434, "label": "RECOMMEND_PRODUCT"}
+{"text": "Need to buy", "act": "off_topic", "file": "curekart_train.csv", "row": 435, "label": "RECOMMEND_PRODUCT"}
+{"text": "I want new product", "act": "off_topic", "file": "curekart_train.csv", "row": 436, "label": "RECOMMEND_PRODUCT"}
+{"text": "Weight gainer", "act": "off_topic", "file": "curekart_train.csv", "row": 437, "label": "RECOMMEND_PRODUCT"}
+{"text": "I want home gym product", "act": "off_topic", "file": "curekart_train.csv", "row": 438, "label": "RECOMMEND_PRODUCT"}
+{"text": "I want to grow my height", "act": "off_topic", "file": "curekart_train.csv", "row": 439, "label": "RECOMMEND_PRODUCT"}
+{"text": "I need dumbbells", "act": "off_topic", "file": "curekart_train.csv", "row": 440, "label": "RECOMMEND_PRODUCT"}
+{"text": "I want dumbells set", "act": "off_topic", "file": "curekart_train.csv", "row": 441, "label": "RECOMMEND_PRODUCT"}
+{"text": "Skin brightness", "act": "off_topic", "file": "curekart_train.csv", "row": 442, "label": "RECOMMEND_PRODUCT"}
+{"text": "Body fat loss", "act": "off_topic", "file": "curekart_train.csv", "row": 443, "label": "RECOMMEND_PRODUCT"}
+{"text": "Multivitamin", "act": "off_topic", "file": "curekart_train.csv", "row": 444, "label": "RECOMMEND_PRODUCT"}
+{"text": "Hairfall", "act": "off_topic", "file": "curekart_train.csv", "row": 445, "label": "RECOMMEND_PRODUCT"}
+{"text": "Calcium", "act": "off_topic", "file": "curekart_train.csv", "row": 446, "label": "RECOMMEND_PRODUCT"}
+{"text": "Fish oil", "act": "off_topic", "file": "curekart_train.csv", "row": 447, "label": "RECOMMEND_PRODUCT"}
+{"text": "Fat Loss", "act": "off_topic", "file": "curekart_train.csv", "row": 448, "label": "RECOMMEND_PRODUCT"}
+{"text": "Fat burner", "act": "off_topic", "file": "curekart_train.csv", "row": 449, "label": "RECOMMEND_PRODUCT"}
+{"text": "Dumbbell", "act": "off_topic", "file": "curekart_train.csv", "row": 450, "label": "RECOMMEND_PRODUCT"}
+{"text": "Creatine", "act": "off_topic", "file": "curekart_train.csv", "row": 451, "label": "RECOMMEND_PRODUCT"}
+{"text": "Bulk gainer", "act": "off_topic", "file": "curekart_train.csv", "row": 452, "label": "RECOMMEND_PRODUCT"}
+{"text": "brain memory", "act": "off_topic", "file": "curekart_train.csv", "row": 453, "label": "RECOMMEND_PRODUCT"}
+{"text": "body detox", "act": "off_topic", "file": "curekart_train.csv", "row": 454, "label": "RECOMMEND_PRODUCT"}
+{"text": "Biotin", "act": "off_topic", "file": "curekart_train.csv", "row": 455, "label": "RECOMMEND_PRODUCT"}
+{"text": "Glutathione", "act": "off_topic", "file": "curekart_train.csv", "row": 456, "label": "RECOMMEND_PRODUCT"}
+{"text": "Gainer", "act": "off_topic", "file": "curekart_train.csv", "row": 457, "label": "RECOMMEND_PRODUCT"}
+{"text": "Gym Equipment", "act": "off_topic", "file": "curekart_train.csv", "row": 458, "label": "RECOMMEND_PRODUCT"}
+{"text": "isopure", "act": "off_topic", "file": "curekart_train.csv", "row": 459, "label": "RECOMMEND_PRODUCT"}
+{"text": "Height", "act": "off_topic", "file": "curekart_train.csv", "row": 460, "label": "RECOMMEND_PRODUCT"}
+{"text": "Hair Fall", "act": "off_topic", "file": "curekart_train.csv", "row": 461, "label": "RECOMMEND_PRODUCT"}
+{"text": "L arginine", "act": "off_topic", "file": "curekart_train.csv", "row": 462, "label": "RECOMMEND_PRODUCT"}
+{"text": "Multi vitamin", "act": "off_topic", "file": "curekart_train.csv", "row": 463, "label": "RECOMMEND_PRODUCT"}
+{"text": "Omega 3", "act": "off_topic", "file": "curekart_train.csv", "row": 464, "label": "RECOMMEND_PRODUCT"}
+{"text": "Resistance band", "act": "off_topic", "file": "curekart_train.csv", "row": 465, "label": "RECOMMEND_PRODUCT"}
+{"text": "Slim tea", "act": "off_topic", "file": "curekart_train.csv", "row": 466, "label": "RECOMMEND_PRODUCT"}
+{"text": "Testosterone", "act": "off_topic", "file": "curekart_train.csv", "row": 467, "label": "RECOMMEND_PRODUCT"}
+{"text": "True Basic", "act": "off_topic", "file": "curekart_train.csv", "row": 468, "label": "RECOMMEND_PRODUCT"}
+{"text": "Vitamin", "act": "off_topic", "file": "curekart_train.csv", "row": 469, "label": "RECOMMEND_PRODUCT"}
+{"text": "I want to get the product", "act": "off_topic", "file": "curekart_train.csv", "row": 470, "label": "RECOMMEND_PRODUCT"}
+{"text": "I wanna Buy", "act": "off_topic", "file": "curekart_train.csv", "row": 472, "label": "RECOMMEND_PRODUCT"}
+{"text": "MB Gold Protein", "act": "off_topic", "file": "curekart_train.csv", "row": 473, "label": "RECOMMEND_PRODUCT"}
+{"text": "Syntha 6", "act": "off_topic", "file": "curekart_train.csv", "row": 474, "label": "RECOMMEND_PRODUCT"}
+{"text": "BCAA", "act": "off_topic", "file": "curekart_train.csv", "row": 475, "label": "RECOMMEND_PRODUCT"}
+{"text": "MB Supergainer", "act": "off_topic", "file": "curekart_train.csv", "row": 476, "label": "RECOMMEND_PRODUCT"}
+{"text": "Reedem referral", "act": "off_topic", "file": "curekart_train.csv", "row": 477, "label": "REFER_EARN"}
+{"text": "My friend refer me to CureKart", "act": "off_topic", "file": "curekart_train.csv", "row": 478, "label": "REFER_EARN"}
+{"text": "Refer Amount", "act": "off_topic", "file": "curekart_train.csv", "row": 479, "label": "REFER_EARN"}
+{"text": "Friend referral", "act": "off_topic", "file": "curekart_train.csv", "row": 480, "label": "REFER_EARN"}
+{"text": "Refer & Earn", "act": "off_topic", "file": "curekart_train.csv", "row": 481, "label": "REFER_EARN"}
+{"text": "Want to know about refer & Earn", "act": "off_topic", "file": "curekart_train.csv", "row": 482, "label": "REFER_EARN"}
+{"text": "Refral code", "act": "off_topic", "file": "curekart_train.csv", "row": 483, "label": "REFER_EARN"}
+{"text": "My Referral code", "act": "off_topic", "file": "curekart_train.csv", "row": 484, "label": "REFER_EARN"}
+{"text": "Need help with refferal", "act": "off_topic", "file": "curekart_train.csv", "row": 485, "label": "REFER_EARN"}
+{"text": "I have referral promo code", "act": "off_topic", "file": "curekart_train.csv", "row": 487, "label": "REFER_EARN"}
+{"text": "How to refer my referal code", "act": "off_topic", "file": "curekart_train.csv", "row": 488, "label": "REFER_EARN"}
+{"text": "How cani refer a friend for this app?", "act": "off_topic", "file": "curekart_train.csv", "row": 489, "label": "REFER_EARN"}
+{"text": "It has any side effects or not", "act": "off_topic", "file": "curekart_train.csv", "row": 541, "label": "SIDE_EFFECT"}
+{"text": "Does it have side effects?", "act": "off_topic", "file": "curekart_train.csv", "row": 542, "label": "SIDE_EFFECT"}
+{"text": "Side Effect", "act": "off_topic", "file": "curekart_train.csv", "row": 544, "label": "SIDE_EFFECT"}
+{"text": "New to CureKart?", "act": "off_topic", "file": "curekart_train.csv", "row": 545, "label": "SIGN_UP"}
+{"text": "Where can I sign up", "act": "off_topic", "file": "curekart_train.csv", "row": 546, "label": "SIGN_UP"}
+{"text": "I am a new user", "act": "off_topic", "file": "curekart_train.csv", "row": 547, "label": "SIGN_UP"}
+{"text": "I am new to curekart", "act": "off_topic", "file": "curekart_train.csv", "row": 548, "label": "SIGN_UP"}
+{"text": "I am not a registered user of curekart", "act": "off_topic", "file": "curekart_train.csv", "row": 549, "label": "SIGN_UP"}
+{"text": "I don't have the registered phone number", "act": "off_topic", "file": "curekart_train.csv", "row": 550, "label": "SIGN_UP"}
+{"text": "Not a registered user", "act": "off_topic", "file": "curekart_train.csv", "row": 551, "label": "SIGN_UP"}
+{"text": "Can I visit your store", "act": "off_topic", "file": "curekart_train.csv", "row": 557, "label": "STORE_INFORMATION"}
+{"text": "Àre your shops operational", "act": "off_topic", "file": "curekart_train.csv", "row": 558, "label": "STORE_INFORMATION"}
+{"text": "Are stores still opening?", "act": "off_topic", "file": "curekart_train.csv", "row": 559, "label": "STORE_INFORMATION"}
+{"text": "Are your stores open", "act": "off_topic", "file": "curekart_train.csv", "row": 560, "label": "STORE_INFORMATION"}
+{"text": "Can i go to your shop", "act": "off_topic", "file": "curekart_train.csv", "row": 561, "label": "STORE_INFORMATION"}
+{"text": "Is your store open", "act": "off_topic", "file": "curekart_train.csv", "row": 562, "label": "STORE_INFORMATION"}
+{"text": "CureKart stores are open?", "act": "off_topic", "file": "curekart_train.csv", "row": 563, "label": "STORE_INFORMATION"}
+{"text": "Can I purchase from shop", "act": "off_topic", "file": "curekart_train.csv", "row": 564, "label": "STORE_INFORMATION"}
+{"text": "Can I purchase directly from store", "act": "off_topic", "file": "curekart_train.csv", "row": 565, "label": "STORE_INFORMATION"}
+{"text": "Can i collect it from a store", "act": "off_topic", "file": "curekart_train.csv", "row": 566, "label": "STORE_INFORMATION"}
+{"text": "Are curekart store open", "act": "off_topic", "file": "curekart_train.csv", "row": 567, "label": "STORE_INFORMATION"}
+{"text": "Stores near me", "act": "off_topic", "file": "curekart_train.csv", "row": 568, "label": "STORE_INFORMATION"}
+{"text": "Store information", "act": "off_topic", "file": "curekart_train.csv", "row": 569, "label": "STORE_INFORMATION"}
+{"text": "Are your offline stores open?", "act": "off_topic", "file": "curekart_train.csv", "row": 570, "label": "STORE_INFORMATION"}
+{"text": "Re-assess my profile", "act": "off_topic", "file": "curekart_train.csv", "row": 571, "label": "USER_GOAL_FORM"}
+{"text": "I would want to take re-assessment", "act": "off_topic", "file": "curekart_train.csv", "row": 572, "label": "USER_GOAL_FORM"}
+{"text": "Fill my goal", "act": "off_topic", "file": "curekart_train.csv", "row": 573, "label": "USER_GOAL_FORM"}
+{"text": "Show me the form to add goal details", "act": "off_topic", "file": "curekart_train.csv", "row": 574, "label": "USER_GOAL_FORM"}
+{"text": "How can I add my goals", "act": "off_topic", "file": "curekart_train.csv", "row": 575, "label": "USER_GOAL_FORM"}
+{"text": "I want to add my goals", "act": "off_topic", "file": "curekart_train.csv", "row": 576, "label": "USER_GOAL_FORM"}
+{"text": "Take reassessment", "act": "off_topic", "file": "curekart_train.csv", "row": 577, "label": "USER_GOAL_FORM"}
+{"text": "Re-assessment", "act": "off_topic", "file": "curekart_train.csv", "row": 578, "label": "USER_GOAL_FORM"}
+{"text": "Fill my body measures & Goal", "act": "off_topic", "file": "curekart_train.csv", "row": 580, "label": "USER_GOAL_FORM"}
+{"text": "I want to take Re-assessment", "act": "off_topic", "file": "curekart_train.csv", "row": 581, "label": "USER_GOAL_FORM"}
+{"text": "Let's do Re-assessment", "act": "off_topic", "file": "curekart_train.csv", "row": 582, "label": "USER_GOAL_FORM"}
+{"text": "Is your head office working during lockdown?", "act": "off_topic", "file": "curekart_train.csv", "row": 583, "label": "WORK_FROM_HOME"}
+{"text": "is curekart office open during the lockdown?", "act": "off_topic", "file": "curekart_train.csv", "row": 584, "label": "WORK_FROM_HOME"}
+{"text": "I wanted to talk to contact your head office for some work but is it open?", "act": "off_topic", "file": "curekart_train.csv", "row": 585, "label": "WORK_FROM_HOME"}
+{"text": "I hope you are also working from home during this time", "act": "off_topic", "file": "curekart_train.csv", "row": 586, "label": "WORK_FROM_HOME"}
+{"text": "are you as well working from home like I am?", "act": "off_topic", "file": "curekart_train.csv", "row": 587, "label": "WORK_FROM_HOME"}
+{"text": "is your banglore office working right now?", "act": "off_topic", "file": "curekart_train.csv", "row": 588, "label": "WORK_FROM_HOME"}
+{"text": "how are you functioning", "act": "off_topic", "file": "curekart_train.csv", "row": 589, "label": "WORK_FROM_HOME"}
+{"text": "does the government lockdown affect curekart?", "act": "off_topic", "file": "curekart_train.csv", "row": 590, "label": "WORK_FROM_HOME"}
+{"text": "Office Information", "act": "off_topic", "file": "curekart_train.csv", "row": 591, "label": "WORK_FROM_HOME"}
+{"text": "are you working during covid", "act": "off_topic", "file": "curekart_train.csv", "row": 592, "label": "WORK_FROM_HOME"}
+{"text": "How can I increase my immunity", "act": "off_topic", "file": "curekart_train.csv", "row": 593, "label": "IMMUNITY"}
+{"text": "I want to increase my immunity power", "act": "off_topic", "file": "curekart_train.csv", "row": 594, "label": "IMMUNITY"}
+{"text": "Increase immunity power", "act": "off_topic", "file": "curekart_train.csv", "row": 595, "label": "IMMUNITY"}
+{"text": "Increase Immunity", "act": "off_topic", "file": "curekart_train.csv", "row": 596, "label": "IMMUNITY"}
+{"text": "Help me in increasing immunity", "act": "off_topic", "file": "curekart_train.csv", "row": 597, "label": "IMMUNITY"}
+{"text": "Double Up Immunity Power", "act": "off_topic", "file": "curekart_train.csv", "row": 598, "label": "IMMUNITY"}
+{"text": "You guys provide EMI option?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 0, "label": "EMI"}
+{"text": "Do you offer Zero Percent EMI payment options?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 1, "label": "EMI"}
+{"text": "0% EMI.", "act": "off_topic", "file": "sofmattress_train.csv", "row": 2, "label": "EMI"}
+{"text": "I want in installment", "act": "off_topic", "file": "sofmattress_train.csv", "row": 4, "label": "EMI"}
+{"text": "I want it on 0% interest", "act": "off_topic", "file": "sofmattress_train.csv", "row": 5, "label": "EMI"}
+{"text": "How to get in EMI", "act": "off_topic", "file": "sofmattress_train.csv", "row": 6, "label": "EMI"}
+{"text": "what about emi options", "act": "off_topic", "file": "sofmattress_train.csv", "row": 7, "label": "EMI"}
+{"text": "I need emi payment.", "act": "off_topic", "file": "sofmattress_train.csv", "row": 8, "label": "EMI"}
+{"text": "How to EMI", "act": "off_topic", "file": "sofmattress_train.csv", "row": 9, "label": "EMI"}
+{"text": "I want to buy on EMI", "act": "off_topic", "file": "sofmattress_train.csv", "row": 10, "label": "EMI"}
+{"text": "I want to buy this in installments", "act": "off_topic", "file": "sofmattress_train.csv", "row": 11, "label": "EMI"}
+{"text": "Down payments", "act": "off_topic", "file": "sofmattress_train.csv", "row": 13, "label": "EMI"}
+{"text": "Installments", "act": "off_topic", "file": "sofmattress_train.csv", "row": 14, "label": "EMI"}
+{"text": "How about Paisa finance", "act": "off_topic", "file": "sofmattress_train.csv", "row": 15, "label": "EMI"}
+{"text": "Paisa finance service available", "act": "off_topic", "file": "sofmattress_train.csv", "row": 16, "label": "EMI"}
+{"text": "What is minimum down payment", "act": "off_topic", "file": "sofmattress_train.csv", "row": 17, "label": "EMI"}
+{"text": "Paisa Finance is available", "act": "off_topic", "file": "sofmattress_train.csv", "row": 18, "label": "EMI"}
+{"text": "Do you accept Paisa EMI card", "act": "off_topic", "file": "sofmattress_train.csv", "row": 19, "label": "EMI"}
+{"text": "Can we buy through Paisa finance", "act": "off_topic", "file": "sofmattress_train.csv", "row": 20, "label": "EMI"}
+{"text": "EMI Option", "act": "off_topic", "file": "sofmattress_train.csv", "row": 21, "label": "EMI"}
+{"text": "Paisa Finance", "act": "off_topic", "file": "sofmattress_train.csv", "row": 22, "label": "EMI"}
+{"text": "No cost EMI is available?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 23, "label": "EMI"}
+{"text": "Is EMI available", "act": "off_topic", "file": "sofmattress_train.csv", "row": 24, "label": "EMI"}
+{"text": "Features of Ortho mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 37, "label": "ORTHO_FEATURES"}
+{"text": "What are the key features of the SOF Ortho mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 38, "label": "ORTHO_FEATURES"}
+{"text": "SOF ortho", "act": "off_topic", "file": "sofmattress_train.csv", "row": 39, "label": "ORTHO_FEATURES"}
+{"text": "Ortho mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 40, "label": "ORTHO_FEATURES"}
+{"text": "Ortho features", "act": "off_topic", "file": "sofmattress_train.csv", "row": 41, "label": "ORTHO_FEATURES"}
+{"text": "ortho", "act": "off_topic", "file": "sofmattress_train.csv", "row": 42, "label": "ORTHO_FEATURES"}
+{"text": "Tell me about SOF Ortho mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 43, "label": "ORTHO_FEATURES"}
+{"text": "Have a back problem", "act": "off_topic", "file": "sofmattress_train.csv", "row": 44, "label": "ORTHO_FEATURES"}
+{"text": "I have back pain issue", "act": "off_topic", "file": "sofmattress_train.csv", "row": 45, "label": "ORTHO_FEATURES"}
+{"text": "Back Pain", "act": "off_topic", "file": "sofmattress_train.csv", "row": 46, "label": "ORTHO_FEATURES"}
+{"text": "Is it orthopaedic", "act": "off_topic", "file": "sofmattress_train.csv", "row": 47, "label": "ORTHO_FEATURES"}
+{"text": "Neck pain and back pain", "act": "off_topic", "file": "sofmattress_train.csv", "row": 48, "label": "ORTHO_FEATURES"}
+{"text": "back ache issue", "act": "off_topic", "file": "sofmattress_train.csv", "row": 49, "label": "ORTHO_FEATURES"}
+{"text": "I m looking mattress for slip disc problem", "act": "off_topic", "file": "sofmattress_train.csv", "row": 50, "label": "ORTHO_FEATURES"}
+{"text": "Do we have anything for backache", "act": "off_topic", "file": "sofmattress_train.csv", "row": 51, "label": "ORTHO_FEATURES"}
+{"text": "I am cervical and Lombard section problem", "act": "off_topic", "file": "sofmattress_train.csv", "row": 52, "label": "ORTHO_FEATURES"}
+{"text": "Is there orthopedic mattress available", "act": "off_topic", "file": "sofmattress_train.csv", "row": 53, "label": "ORTHO_FEATURES"}
+{"text": "What are the key features of the SOF Ergo mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 54, "label": "ERGO_FEATURES"}
+{"text": "Features of Ergo mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 55, "label": "ERGO_FEATURES"}
+{"text": "SOF ergo", "act": "off_topic", "file": "sofmattress_train.csv", "row": 56, "label": "ERGO_FEATURES"}
+{"text": "Ergo mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 57, "label": "ERGO_FEATURES"}
+{"text": "Ergo features", "act": "off_topic", "file": "sofmattress_train.csv", "row": 58, "label": "ERGO_FEATURES"}
+{"text": "Ergo", "act": "off_topic", "file": "sofmattress_train.csv", "row": 59, "label": "ERGO_FEATURES"}
+{"text": "Tell me about SOF Ergo mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 60, "label": "ERGO_FEATURES"}
+{"text": "What about ergo", "act": "off_topic", "file": "sofmattress_train.csv", "row": 61, "label": "ERGO_FEATURES"}
+{"text": "What is responsive foam", "act": "off_topic", "file": "sofmattress_train.csv", "row": 62, "label": "ERGO_FEATURES"}
+{"text": "SOF ergo features", "act": "off_topic", "file": "sofmattress_train.csv", "row": 63, "label": "ERGO_FEATURES"}
+{"text": "Does this have ergonomic support?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 64, "label": "ERGO_FEATURES"}
+{"text": "What is the difference between the Ergo & Ortho variants", "act": "off_topic", "file": "sofmattress_train.csv", "row": 65, "label": "COMPARISON"}
+{"text": "Difference between Ergo & Ortho Mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 66, "label": "COMPARISON"}
+{"text": "Difference between the products", "act": "off_topic", "file": "sofmattress_train.csv", "row": 67, "label": "COMPARISON"}
+{"text": "Compare the 2 mattresses", "act": "off_topic", "file": "sofmattress_train.csv", "row": 68, "label": "COMPARISON"}
+{"text": "Product comparison", "act": "off_topic", "file": "sofmattress_train.csv", "row": 69, "label": "COMPARISON"}
+{"text": "Comparison", "act": "off_topic", "file": "sofmattress_train.csv", "row": 70, "label": "COMPARISON"}
+{"text": "Which mattress to buy?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 71, "label": "COMPARISON"}
+{"text": "Is the mattress good for my back", "act": "off_topic", "file": "sofmattress_train.csv", "row": 72, "label": "COMPARISON"}
+{"text": "Mattress comparison", "act": "off_topic", "file": "sofmattress_train.csv", "row": 73, "label": "COMPARISON"}
+{"text": "Compare ergo & ortho variants", "act": "off_topic", "file": "sofmattress_train.csv", "row": 74, "label": "COMPARISON"}
+{"text": "I wanna know the difference", "act": "off_topic", "file": "sofmattress_train.csv", "row": 75, "label": "COMPARISON"}
+{"text": "What is the warranty period?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 76, "label": "WARRANTY"}
+{"text": "Warranty", "act": "off_topic", "file": "sofmattress_train.csv", "row": 77, "label": "WARRANTY"}
+{"text": "Does mattress cover is included in warranty", "act": "off_topic", "file": "sofmattress_train.csv", "row": 78, "label": "WARRANTY"}
+{"text": "How long is the warranty you offer on your mattresses and what does it cover", "act": "off_topic", "file": "sofmattress_train.csv", "row": 79, "label": "WARRANTY"}
+{"text": "Do you offer warranty", "act": "off_topic", "file": "sofmattress_train.csv", "row": 80, "label": "WARRANTY"}
+{"text": "Tell me about the product warranty", "act": "off_topic", "file": "sofmattress_train.csv", "row": 81, "label": "WARRANTY"}
+{"text": "Share warranty information", "act": "off_topic", "file": "sofmattress_train.csv", "row": 82, "label": "WARRANTY"}
+{"text": "Need to know the warranty details", "act": "off_topic", "file": "sofmattress_train.csv", "row": 83, "label": "WARRANTY"}
+{"text": "Want to know about warranty", "act": "off_topic", "file": "sofmattress_train.csv", "row": 84, "label": "WARRANTY"}
+{"text": "would interested in warranty details", "act": "off_topic", "file": "sofmattress_train.csv", "row": 85, "label": "WARRANTY"}
+{"text": "How does the 100 night trial work", "act": "off_topic", "file": "sofmattress_train.csv", "row": 86, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "What is the 100-night offer", "act": "off_topic", "file": "sofmattress_train.csv", "row": 87, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "Trial details", "act": "off_topic", "file": "sofmattress_train.csv", "row": 88, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "How to enroll for trial", "act": "off_topic", "file": "sofmattress_train.csv", "row": 89, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "100 night trial", "act": "off_topic", "file": "sofmattress_train.csv", "row": 90, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "Is the 100 night return trial applicable for custom size as well", "act": "off_topic", "file": "sofmattress_train.csv", "row": 91, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "100 night", "act": "off_topic", "file": "sofmattress_train.csv", "row": 92, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "Trial offer on customisation", "act": "off_topic", "file": "sofmattress_train.csv", "row": 93, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "do you provide exchange", "act": "off_topic", "file": "sofmattress_train.csv", "row": 94, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "Can I try a mattress first", "act": "off_topic", "file": "sofmattress_train.csv", "row": 95, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "I want to check offers", "act": "off_topic", "file": "sofmattress_train.csv", "row": 96, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "What is 100 Night trial offer", "act": "off_topic", "file": "sofmattress_train.csv", "row": 97, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "Need 100 days trial", "act": "off_topic", "file": "sofmattress_train.csv", "row": 98, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "100 days trial", "act": "off_topic", "file": "sofmattress_train.csv", "row": 99, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "Can I get free trial", "act": "off_topic", "file": "sofmattress_train.csv", "row": 100, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "100 Nights trial version", "act": "off_topic", "file": "sofmattress_train.csv", "row": 101, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "Can you give me 100 night trial", "act": "off_topic", "file": "sofmattress_train.csv", "row": 102, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "100 free Nights", "act": "off_topic", "file": "sofmattress_train.csv", "row": 103, "label": "100_NIGHT_TRIAL_OFFER"}
+{"text": "I want to change the size of the mattress.", "act": "off_topic", "file": "sofmattress_train.csv", "row": 104, "label": "SIZE_CUSTOMIZATION"}
+{"text": "Need some help in changing size of the mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 105, "label": "SIZE_CUSTOMIZATION"}
+{"text": "How can I order a custom sized mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 106, "label": "SIZE_CUSTOMIZATION"}
+{"text": "Custom size", "act": "off_topic", "file": "sofmattress_train.csv", "row": 107, "label": "SIZE_CUSTOMIZATION"}
+{"text": "Customise size", "act": "off_topic", "file": "sofmattress_train.csv", "row": 108, "label": "SIZE_CUSTOMIZATION"}
+{"text": "Customisation is possible?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 109, "label": "SIZE_CUSTOMIZATION"}
+{"text": "Will I get an option to Customise the size", "act": "off_topic", "file": "sofmattress_train.csv", "row": 110, "label": "SIZE_CUSTOMIZATION"}
+{"text": "Can mattress size be customised?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 111, "label": "SIZE_CUSTOMIZATION"}
+{"text": "Mattress size change", "act": "off_topic", "file": "sofmattress_train.csv", "row": 112, "label": "SIZE_CUSTOMIZATION"}
+{"text": "Can you help with the size?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 113, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "How do I know what size to order?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 114, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "How do I know the size of my bed?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 115, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "Inches", "act": "off_topic", "file": "sofmattress_train.csv", "row": 116, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "Length", "act": "off_topic", "file": "sofmattress_train.csv", "row": 117, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "Feet", "act": "off_topic", "file": "sofmattress_train.csv", "row": 118, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "6*3", "act": "off_topic", "file": "sofmattress_train.csv", "row": 119, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "Help me with the size chart", "act": "off_topic", "file": "sofmattress_train.csv", "row": 120, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "What are the available sizes?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 121, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "Can I please have the size chart?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 122, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "Share the size structure", "act": "off_topic", "file": "sofmattress_train.csv", "row": 123, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "What are the sizes available?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 124, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "Want to know the custom size chart", "act": "off_topic", "file": "sofmattress_train.csv", "row": 125, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "Mattress size", "act": "off_topic", "file": "sofmattress_train.csv", "row": 126, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "What size to order?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 127, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "Show me all available sizes", "act": "off_topic", "file": "sofmattress_train.csv", "row": 128, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "What are the sizes", "act": "off_topic", "file": "sofmattress_train.csv", "row": 129, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "What are the available mattress sizes", "act": "off_topic", "file": "sofmattress_train.csv", "row": 130, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "King Size", "act": "off_topic", "file": "sofmattress_train.csv", "row": 131, "label": "WHAT_SIZE_TO_ORDER"}
+{"text": "Do you deliver to my pincode", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 154, "label": "CHECK_PINCODE"}
+{"text": "Check pincode", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 155, "label": "CHECK_PINCODE"}
+{"text": "Is delivery possible on this pincode", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 156, "label": "CHECK_PINCODE"}
+{"text": "Will you be able to deliver here", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 157, "label": "CHECK_PINCODE"}
+{"text": "Can you make delivery on this pin code?", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 158, "label": "CHECK_PINCODE"}
+{"text": "Can you deliver on my pincode", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 159, "label": "CHECK_PINCODE"}
+{"text": "Do you deliver to", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 160, "label": "CHECK_PINCODE"}
+{"text": "Can you please deliver on my pincode", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 161, "label": "CHECK_PINCODE"}
+{"text": "Need a delivery on this pincode", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 162, "label": "CHECK_PINCODE"}
+{"text": "Can I get delivery on this pincode", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 163, "label": "CHECK_PINCODE"}
+{"text": "Do you have any showrooms in Delhi state", "act": "off_topic", "file": "sofmattress_train.csv", "row": 164, "label": "DISTRIBUTORS"}
+{"text": "Do you have any distributors in Mumbai city", "act": "off_topic", "file": "sofmattress_train.csv", "row": 165, "label": "DISTRIBUTORS"}
+{"text": "Do you have any retailers in Pune city", "act": "off_topic", "file": "sofmattress_train.csv", "row": 166, "label": "DISTRIBUTORS"}
+{"text": "Where can I see the product before I buy", "act": "off_topic", "file": "sofmattress_train.csv", "row": 167, "label": "DISTRIBUTORS"}
+{"text": "What is the price for size (x ft x y ft)? What is the price for size (x inches x y inches)?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 168, "label": "DISTRIBUTORS"}
+{"text": "Distributors", "act": "off_topic", "file": "sofmattress_train.csv", "row": 169, "label": "DISTRIBUTORS"}
+{"text": "Distributors/Retailers/Showrooms", "act": "off_topic", "file": "sofmattress_train.csv", "row": 170, "label": "DISTRIBUTORS"}
+{"text": "Where is your showroom", "act": "off_topic", "file": "sofmattress_train.csv", "row": 171, "label": "DISTRIBUTORS"}
+{"text": "Do you have a showroom", "act": "off_topic", "file": "sofmattress_train.csv", "row": 172, "label": "DISTRIBUTORS"}
+{"text": "Can I visit SOF mattress showroom", "act": "off_topic", "file": "sofmattress_train.csv", "row": 173, "label": "DISTRIBUTORS"}
+{"text": "Nearby Show room", "act": "off_topic", "file": "sofmattress_train.csv", "row": 175, "label": "DISTRIBUTORS"}
+{"text": "Do you have Showroom", "act": "off_topic", "file": "sofmattress_train.csv", "row": 176, "label": "DISTRIBUTORS"}
+{"text": "Need store", "act": "off_topic", "file": "sofmattress_train.csv", "row": 177, "label": "DISTRIBUTORS"}
+{"text": "Need Nearby Store", "act": "off_topic", "file": "sofmattress_train.csv", "row": 178, "label": "DISTRIBUTORS"}
+{"text": "Nearest shop", "act": "off_topic", "file": "sofmattress_train.csv", "row": 179, "label": "DISTRIBUTORS"}
+{"text": "Demo store", "act": "off_topic", "file": "sofmattress_train.csv", "row": 180, "label": "DISTRIBUTORS"}
+{"text": "Is there any offline stores", "act": "off_topic", "file": "sofmattress_train.csv", "row": 181, "label": "DISTRIBUTORS"}
+{"text": "Head office", "act": "off_topic", "file": "sofmattress_train.csv", "row": 182, "label": "DISTRIBUTORS"}
+{"text": "Shops nearby", "act": "off_topic", "file": "sofmattress_train.csv", "row": 183, "label": "DISTRIBUTORS"}
+{"text": "Where was this shop", "act": "off_topic", "file": "sofmattress_train.csv", "row": 184, "label": "DISTRIBUTORS"}
+{"text": "Offline stores", "act": "off_topic", "file": "sofmattress_train.csv", "row": 185, "label": "DISTRIBUTORS"}
+{"text": "Do you have store", "act": "off_topic", "file": "sofmattress_train.csv", "row": 186, "label": "DISTRIBUTORS"}
+{"text": "Where is the shop", "act": "off_topic", "file": "sofmattress_train.csv", "row": 187, "label": "DISTRIBUTORS"}
+{"text": "Is it available in shops", "act": "off_topic", "file": "sofmattress_train.csv", "row": 188, "label": "DISTRIBUTORS"}
+{"text": "You have any branch", "act": "off_topic", "file": "sofmattress_train.csv", "row": 189, "label": "DISTRIBUTORS"}
+{"text": "Store in", "act": "off_topic", "file": "sofmattress_train.csv", "row": 190, "label": "DISTRIBUTORS"}
+{"text": "We want dealer ship", "act": "off_topic", "file": "sofmattress_train.csv", "row": 191, "label": "DISTRIBUTORS"}
+{"text": "Any shop that I can visit", "act": "off_topic", "file": "sofmattress_train.csv", "row": 192, "label": "DISTRIBUTORS"}
+{"text": "Dealership", "act": "off_topic", "file": "sofmattress_train.csv", "row": 193, "label": "DISTRIBUTORS"}
+{"text": "Shop near by", "act": "off_topic", "file": "sofmattress_train.csv", "row": 194, "label": "DISTRIBUTORS"}
+{"text": "Need dealership", "act": "off_topic", "file": "sofmattress_train.csv", "row": 195, "label": "DISTRIBUTORS"}
+{"text": "Outlet", "act": "off_topic", "file": "sofmattress_train.csv", "row": 196, "label": "DISTRIBUTORS"}
+{"text": "Store near me", "act": "off_topic", "file": "sofmattress_train.csv", "row": 197, "label": "DISTRIBUTORS"}
+{"text": "Price of mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 198, "label": "MATTRESS_COST"}
+{"text": "Mattress cost", "act": "off_topic", "file": "sofmattress_train.csv", "row": 199, "label": "MATTRESS_COST"}
+{"text": "Cost of mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 200, "label": "MATTRESS_COST"}
+{"text": "How much does a SOF mattress cost", "act": "off_topic", "file": "sofmattress_train.csv", "row": 201, "label": "MATTRESS_COST"}
+{"text": "Cost", "act": "off_topic", "file": "sofmattress_train.csv", "row": 202, "label": "MATTRESS_COST"}
+{"text": "Custom size cost", "act": "off_topic", "file": "sofmattress_train.csv", "row": 203, "label": "MATTRESS_COST"}
+{"text": "What does the mattress cost", "act": "off_topic", "file": "sofmattress_train.csv", "row": 204, "label": "MATTRESS_COST"}
+{"text": "I need price", "act": "off_topic", "file": "sofmattress_train.csv", "row": 205, "label": "MATTRESS_COST"}
+{"text": "Price Range", "act": "off_topic", "file": "sofmattress_train.csv", "row": 206, "label": "MATTRESS_COST"}
+{"text": "Mattress price", "act": "off_topic", "file": "sofmattress_train.csv", "row": 207, "label": "MATTRESS_COST"}
+{"text": "Want to know the price", "act": "off_topic", "file": "sofmattress_train.csv", "row": 209, "label": "MATTRESS_COST"}
+{"text": "How Much Cost", "act": "off_topic", "file": "sofmattress_train.csv", "row": 210, "label": "MATTRESS_COST"}
+{"text": "Price", "act": "off_topic", "file": "sofmattress_train.csv", "row": 211, "label": "MATTRESS_COST"}
+{"text": "Rate", "act": "off_topic", "file": "sofmattress_train.csv", "row": 212, "label": "MATTRESS_COST"}
+{"text": "MRP", "act": "off_topic", "file": "sofmattress_train.csv", "row": 213, "label": "MATTRESS_COST"}
+{"text": "Low price", "act": "off_topic", "file": "sofmattress_train.csv", "row": 214, "label": "MATTRESS_COST"}
+{"text": "What will be the price", "act": "off_topic", "file": "sofmattress_train.csv", "row": 215, "label": "MATTRESS_COST"}
+{"text": "Cost of Bed", "act": "off_topic", "file": "sofmattress_train.csv", "row": 216, "label": "MATTRESS_COST"}
+{"text": "What is the cost", "act": "off_topic", "file": "sofmattress_train.csv", "row": 219, "label": "MATTRESS_COST"}
+{"text": "What are the product variants", "act": "off_topic", "file": "sofmattress_train.csv", "row": 220, "label": "PRODUCT_VARIANTS"}
+{"text": "Product Variants", "act": "off_topic", "file": "sofmattress_train.csv", "row": 221, "label": "PRODUCT_VARIANTS"}
+{"text": "Help me with different products", "act": "off_topic", "file": "sofmattress_train.csv", "row": 222, "label": "PRODUCT_VARIANTS"}
+{"text": "What are the mattress variants", "act": "off_topic", "file": "sofmattress_train.csv", "row": 223, "label": "PRODUCT_VARIANTS"}
+{"text": "I want to check products", "act": "off_topic", "file": "sofmattress_train.csv", "row": 224, "label": "PRODUCT_VARIANTS"}
+{"text": "What are the SOF mattress products", "act": "off_topic", "file": "sofmattress_train.csv", "row": 225, "label": "PRODUCT_VARIANTS"}
+{"text": "Show me products", "act": "off_topic", "file": "sofmattress_train.csv", "row": 226, "label": "PRODUCT_VARIANTS"}
+{"text": "Which product is best", "act": "off_topic", "file": "sofmattress_train.csv", "row": 227, "label": "PRODUCT_VARIANTS"}
+{"text": "Which mattress is best", "act": "off_topic", "file": "sofmattress_train.csv", "row": 228, "label": "PRODUCT_VARIANTS"}
+{"text": "I want to buy a mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 229, "label": "PRODUCT_VARIANTS"}
+{"text": "Products", "act": "off_topic", "file": "sofmattress_train.csv", "row": 230, "label": "PRODUCT_VARIANTS"}
+{"text": "View products", "act": "off_topic", "file": "sofmattress_train.csv", "row": 231, "label": "PRODUCT_VARIANTS"}
+{"text": "Type of foam used", "act": "off_topic", "file": "sofmattress_train.csv", "row": 232, "label": "PRODUCT_VARIANTS"}
+{"text": "Mattress variants", "act": "off_topic", "file": "sofmattress_train.csv", "row": 233, "label": "PRODUCT_VARIANTS"}
+{"text": "Mattress Features", "act": "off_topic", "file": "sofmattress_train.csv", "row": 234, "label": "PRODUCT_VARIANTS"}
+{"text": "I am looking the mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 235, "label": "PRODUCT_VARIANTS"}
+{"text": "Type of mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 236, "label": "PRODUCT_VARIANTS"}
+{"text": "Show more mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 237, "label": "PRODUCT_VARIANTS"}
+{"text": "What are the mattress features", "act": "off_topic", "file": "sofmattress_train.csv", "row": 238, "label": "PRODUCT_VARIANTS"}
+{"text": "What are your products", "act": "off_topic", "file": "sofmattress_train.csv", "row": 239, "label": "PRODUCT_VARIANTS"}
+{"text": "Tell me about SOF mattress features", "act": "off_topic", "file": "sofmattress_train.csv", "row": 240, "label": "PRODUCT_VARIANTS"}
+{"text": "How is SOF different from other mattress brands", "act": "off_topic", "file": "sofmattress_train.csv", "row": 241, "label": "ABOUT_SOF_MATTRESS"}
+{"text": "Why SOF mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 242, "label": "ABOUT_SOF_MATTRESS"}
+{"text": "About SOF Mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 243, "label": "ABOUT_SOF_MATTRESS"}
+{"text": "What is SOF mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 244, "label": "ABOUT_SOF_MATTRESS"}
+{"text": "Tell me about SOF mattresses", "act": "off_topic", "file": "sofmattress_train.csv", "row": 245, "label": "ABOUT_SOF_MATTRESS"}
+{"text": "Who are SOF mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 246, "label": "ABOUT_SOF_MATTRESS"}
+{"text": "What is SOF", "act": "off_topic", "file": "sofmattress_train.csv", "row": 247, "label": "ABOUT_SOF_MATTRESS"}
+{"text": "How is SOF mattress different from", "act": "off_topic", "file": "sofmattress_train.csv", "row": 248, "label": "ABOUT_SOF_MATTRESS"}
+{"text": "Tell me about SOF Mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 249, "label": "ABOUT_SOF_MATTRESS"}
+{"text": "Tell me about company", "act": "off_topic", "file": "sofmattress_train.csv", "row": 250, "label": "ABOUT_SOF_MATTRESS"}
+{"text": "Who is SOF mattress", "act": "off_topic", "file": "sofmattress_train.csv", "row": 251, "label": "ABOUT_SOF_MATTRESS"}
+{"text": "It's been a month", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 252, "label": "DELAY_IN_DELIVERY"}
+{"text": "Why so long?", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 253, "label": "DELAY_IN_DELIVERY"}
+{"text": "I did not receive my order yet", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 254, "label": "DELAY_IN_DELIVERY"}
+{"text": "Why so many days", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 255, "label": "DELAY_IN_DELIVERY"}
+{"text": "It's delayed", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 256, "label": "DELAY_IN_DELIVERY"}
+{"text": "Almost 1 month over", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 257, "label": "DELAY_IN_DELIVERY"}
+{"text": "It's been 30 days my product haven't received", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 258, "label": "DELAY_IN_DELIVERY"}
+{"text": "It's been so many days", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 259, "label": "DELAY_IN_DELIVERY"}
+{"text": "It's already one month", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 260, "label": "DELAY_IN_DELIVERY"}
+{"text": "Delivery is delayed", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 261, "label": "DELAY_IN_DELIVERY"}
+{"text": "It's too late to get delivered", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 262, "label": "DELAY_IN_DELIVERY"}
+{"text": "Order Status", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 263, "label": "ORDER_STATUS"}
+{"text": "What is my order status?", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 264, "label": "ORDER_STATUS"}
+{"text": "Order related", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 265, "label": "ORDER_STATUS"}
+{"text": "What about my order", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 267, "label": "ORDER_STATUS"}
+{"text": "My order Number", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 268, "label": "ORDER_STATUS"}
+{"text": "I want updates of my order", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 272, "label": "ORDER_STATUS"}
+{"text": "State of this order", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 275, "label": "ORDER_STATUS"}
+{"text": "Present status", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 277, "label": "ORDER_STATUS"}
+{"text": "What is the status?", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 278, "label": "ORDER_STATUS"}
+{"text": "Current state of my order", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 279, "label": "ORDER_STATUS"}
+{"text": "What is the order status?", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 280, "label": "ORDER_STATUS"}
+{"text": "Where is my product", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 281, "label": "ORDER_STATUS"}
+{"text": "When will the order be delivered to me?", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 282, "label": "ORDER_STATUS"}
+{"text": "When can we expect", "act": "delivery_question", "file": "sofmattress_train.csv", "row": 283, "label": "ORDER_STATUS"}
+{"text": "Cancellation status", "act": "refuse_delivery", "file": "sofmattress_train.csv", "row": 301, "label": "CANCEL_ORDER"}
+{"text": "Need to cancel my order", "act": "refuse_delivery", "file": "sofmattress_train.csv", "row": 305, "label": "CANCEL_ORDER"}
+{"text": "Process of cancelling order", "act": "refuse_delivery", "file": "sofmattress_train.csv", "row": 306, "label": "CANCEL_ORDER"}
+{"text": "Can I cancel my order here", "act": "refuse_delivery", "file": "sofmattress_train.csv", "row": 307, "label": "CANCEL_ORDER"}
+{"text": "Can I get pillows?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 308, "label": "PILLOWS"}
+{"text": "Do you sell pillows?", "act": "off_topic", "file": "sofmattress_train.csv", "row": 309, "label": "PILLOWS"}
+{"text": "Pillows", "act": "off_topic", "file": "sofmattress_train.csv", "row": 310, "label": "PILLOWS"}
+{"text": "I want to buy pillows", "act": "off_topic", "file": "sofmattress_train.csv", "row": 311, "label": "PILLOWS"}
+{"text": "Are Pillows available", "act": "off_topic", "file": "sofmattress_train.csv", "row": 312, "label": "PILLOWS"}
+{"text": "Need pair of Pillows", "act": "off_topic", "file": "sofmattress_train.csv", "row": 313, "label": "PILLOWS"}
+{"text": "Can I buy pillows from here", "act": "off_topic", "file": "sofmattress_train.csv", "row": 314, "label": "PILLOWS"}
+{"text": "Do you have cushions", "act": "off_topic", "file": "sofmattress_train.csv", "row": 315, "label": "PILLOWS"}
+{"text": "Can I also have pillows", "act": "off_topic", "file": "sofmattress_train.csv", "row": 316, "label": "PILLOWS"}
+{"text": "Is pillows available", "act": "off_topic", "file": "sofmattress_train.csv", "row": 317, "label": "PILLOWS"}
+{"text": "Offers", "act": "ask_concession", "file": "sofmattress_train.csv", "row": 318, "label": "OFFERS"}
+{"text": "What are the available offers", "act": "ask_concession", "file": "sofmattress_train.csv", "row": 319, "label": "OFFERS"}
+{"text": "Give me some discount", "act": "ask_concession", "file": "sofmattress_train.csv", "row": 320, "label": "OFFERS"}
+{"text": "Any discounts", "act": "ask_concession", "file": "sofmattress_train.csv", "row": 321, "label": "OFFERS"}
+{"text": "May I please know about the offers", "act": "ask_concession", "file": "sofmattress_train.csv", "row": 323, "label": "OFFERS"}
+{"text": "Available offers", "act": "ask_concession", "file": "sofmattress_train.csv", "row": 324, "label": "OFFERS"}
+{"text": "Is offer available", "act": "ask_concession", "file": "sofmattress_train.csv", "row": 325, "label": "OFFERS"}
+{"text": "Want to know the discount", "act": "ask_concession", "file": "sofmattress_train.csv", "row": 326, "label": "OFFERS"}
+{"text": "Tell me about the latest offers", "act": "ask_concession", "file": "sofmattress_train.csv", "row": 327, "label": "OFFERS"}
