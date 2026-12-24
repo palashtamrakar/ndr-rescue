@@ -1,5 +1,7 @@
-"""The Chat part. Entry point: build(ctx). Contract: docs/system-design.md, section 7."""
+"""The chat part: conversation flow, customer web chat, test hooks, reminders and STOP."""
 
 
 def build(ctx):
-    raise NotImplementedError("not built yet: add this part's name to FAKES")
+    from chat.service import ChatService
+
+    return ChatService(ctx)
