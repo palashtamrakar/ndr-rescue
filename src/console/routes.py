@@ -1,0 +1,260 @@
+"""Every /ops route. All of /ops/api needs a login, and the override report needs a manager."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated
+from urllib.parse import parse_qs
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
+
+from console import actions, labels, metrics, overrides, purge, queries, takeover, timeline
+from console.auth import (
+    COOKIE,
+    LIFETIME,
+    Session,
+    Throttle,
+    check_password,
+    clean_name,
+    client_of,
+    guards,
+    is_local,
+    read,
+    same_origin,
+    sign,
+)
+from core import events
+from core.context import Context
+from core.types import Op
+
+WEB = Path(__file__).parent / "web"
+ASSETS = {"app.js": "text/javascript", "app.css": "text/css"}
+BODY_MAX = 4096  # the login form
+HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; "
+    "base-uri 'none'; form-action 'self'",
+    "X-Frame-Options": "DENY",
+    "Cache-Control": "no-store",
+}
+
+
+class Epoch(BaseModel):
+    epoch: int  # the chat's owner_epoch as the operator saw it
+
+
+class Message(Epoch):
+    text: str = Field(max_length=20_000)
+
+
+class Booking(Epoch):
+    op: Op
+    payload: dict = Field(default_factory=dict)
+    agreed: bool = False
+
+
+class Flag(BaseModel):
+    seq: int | None = None
+
+
+class Label(BaseModel):
+    act: str
+    day: str | None = None
+    slot: str | None = None
+
+
+def _page(name: str, status: int = 200, error: str = "", retry: int = 0) -> HTMLResponse:
+    html = (WEB / name).read_text(encoding="utf-8").replace("<!--error-->", error)  # only fixed words go in
+    headers = {**HEADERS, **({"Retry-After": str(retry)} if retry else {})}
+    return HTMLResponse(html, status_code=status, headers=headers)
+
+
+def router(ctx: Context) -> APIRouter:
+    logged_in, manager = guards(ctx)
+    Who = Annotated[Session, Depends(logged_in)]  # the person asking
+    Boss = Annotated[Session, Depends(manager)]
+    throttle = Throttle()
+
+    @asynccontextmanager
+    async def lifespan(_) -> AsyncIterator[None]:
+        await run_in_threadpool(purge.ensure_scheduled, ctx)  # the app has opened the database by now
+        yield
+
+    pages = APIRouter(lifespan=lifespan)
+    api = APIRouter(prefix="/ops/api", dependencies=[Depends(logged_in)])
+
+    # ---- pages and login
+    @pages.get("/ops")
+    def home(request: Request) -> Response:
+        return _page("app.html" if read(ctx, request.cookies.get(COOKIE)) else "login.html")
+
+    @pages.get("/ops/static/{name}")
+    def asset(name: str) -> Response:
+        if name not in ASSETS:
+            raise HTTPException(404, "Not found")
+        return Response((WEB / name).read_bytes(), media_type=ASSETS[name], headers=HEADERS)
+
+    def try_password(who: str, name: str, password: str) -> tuple[str | None, int]:
+        """(role, seconds to wait). One at a time, so parallel guesses cannot slip past the count."""
+        with throttle.lock:
+            now = ctx.clock.now()
+            wait = throttle.wait(who, now)
+            if wait:
+                return None, wait
+            role = check_password(ctx, name, password)
+            if role:
+                throttle.passed(who)
+            else:
+                throttle.failed(who, now)
+            return role, 0
+
+    @pages.post("/ops/login")
+    async def login(request: Request) -> Response:
+        if not same_origin(request):
+            raise HTTPException(403, "This request came from another site.")
+        body = b""
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > BODY_MAX:
+                raise HTTPException(413, "Too large")
+        form = parse_qs(body.decode("utf-8", "replace"))
+        name, password = (form.get(k, [""])[0] for k in ("name", "password"))
+        name = clean_name(name)
+        if not name:
+            return _page("login.html", 422, "Type your name, using letters.")
+        role, wait = await run_in_threadpool(try_password, client_of(request), name, password)
+        if wait:
+            return _page("login.html", 429, f"Too many wrong passwords. Try again in {wait} seconds.", wait)
+        if not role:
+            return _page("login.html", 401, "That password is not right.")
+        response = RedirectResponse("/ops", status_code=303)
+        response.set_cookie(
+            COOKIE,
+            sign(ctx, Session(name, role)),
+            max_age=int(LIFETIME.total_seconds()),
+            path="/ops",
+            httponly=True,
+            samesite="strict",
+            secure=not is_local(request),
+        )
+        return response
+
+    @pages.post("/ops/logout")
+    def logout() -> Response:
+        response = RedirectResponse("/ops", status_code=303)
+        response.delete_cookie(COOKIE, path="/ops")
+        return response
+
+    # ---- reads
+    @api.get("/conversations")
+    def conversations_list(
+        session: Who,
+        state: str = "",
+        desk_reason: str = "",
+        failure_reason: str = "",
+        brand: str = "",
+        language: str = "",
+        mode: str = "",
+        page: int = 1,
+    ) -> dict:
+        filters = {
+            "state": state,
+            "desk_reason": desk_reason,
+            "failure_reason": failure_reason,
+            "brand": brand,
+            "language": language,
+            "mode": mode if mode in ("live", "test") else "",
+        }
+        with ctx.db.tx() as conn:
+            return {
+                **queries.chat_list(conn, filters, page),
+                "options": queries.options(conn),
+                "me": {"name": session.name, "role": session.role},
+                "my_stops": queries.my_stops(conn, session),
+                "unseen_overrides": overrides.unseen(conn) if session.manager else 0,
+                "now": ctx.clock.now().isoformat(),
+            }
+
+    @api.get("/conversations/{conversation_id}")
+    def conversation(conversation_id: UUID, session: Who, opened: bool = False) -> dict:
+        with ctx.db.tx() as conn:
+            found = queries.view(ctx, conn, conversation_id, session)
+            if found is None:
+                raise HTTPException(404, "No such chat.")
+            if opened:  # once in ten minutes is enough to know who looked
+                now = ctx.clock.now()
+                if not conn.execute(
+                    """SELECT 1 FROM event WHERE conversation_id = %s AND kind = 'chat_opened' AND actor = %s
+                       AND at > %s - interval '10 minutes'""",
+                    (conversation_id, session.actor, now),
+                ).fetchone():
+                    events.record(conn, "chat_opened", now, conversation_id, actor=session.actor)
+        return found
+
+    @api.get("/conversations/{conversation_id}/timeline")
+    def conversation_timeline(conversation_id: UUID) -> dict:
+        return timeline.timeline(ctx, conversation_id)
+
+    @api.get("/metrics")
+    def all_metrics() -> dict:
+        with ctx.db.tx() as conn:
+            return metrics.metrics(ctx, conn)
+
+    # ---- operator actions
+    @api.post("/conversations/{conversation_id}/takeover")
+    def take_over(conversation_id: UUID, body: Epoch, session: Who) -> dict:
+        return takeover.take_over(ctx, session, conversation_id, body.epoch)
+
+    @api.post("/conversations/{conversation_id}/handback")
+    def hand_back(conversation_id: UUID, body: Epoch, session: Who) -> dict:
+        return takeover.hand_back(ctx, session, conversation_id, body.epoch)
+
+    @api.post("/conversations/{conversation_id}/close")
+    def close(conversation_id: UUID, body: Epoch, session: Who) -> dict:
+        return takeover.close(ctx, session, conversation_id, body.epoch)
+
+    @api.post("/conversations/{conversation_id}/opt-out")
+    def opt_out(conversation_id: UUID, session: Who) -> dict:
+        return takeover.opt_out(ctx, session, conversation_id)
+
+    @api.post("/conversations/{conversation_id}/stop-override")
+    def stop_override(conversation_id: UUID, session: Who) -> dict:
+        return takeover.override_stop(ctx, session, conversation_id)
+
+    @api.post("/conversations/{conversation_id}/messages")
+    def send_message(conversation_id: UUID, body: Message, session: Who) -> dict:
+        return actions.send(ctx, session, conversation_id, body.text, body.epoch)
+
+    @api.post("/conversations/{conversation_id}/actions")
+    def book(conversation_id: UUID, body: Booking, session: Who) -> dict:
+        return actions.book(ctx, session, conversation_id, body.op, body.payload, body.agreed, body.epoch)
+
+    @api.post("/conversations/{conversation_id}/flag")
+    def flag(conversation_id: UUID, body: Flag, session: Who) -> dict:
+        return actions.flag(ctx, session, conversation_id, body.seq)
+
+    # ---- checking the reader
+    @api.get("/readings")
+    def readings() -> dict:
+        with ctx.db.tx() as conn:
+            return labels.queue(conn)
+
+    @api.post("/readings/{message_id}/label")
+    def label(message_id: UUID, body: Label, session: Who) -> dict:
+        return labels.label(ctx, session, message_id, body.act, body.day, body.slot)
+
+    # ---- the override report, managers only
+    @api.get("/overrides", dependencies=[Depends(manager)])
+    def override_report() -> dict:
+        with ctx.db.tx() as conn:
+            return overrides.report(conn)
+
+    @api.post("/overrides/{override_id}/seen")
+    def override_seen(override_id: UUID, session: Boss) -> dict:
+        return overrides.mark_seen(ctx, session, override_id)
+
+    pages.include_router(api)
+    return pages

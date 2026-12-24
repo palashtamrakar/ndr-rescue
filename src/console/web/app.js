@@ -1,0 +1,771 @@
+'use strict';
+// Everything from the server is put on the page as text (textContent and text nodes), never as HTML.
+
+const $ = (id) => document.getElementById(id);
+
+function el(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key === 'class') node.className = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child !== null && child !== undefined && child !== false) node.append(child);
+  }
+  return node;
+}
+
+const chip = (text, colour) => el('span', { class: `chip ${colour || ''}` }, text);
+const date = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+const when = (iso) => (iso ? date.format(new Date(iso)) : '');
+
+function age(iso, now) {
+  const minutes = Math.max(0, Math.floor((new Date(now) - new Date(iso)) / 60000));
+  if (minutes < 60) return `${minutes} m`;
+  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h`;
+  return `${Math.floor(minutes / 1440)} d`;
+}
+
+const S = {
+  view: 'chats', page: 1, filters: {}, options: null, me: null,
+  selected: null, chat: null, tab: 'card', drafts: new Map(), drawn: {},
+  popup: null, // the chat whose STOP pop-up is showing
+  deadline: 0,
+};
+
+async function api(path, body) {
+  const request = { cache: 'no-store', credentials: 'same-origin' };
+  if (body !== undefined) {
+    Object.assign(request, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+  }
+  const response = await fetch(`/ops/api${path}`, request);
+  if (response.status === 401) location.reload();
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(typeof data.detail === 'string' ? data.detail : 'That did not work. Try again.');
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+let toastTimer;
+function toast(text, bad) {
+  const box = $('toast');
+  box.textContent = text;
+  box.className = `toast ${bad ? 'bad' : ''}`;
+  box.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { box.hidden = true; }, 6000);
+}
+
+// One request at a time, then wait. Calling it again while it runs makes it run once more straight after.
+function poller(work, every) {
+  let timer, running = false, again = false;
+  async function run() {
+    if (running) { again = true; return; }
+    running = true;
+    clearTimeout(timer);
+    try {
+      await work();
+      $('offline').hidden = true;
+    } catch (error) {
+      if (!error.status || error.status >= 500) $('offline').hidden = false;
+    }
+    running = false;
+    if (again) { again = false; run(); } else timer = setTimeout(run, every);
+  }
+  return run;
+}
+
+// Redraw a part of the page only when what it shows has changed, so typing and scrolling are left alone.
+function changed(name, value) {
+  const key = JSON.stringify(value);
+  if (S.drawn[name] === key) return false;
+  S.drawn[name] = key;
+  return true;
+}
+
+function words(filter, code) {
+  const found = (S.options?.[filter] || []).find(([value]) => value === code);
+  return found ? found[1] : code;
+}
+
+/* ---------- the live list ---------- */
+
+const FILTER_NAMES = {
+  state: 'Any state', desk_reason: 'Any desk reason', failure_reason: 'Any failure reason',
+  brand: 'Any brand', language: 'Any language', mode: 'Live and test',
+};
+
+function drawFilters(options) {
+  if (!changed('options', options)) return;
+  for (const select of $('filters').querySelectorAll('select')) {
+    const name = select.name;
+    select.replaceChildren(
+      el('option', { value: '' }, FILTER_NAMES[name]),
+      ...options[name].map(([value, label]) => el('option', { value }, label)),
+    );
+    select.value = S.filters[name] || '';
+  }
+}
+
+async function loadList() {
+  const query = new URLSearchParams({ ...S.filters, page: S.page });
+  const data = await api(`/conversations?${query}`);
+  if (query.toString() !== new URLSearchParams({ ...S.filters, page: S.page }).toString()) return;
+  S.options = data.options;
+  S.me = data.me;
+  S.page = data.page;
+  drawFilters(data.options);
+  drawHeader(data);
+  drawList(data);
+  const stops = data.my_stops; // my own chat with a STOP waiting comes to the front, wherever I am
+  if (stops.length && (S.view !== 'chats' || !stops.includes(S.selected))) {
+    select(stops.includes(S.selected) ? S.selected : stops[0]);
+  }
+}
+
+function drawHeader(data) {
+  $('who').textContent = `${data.me.name} · ${data.me.role}`;
+  const manager = data.me.role === 'manager';
+  document.querySelector('.manager-only').hidden = !manager;
+  const unseen = data.unseen_overrides;
+  $('unseen').textContent = unseen;
+  $('unseen').hidden = !unseen;
+  $('override-alert').hidden = !unseen;
+  $('override-alert').textContent =
+    `${unseen} STOP ${unseen === 1 ? 'override' : 'overrides'} not yet seen. Open the report.`;
+}
+
+function drawList(data) {
+  $('list-count').textContent = `${data.total} ${data.total === 1 ? 'chat' : 'chats'}`;
+  $('page-of').textContent = `${data.page} / ${data.pages}`;
+  $('prev').disabled = data.page <= 1;
+  $('next').disabled = data.page >= data.pages;
+  $('clear-filters').hidden = !Object.values(S.filters).some(Boolean);
+  const chats = data.chats.map((c) => ({ ...c, age: age(c.since, data.now) }));
+  if (!changed('list', [chats, S.selected])) return;
+  const rows = [];
+  let group = null;
+  for (const c of chats) {
+    if (c.group !== group) {
+      group = c.group;
+      rows.push(el('div', { class: 'group' }, data.groups[group]));
+    }
+    const stop = c.stop_waiting;
+    rows.push(el('button', {
+      type: 'button',
+      class: `row ${c.id === S.selected ? 'selected' : ''} ${stop ? 'stop' : ''}`,
+      'data-id': c.id,
+      onclick: () => select(c.id),
+    },
+    el('div', { class: 'line' },
+      el('span', { class: 'mono' }, c.awb), el('span', {}, c.brand), el('span', { class: 'age' }, c.age)),
+    el('div', { class: `said ${c.last_from_customer ? 'customer' : ''}` },
+      c.last_text ? `${c.last_from_customer ? '' : '↳ '}${c.last_text}` : 'No messages yet'),
+    el('div', { class: 'chips' },
+      stop && chip('STOP waiting', 'red'),
+      !stop && c.maybe_stop && c.desk_reason !== 'stop_check' && chip('Maybe STOP', 'amber'),
+      c.overridden && chip('STOP overridden', 'red'),
+      c.desk_reason ? chip(words('desk_reason', c.desk_reason), 'amber') : chip(words('state', c.phase)),
+      chip(words('failure_reason', c.failure_reason)),
+      chip(words('language', c.language)),
+      c.owner && chip(c.owner, 'blue'),
+      c.test && chip('Test', 'blue'))));
+  }
+  $('list').replaceChildren(...(rows.length ? rows : [el('p', { class: 'empty note' }, 'No chats match.')]));
+}
+
+/* ---------- one chat ---------- */
+
+function select(id) {
+  if (S.view !== 'chats') show('chats');
+  if (id === S.selected) return;
+  if (S.selected) S.drafts.set(S.selected, $('reply').value);
+  S.selected = id;
+  S.chat = null;
+  S.drawn = { options: S.drawn.options };
+  $('reply').value = S.drafts.get(id) || '';
+  $('booking').reset();
+  showOp();
+  $('book-result').replaceChildren();
+  $('timeline').replaceChildren();
+  $('chat').hidden = true;
+  $('side').hidden = true;
+  $('chat-empty').hidden = false;
+  $('chat-empty').textContent = 'Loading…';
+  for (const row of $('list').querySelectorAll('.row')) {
+    row.classList.toggle('selected', row.dataset.id === id);
+  }
+  refreshChat();
+  if (S.tab === 'timeline') loadTimeline();
+}
+
+async function loadChat() {
+  const id = S.selected;
+  if (!id || S.view !== 'chats') return;
+  let data;
+  try {
+    data = await api(`/conversations/${id}${S.chat ? '' : '?opened=true'}`);
+  } catch (error) {
+    if (error.status === 404) {
+      S.selected = null;
+      $('chat-empty').textContent = 'That chat no longer exists.';
+    }
+    throw error;
+  }
+  if (id !== S.selected) return; // another chat was picked meanwhile
+  const first = !S.chat;
+  S.chat = data;
+  $('chat-empty').hidden = true;
+  $('chat').hidden = false;
+  $('side').hidden = false;
+  drawHead(data);
+  drawBanners(data);
+  drawMessages(data, first);
+  drawComposer(data);
+  drawCard(data);
+  drawBooking(data, first);
+  drawPopup(data);
+}
+
+async function act(path, body, done) {
+  const id = S.selected;
+  try {
+    const result = await api(`/conversations/${id}${path}`, body);
+    toast(result.warning || done, Boolean(result.warning));
+    return result;
+  } catch (error) {
+    toast(error.message, true);
+    return null;
+  } finally {
+    refreshChat();
+    refreshList();
+    if (S.tab === 'timeline') loadTimeline();
+  }
+}
+
+// A second click within a few seconds does it. A blocking confirm box could hide a STOP pop-up.
+function twice(label, question, run, props) {
+  let timer;
+  const button = el('button', { type: 'button', ...props }, label);
+  button.addEventListener('click', () => {
+    if (button.dataset.armed) {
+      clearTimeout(timer);
+      delete button.dataset.armed;
+      button.textContent = label;
+      run();
+      return;
+    }
+    button.dataset.armed = '1';
+    button.textContent = question;
+    timer = setTimeout(() => { delete button.dataset.armed; button.textContent = label; }, 5000);
+  });
+  return button;
+}
+
+function drawHead(data) {
+  const c = data.chat;
+  if (!changed('head', [c, data.customer, Boolean(data.stop)])) return;
+  const button = (label, run, props) => el('button', { type: 'button', onclick: run, ...props }, label);
+  const epoch = () => ({ epoch: S.chat.chat.epoch });
+  const actions = [];
+  if (!c.opted_out && !c.mine) {
+    const takeOver = () => act('/takeover', epoch(), 'You have this chat.');
+    const props = { class: 'primary', disabled: Boolean(data.stop) };
+    actions.push(c.owner
+      ? twice(`Take over from ${c.owner}`, `Click again to take it from ${c.owner}`, takeOver, props)
+      : button('Take over', takeOver, props));
+  }
+  if (!c.opted_out && c.mine) {
+    const back = () => act('/handback', epoch(), c.override_by ? 'Opted out.' : 'Handed back to the bot.');
+    const end = () => act('/close', epoch(), 'Case closed.');
+    const props = { disabled: Boolean(data.stop) };
+    if (c.override_by) {
+      // After a STOP override the bot may never message them again, so letting go opts them out.
+      const sure = 'Click again: this opts them out';
+      actions.push(twice('Hand back (opts them out)', sure, back, props),
+        twice('Close (opts them out)', sure, end, props));
+    } else {
+      actions.push(button('Hand back to the bot', back, props), button('Close case', end, props));
+    }
+  }
+  if (!c.opted_out) {
+    actions.push(twice('Opt out', 'Click again to opt out for good',
+      () => act('/opt-out', {}, 'Opted out.'), { class: 'danger' }));
+  }
+  actions.push(el('a', {
+    class: 'link', href: c.customer_url, target: '_blank', rel: 'noopener noreferrer',
+  }, 'Open the customer page ↗'));
+  $('chat-head').replaceChildren(
+    el('div', { class: 'line' },
+      el('strong', { class: 'mono' }, c.awb),
+      el('span', {}, c.brand),
+      el('span', {}, data.customer.name || 'No name'),
+      data.customer.phone && el('span', { class: 'mono' }, data.customer.phone),
+      chip(words('language', c.language)),
+      c.test && chip('Test', 'blue'),
+      chip(c.desk_reason ? words('desk_reason', c.desk_reason) : words('state', c.phase),
+        c.desk_reason ? 'amber' : ''),
+      chip(c.owner ? (c.mine ? 'You have it' : `${c.owner} has it`) : 'Bot has it', c.owner ? 'blue' : '')),
+    el('div', { class: 'actions' }, actions));
+}
+
+function optedOutBy(actor) {
+  if (actor === 'customer') return 'The customer said STOP.';
+  if (actor && actor.startsWith('human:')) return `${actor.slice(6)} opted this customer out.`;
+  return 'No one answered in time, so this customer was opted out.';
+}
+
+function drawBanners(data) {
+  const c = data.chat;
+  const banners = [];
+  if (c.opted_out) banners.push(['red', `Opted out. ${optedOutBy(c.opted_out_by)} Nobody can message them.`]);
+  else if (data.stop) banners.push(['red', 'This customer asked to stop. The reply box is locked.']);
+  if (c.override_by && !c.opted_out) {
+    banners.push(['red', `${c.override_by} kept chatting after a STOP, and management can see it. ` +
+      'The bot will never message this customer again: handing back or closing opts them out.']);
+  }
+  if (c.maybe_stop && !data.stop) {
+    banners.push(['amber', 'Maybe STOP. Read the last message before you write. If they meant stop, choose Opt out.']);
+  }
+  for (const text of data.card.warnings) banners.push(['amber', text]);
+  if (changed('banners', banners)) {
+    $('banners').replaceChildren(...banners.map(([colour, text]) => el('p', { class: `note ${colour}` }, text)));
+  }
+}
+
+function readingText(r) {
+  const what = r.status === 'ok' ? (r.acts.join(', ') || 'nothing') : r.status;
+  const slot = [r.day, r.slot].filter(Boolean).join(' ');
+  const checked = r.checked ? (r.right ? ' · checked, right' : ' · checked, wrong') : '';
+  return `Reader: ${what}${slot ? ` · ${slot}` : ''}${checked}`;
+}
+
+function drawMessages(data, first) {
+  if (!changed('messages', data.messages)) return;
+  const box = $('messages');
+  const atEnd = first || box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  box.replaceChildren(...data.messages.map((m) => {
+    const who = m.from === 'customer' ? 'Customer' : m.from === 'bot' ? 'Bot' : m.name;
+    const under = [];
+    if (m.buttons.length) under.push(...m.buttons.map((label) => chip(label)));
+    if (m.reading) under.push(el('span', {}, readingText(m.reading)));
+    if (m.from === 'bot') {
+      under.push(m.flagged ? chip('Marked wrong', 'amber') : el('button', {
+        type: 'button', class: 'link', onclick: () => act('/flag', { seq: m.seq }, 'Marked. It is now on the list to check.'),
+      }, 'Bot got this wrong'));
+    }
+    return el('li', { class: `msg ${m.from} ${m.after_override ? 'after-override' : ''}` },
+      el('div', { class: 'meta' }, el('span', {}, who), el('span', {}, when(m.at)),
+        m.after_override && chip('Sent after a STOP', 'red')),
+      el('div', { class: 'body' }, m.text),
+      under.length > 0 && el('div', { class: 'under' }, under));
+  }));
+  if (atEnd) box.scrollTop = box.scrollHeight;
+}
+
+function drawComposer(data) {
+  const locked = data.reply_locked;
+  $('reply').disabled = Boolean(locked);
+  $('send').disabled = Boolean(locked);
+  $('composer').classList.toggle('locked', Boolean(locked));
+  $('reply-note').textContent = locked || 'Ctrl or ⌘ + Enter sends. The customer sees exactly this.';
+}
+
+function block(title, ...content) {
+  return el('div', { class: 'block' }, el('h3', {}, title), content);
+}
+
+const bullets = (items) => el('ul', {}, items.map((item) => el('li', {}, item)));
+
+function drawCard(data) {
+  const { card, shipment: s } = data;
+  if (!changed('card', [card, s])) return;
+  const address = [s.address.line1, s.address.landmark, s.address.city, s.address.pincode]
+    .filter(Boolean).join(', ');
+  const rows = [
+    ['Failed because', s.failure_reason],
+    ['Courier said', s.courier_remark],
+    ['Attempt', `${s.attempt_no ?? '?'}, ${when(s.attempted_at)}`],
+    ['Payment', { COD: `Cash on delivery, INR ${s.cod_amount}`, PREPAID_PENDING: 'Online, payment link sent' }[s.payment_mode] ||
+      s.payment_mode],
+    ['Item', s.item_name],
+    ['Address', address],
+  ].filter(([, value]) => value);
+  $('tab-card').replaceChildren(
+    block('Why it is here', el('p', {}, card.why)),
+    block('Next step', el('p', { class: 'next' }, card.next)),
+    block('Done', card.done.length ? bullets(card.done) : el('p', { class: 'note' }, 'Nothing yet.')),
+    block('Not done', card.not_done.length ? bullets(card.not_done) : el('p', { class: 'note' }, 'Nothing open.')),
+    block('Shipment', el('dl', {}, rows.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))));
+}
+
+/* ---------- booking ---------- */
+
+function showOp() {
+  const op = $('booking').elements.op.value;
+  for (const part of $('booking').querySelectorAll('[data-op]')) part.hidden = part.dataset.op !== op;
+  if (S.chat) $('brand-note').hidden = !S.chat.booking.brand_blocks.includes(op);
+  pincodeNote();
+}
+
+function pincodeNote() {
+  const old = S.chat?.shipment.address || {};
+  const typed = $('booking').elements.pincode.value.trim();
+  const moved = typed.length === 6 && old.pincode && typed.slice(0, 3) !== old.pincode.slice(0, 3);
+  $('pin-note').hidden = !moved;
+  if (moved) {
+    $('pin-note').textContent = `This pincode is in another area (${old.pincode.slice(0, 3)} to ` +
+      `${typed.slice(0, 3)}). The courier keeps the old city${old.city ? `, ${old.city}` : ''}. Check with them.`;
+  }
+}
+
+function drawBooking(data, first) {
+  const form = $('booking');
+  const { locked, slots } = data.booking;
+  $('book-locked').textContent = locked || '';
+  $('book-locked').hidden = !locked;
+  for (const control of form.elements) control.disabled = Boolean(locked) || S.booking;
+  if (changed('slots', slots)) {
+    const picked = form.elements.slot.value;
+    form.elements.slot.replaceChildren(el('option', { value: '' }, 'Pick one'),
+      ...slots.map((s) => el('option', { value: `${s.date} ${s.slot}` }, s.label)));
+    form.elements.slot.value = picked;
+  }
+  if (first) {
+    form.elements.line1.value = data.shipment.address.line1;
+    form.elements.landmark.value = data.shipment.address.landmark;
+    form.elements.pincode.value = data.shipment.address.pincode;
+    showOp();
+  }
+}
+
+async function book(event) {
+  event.preventDefault();
+  const form = $('booking').elements;
+  const op = form.op.value;
+  const [day, slot] = form.slot.value.split(' ');
+  const payload = {
+    reattempt: { date: day || '', slot: slot || '' },
+    address: { line1: form.line1.value, landmark: form.landmark.value, pincode: form.pincode.value },
+    payment_mode: {},
+    rto: { reason: form.reason.value },
+  }[op];
+  const id = S.selected;
+  const result = $('book-result');
+  S.booking = true;
+  form['agreed'].disabled = true;
+  $('book-button').disabled = true;
+  result.replaceChildren(el('p', { class: 'note' }, 'Sending…'));
+  try {
+    const done = await api(`/conversations/${id}/actions`,
+      { op, payload, agreed: form.agreed.checked, epoch: S.chat.chat.epoch });
+    const colour = { succeeded: 'green', rejected: 'red', refused: 'amber', unknown: 'amber' }[done.state];
+    if (id === S.selected) {
+      result.replaceChildren(el('p', { class: `note ${colour}` }, done.message),
+        done.payment_link ? el('p', { class: 'note mono' }, `Payment link: ${done.payment_link}`) : '');
+      form.agreed.checked = false;
+    }
+  } catch (error) {
+    if (id === S.selected) result.replaceChildren(el('p', { class: 'note red' }, error.message));
+  } finally {
+    S.booking = false;
+    refreshChat();
+    refreshList();
+    if (S.tab === 'timeline') loadTimeline();
+  }
+}
+
+/* ---------- timeline ---------- */
+
+const SOURCE = { app: ['Our app', ''], courier: ['Courier system', 'blue'], ledger: ['Our write ledger', ''] };
+
+async function loadTimeline() {
+  const id = S.selected;
+  if (!id) return;
+  $('timeline-of').textContent = 'Loading…';
+  let data;
+  try {
+    data = await api(`/conversations/${id}/timeline`);
+  } catch (error) {
+    $('timeline-of').textContent = error.message;
+    return;
+  }
+  if (id !== S.selected) return;
+  $('timeline-of').textContent = `${data.awb}, oldest first`;
+  $('timeline-problem').hidden = !data.courier_problem;
+  $('timeline-problem').textContent = data.courier_problem || '';
+  $('timeline').replaceChildren(...data.entries.map((e) => {
+    const [source, colour] = SOURCE[e.source];
+    let detail = e.detail;
+    if (e.source === 'ledger') {
+      detail = [e.state.replace('_', ' '), `tries ${e.tries}`, `key …${e.key}`,
+        `proof: ${e.proof ? e.proof.replaceAll('_', ' ') : 'none'}`, e.code, e.by].filter(Boolean).join(' · ');
+    }
+    return el('li', { class: e.source },
+      el('div', { class: 'meta' }, el('span', {}, when(e.at)), chip(source, colour), e.by && e.source === 'app' && el('span', {}, e.by)),
+      el('div', {}, e.title),
+      detail ? el('div', { class: 'note' }, detail) : null);
+  }));
+}
+
+/* ---------- the STOP pop-up ---------- */
+
+function drawPopup(data) {
+  const c = data.chat;
+  if (data.stop) {
+    S.popup = c.id;
+    S.deadline = performance.now() + data.stop.seconds_left * 1000;
+    $('popup').hidden = false;
+    $('popup-ask').hidden = false;
+    $('popup-done').hidden = true;
+    $('popup-chat').textContent = `${c.awb} · ${data.customer.name || ''}`;
+    $('popup-override').hidden = !c.mine;
+    $('popup-note').textContent = c.mine ? '' : `${c.owner} runs this chat. Only they can override.`;
+    tick();
+  } else if (S.popup === c.id && c.opted_out) {
+    finishPopup(optedOutBy(c.opted_out_by));
+  } else {
+    closePopup(); // answered elsewhere, or another chat
+  }
+}
+
+function finishPopup(text) {
+  $('popup-ask').hidden = true;
+  $('popup-done').hidden = false;
+  $('popup-count').textContent = '';
+  $('popup-outcome').textContent = `${text} The chat is closed.`;
+}
+
+function closePopup() {
+  S.popup = null;
+  $('popup').hidden = true;
+}
+
+function tick() {
+  if (!S.popup || $('popup-ask').hidden) return;
+  const left = Math.max(0, Math.ceil((S.deadline - performance.now()) / 1000));
+  $('popup-count').textContent = `${left} s`;
+  $('popup-override').disabled = left === 0;
+  if (left === 0) $('popup-note').textContent = 'Time is up. The server is opting the customer out…';
+}
+
+async function answerStop(path, done) {
+  const id = S.popup;
+  try {
+    await api(`/conversations/${id}${path}`, {});
+    toast(done);
+    closePopup();
+  } catch (error) {
+    toast(error.message, true);
+  }
+  refreshChat();
+  refreshList();
+}
+
+/* ---------- numbers ---------- */
+
+function tile(item) {
+  const colour = item.level === 'red' ? 'red' : item.level === 'amber' ? 'amber' : '';
+  const badge = item.level && chip(
+    { red: '● Red', amber: '▲ Amber', ok: '✓ OK' }[item.level],
+    { red: 'red', amber: 'amber', ok: 'green' }[item.level]);
+  return el('div', { class: `tile ${colour}`, 'data-key': item.key },
+    el('div', { class: 'label' }, el('span', {}, item.label), badge),
+    el('div', { class: `value ${/\d/.test(item.display) ? '' : 'words'}` }, item.display),
+    item.counts && el('div', { class: 'counts note' }, item.counts),
+    el('p', { class: 'definition' }, item.definition),
+    item.levels && el('p', { class: 'definition' }, item.levels),
+    item.report && S.me?.role === 'manager' &&
+      el('button', { type: 'button', class: 'link', onclick: () => show('overrides') }, 'Open the override report'));
+}
+
+async function loadNumbers() {
+  const data = await api('/metrics');
+  const section = (title, ...content) => el('section', {}, el('h2', {}, title), content);
+  $('view-numbers').replaceChildren(
+    el('p', { class: 'note' }, `Live chats only. As of ${when(data.at)}. Prices are assumed until Finance gives real ones.`),
+    section('Outcomes', el('div', { class: 'tiles' }, data.outcomes.map(tile))),
+    section('Cost', el('div', { class: 'tiles' }, data.costs.map(tile))),
+    section('Must stay at zero', el('div', { class: 'tiles' }, data.zeros.map(tile))),
+    section('Reader health',
+      el('p', { class: 'note' }, 'Amber and red levels are starting guesses. Below 50 messages a number is not judged.'),
+      el('div', { class: 'tiles' }, data.reader.map(tile))),
+    section('Handoffs by reason', data.handoffs_by_reason.length
+      ? el('table', {}, el('tr', {}, el('th', {}, 'Reason'), el('th', {}, 'Chats')),
+        data.handoffs_by_reason.map((r) => el('tr', {}, el('td', {}, r.reason), el('td', {}, String(r.chats)))))
+      : el('p', { class: 'note' }, 'No chat has been handed to the desk yet.')));
+}
+
+/* ---------- the override report ---------- */
+
+async function loadOverrides() {
+  let data;
+  try {
+    data = await api('/overrides');
+  } catch (error) {
+    $('view-overrides').replaceChildren(el('p', { class: 'note red' }, error.message));
+    return;
+  }
+  const rows = data.overrides.map((o) => el('tr', { class: o.reviewed_at ? '' : 'unseen' },
+    el('td', {}, o.operator),
+    el('td', { class: 'mono' }, o.awb),
+    el('td', {}, o.test ? chip('Test', 'blue') : chip('Live')),
+    el('td', {}, when(o.stop_at)),
+    el('td', {}, when(o.override_at)),
+    el('td', {}, String(o.messages_after)),
+    el('td', {}, el('button', { type: 'button', class: 'link', onclick: () => select(o.conversation_id) }, 'Open chat')),
+    el('td', {}, o.reviewed_at
+      ? `Seen by ${o.reviewed_by}, ${when(o.reviewed_at)}`
+      : el('button', {
+        type: 'button',
+        onclick: async () => {
+          try { await api(`/overrides/${o.id}/seen`, {}); } catch (error) { toast(error.message, true); }
+          loadOverrides();
+          refreshList();
+        },
+      }, 'Mark as seen'))));
+  const head = ['Operator', 'Shipment', 'Live or test', 'STOP at', 'Override at', 'Messages sent after', 'Chat', 'Review'];
+  $('view-overrides').replaceChildren(
+    el('h2', {}, 'STOP override report'),
+    el('p', { class: 'note' }, 'Every time an operator kept chatting after a customer asked to stop. Newest first. ' +
+      'Rows are never edited or deleted. Operator names are the ones typed at login.'),
+    rows.length
+      ? el('table', {}, el('tr', {}, head.map((h) => el('th', {}, h))), rows)
+      : el('p', {}, 'No overrides. Nobody has chatted on after a STOP.'));
+}
+
+/* ---------- checking the reader ---------- */
+
+async function loadCheck() {
+  const data = await api('/readings');
+  const option = (value, label) => el('option', { value }, label ?? value);
+  const items = data.readings.map((r) => {
+    const save = async (body) => {
+      try {
+        await api(`/readings/${r.message_id}/label`, body);
+        loadCheck();
+      } catch (error) {
+        toast(error.message, true);
+      }
+    };
+    const readAct = r.status === 'stop' || r.status === 'pause' ? 'opt_out'
+      : r.status === 'unsure' || !r.acts.length ? 'unsure' : r.acts[0];
+    const actPick = el('select', { 'aria-label': 'What they meant' }, option('', 'What they meant'), data.acts.map((a) => option(a, a.replaceAll('_', ' '))));
+    const dayPick = el('select', { 'aria-label': 'Day' }, option('', 'No day'), data.days.map((d) => option(d)));
+    const slotPick = el('select', { 'aria-label': 'Slot' }, option('', 'No slot'), data.slots.map((s) => option(s)));
+    const fix = el('div', { class: 'actions' }, actPick, dayPick, slotPick, el('button', {
+      type: 'button',
+      onclick: () => actPick.value && save({ act: actPick.value, day: dayPick.value || null, slot: slotPick.value || null }),
+    }, 'Save'));
+    fix.hidden = true;
+    return el('div', { class: 'reading' },
+      el('div', { class: 'body' }, r.text),
+      el('div', { class: 'note' }, `${readingText({ ...r, checked: false })} · ${words('language', r.language)} · ${r.awb}`,
+        r.flagged ? ' ' : '', r.flagged && chip('Marked wrong by the desk', 'amber')),
+      el('div', { class: 'actions' },
+        el('button', { type: 'button', onclick: () => save({ act: readAct, day: r.day, slot: r.slot }) }, 'Reader was right'),
+        el('button', { type: 'button', onclick: () => { fix.hidden = false; } }, 'Reader was wrong…'),
+        el('button', { type: 'button', class: 'link', onclick: () => select(r.conversation_id) }, 'Open chat')),
+      fix);
+  });
+  $('view-check').replaceChildren(
+    el('h2', {}, 'Check readings'),
+    el('p', { class: 'note' }, `${data.waiting} waiting. Every stop and pause, every booking until 234 are done, ` +
+      'and a sample of the rest.'),
+    ...(items.length ? items : [el('p', {}, 'Nothing to check right now.')]));
+}
+
+/* ---------- views and events ---------- */
+
+const PAGES = { numbers: loadNumbers, overrides: loadOverrides, check: loadCheck };
+let pageTimer;
+
+function show(view) {
+  S.view = view;
+  for (const button of document.querySelectorAll('[data-view]')) {
+    button.setAttribute('aria-current', button.dataset.view === view ? 'page' : 'false');
+  }
+  for (const name of ['chats', 'numbers', 'check', 'overrides']) $(`view-${name}`).hidden = name !== view;
+  clearInterval(pageTimer);
+  if (view === 'chats') refreshChat();
+  else {
+    const load = () => PAGES[view]().catch((error) => toast(error.message, true));
+    load();
+    if (view !== 'check') pageTimer = setInterval(load, 15000);
+  }
+}
+
+const refreshList = poller(loadList, 3000);
+const refreshChat = poller(loadChat, 1000);
+
+for (const button of document.querySelectorAll('[data-view]')) {
+  button.addEventListener('click', () => show(button.dataset.view));
+}
+$('override-alert').addEventListener('click', () => show('overrides'));
+
+$('filters').addEventListener('change', (event) => {
+  S.filters[event.target.name] = event.target.value;
+  event.target.classList.toggle('on', Boolean(event.target.value));
+  S.page = 1;
+  refreshList();
+});
+$('clear-filters').addEventListener('click', () => {
+  S.filters = {};
+  S.page = 1;
+  for (const select of $('filters').querySelectorAll('select')) {
+    select.value = '';
+    select.classList.remove('on');
+  }
+  refreshList();
+});
+$('prev').addEventListener('click', () => { S.page -= 1; refreshList(); $('list').scrollTop = 0; });
+$('next').addEventListener('click', () => { S.page += 1; refreshList(); $('list').scrollTop = 0; });
+
+$('composer').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const text = $('reply').value;
+  if (!text.trim() || !S.chat) return;
+  const id = S.selected;
+  $('send').disabled = true;
+  const sent = await act('/messages', { text, epoch: S.chat.chat.epoch }, 'Sent.');
+  if (sent) {
+    S.drafts.delete(id);
+    if (id === S.selected) $('reply').value = '';
+  }
+});
+$('reply').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) $('composer').requestSubmit();
+});
+
+for (const tab of document.querySelectorAll('[data-tab]')) {
+  tab.addEventListener('click', () => {
+    S.tab = tab.dataset.tab;
+    for (const other of document.querySelectorAll('[data-tab]')) {
+      other.setAttribute('aria-selected', String(other === tab));
+      $(`tab-${other.dataset.tab}`).hidden = other !== tab;
+    }
+    if (S.tab === 'timeline') loadTimeline();
+  });
+}
+$('timeline-refresh').addEventListener('click', loadTimeline);
+$('booking').addEventListener('submit', book);
+$('booking').addEventListener('input', (event) => {
+  if (event.target.name === 'op') { showOp(); $('book-result').replaceChildren(); }
+  if (event.target.name === 'pincode') pincodeNote();
+});
+
+$('popup-optout').addEventListener('click', () => answerStop('/opt-out', 'Opted out and closed.'));
+$('popup-override').addEventListener('click', () => answerStop('/stop-override', 'Override recorded and reported to management.'));
+$('popup-close').addEventListener('click', closePopup);
+setInterval(tick, 200);
+
+refreshList();

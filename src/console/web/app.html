@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NDR desk</title>
+  <link rel="stylesheet" href="/ops/static/app.css">
+  <script src="/ops/static/app.js" defer></script>
+</head>
+<body class="desk">
+  <header class="top">
+    <strong>NDR desk</strong>
+    <nav>
+      <button type="button" data-view="chats" aria-current="page">Chats</button>
+      <button type="button" data-view="numbers">Numbers</button>
+      <button type="button" data-view="check">Check readings</button>
+      <button type="button" data-view="overrides" class="manager-only" hidden>Override report <span id="unseen" class="count-badge" hidden></span></button>
+    </nav>
+    <span id="offline" class="chip red" hidden>Not connected. Retrying…</span>
+    <span id="who" class="who"></span>
+    <form method="post" action="/ops/logout"><button>Log out</button></form>
+  </header>
+  <button type="button" id="override-alert" class="override-alert" hidden></button>
+
+  <main id="view-chats" class="panes">
+    <section class="list-pane" aria-label="All chats">
+      <form id="filters" class="filters">
+        <select name="state" aria-label="State"></select>
+        <select name="desk_reason" aria-label="Desk reason"></select>
+        <select name="failure_reason" aria-label="Failure reason"></select>
+        <select name="brand" aria-label="Brand"></select>
+        <select name="language" aria-label="Language"></select>
+        <select name="mode" aria-label="Live or test"></select>
+      </form>
+      <div class="list-bar">
+        <span id="list-count"></span>
+        <button type="button" id="clear-filters" hidden>Clear filters</button>
+        <span class="pager">
+          <button type="button" id="prev" aria-label="Previous page">‹</button>
+          <span id="page-of"></span>
+          <button type="button" id="next" aria-label="Next page">›</button>
+        </span>
+      </div>
+      <div id="list" class="list"></div>
+    </section>
+
+    <section class="chat-pane" aria-label="Chat">
+      <p id="chat-empty" class="empty">Pick a chat on the left.</p>
+      <div id="chat" class="chat" hidden>
+        <div id="chat-head" class="chat-head"></div>
+        <div id="banners"></div>
+        <ol id="messages" class="messages"></ol>
+        <form id="composer" class="composer">
+          <textarea id="reply" rows="3" maxlength="2000" placeholder="Write to the customer"></textarea>
+          <div class="composer-bar">
+            <span id="reply-note"></span>
+            <button id="send" class="primary">Send</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <aside class="side-pane" aria-label="Case" hidden id="side">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="card" aria-selected="true">Card</button>
+        <button type="button" role="tab" data-tab="book" aria-selected="false">Book</button>
+        <button type="button" role="tab" data-tab="timeline" aria-selected="false">Timeline</button>
+      </div>
+      <div id="tab-card" class="tab"></div>
+      <div id="tab-book" class="tab" hidden>
+        <p id="book-locked" class="note"></p>
+        <form id="booking">
+          <label>What to change
+            <select name="op">
+              <option value="reattempt">Book a re-attempt</option>
+              <option value="address">Change the address</option>
+              <option value="payment_mode">Switch to online payment</option>
+              <option value="rto">Return to the seller</option>
+            </select>
+          </label>
+          <p id="brand-note" class="note amber" hidden>This brand does not let the bot do this. Check before you book.</p>
+          <div data-op="reattempt">
+            <label>Date and slot <select name="slot"></select></label>
+          </div>
+          <div data-op="address" hidden>
+            <label>House number and street <input name="line1" maxlength="200" autocomplete="off"></label>
+            <label>Landmark <input name="landmark" maxlength="100" autocomplete="off"></label>
+            <label>Pincode <input name="pincode" maxlength="6" inputmode="numeric" autocomplete="off"></label>
+            <p id="pin-note" class="note amber" hidden></p>
+          </div>
+          <div data-op="payment_mode" hidden>
+            <p class="note">The courier makes a payment link and the parcel becomes prepaid.</p>
+          </div>
+          <div data-op="rto" hidden>
+            <label>Why
+              <select name="reason">
+                <option value="">Pick one</option>
+                <option value="not_ordered">They did not order it</option>
+                <option value="customer_refused">They refuse the delivery</option>
+              </select>
+            </label>
+          </div>
+          <label class="tick"><input type="checkbox" name="agreed"> The customer agreed to exactly this</label>
+          <button class="primary" id="book-button">Send to the courier</button>
+        </form>
+        <div id="book-result" role="status"></div>
+      </div>
+      <div id="tab-timeline" class="tab" hidden>
+        <div class="tab-bar">
+          <span id="timeline-of"></span>
+          <button type="button" id="timeline-refresh">Refresh</button>
+        </div>
+        <p id="timeline-problem" class="note amber" hidden></p>
+        <ol id="timeline" class="timeline"></ol>
+      </div>
+    </aside>
+  </main>
+
+  <main id="view-numbers" class="page" hidden></main>
+  <main id="view-check" class="page" hidden></main>
+  <main id="view-overrides" class="page" hidden></main>
+
+  <div id="popup" class="popup" role="alertdialog" aria-labelledby="popup-title" aria-describedby="popup-text" hidden>
+    <div class="popup-head">
+      <span id="popup-chat"></span>
+      <span id="popup-count" class="popup-count" aria-live="off"></span>
+    </div>
+    <div id="popup-ask">
+      <div id="popup-text">
+        <h2 id="popup-title">This customer asked to stop.</h2>
+        <p>The client allows no exceptions. Messaging them can break the legal rule.</p>
+        <p>Override is a safety net, only for when this was not a real STOP.</p>
+        <p><strong>Every override is reported to management with your name.</strong> Messages you send after it show in red.</p>
+      </div>
+      <div class="popup-buttons">
+        <button type="button" id="popup-optout" class="primary">Opt out and close</button>
+        <button type="button" id="popup-override" class="danger">Override and report</button>
+      </div>
+      <p id="popup-note" class="note"></p>
+    </div>
+    <div id="popup-done" hidden>
+      <p id="popup-outcome"></p>
+      <button type="button" id="popup-close">Close</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
