@@ -133,15 +133,6 @@ def shipment_writes(conn: Connection, tenant_ref: str, awb: str) -> list[dict]:
     ).fetchall()
 
 
-def override_by(conn: Connection, conversation_id: UUID) -> str | None:
-    """Who last kept chatting after a STOP in this chat. From the report's own table, so it lasts."""
-    row = conn.execute(
-        "SELECT operator FROM stop_override WHERE conversation_id = %s ORDER BY override_at DESC LIMIT 1",
-        (conversation_id,),
-    ).fetchone()
-    return row["operator"] if row else None
-
-
 def why_locked(conv: dict, session: Session) -> str | None:
     """Why this person cannot write in this chat right now. The same rules `messages.send` enforces."""
     if conv["suppressed"]:
@@ -157,6 +148,11 @@ def why_locked(conv: dict, session: Session) -> str | None:
     return None
 
 
+def stuck_write(writes: list[dict]) -> dict | None:
+    """The write that was left for a person, if there is one. It blocks every new booking on the shipment."""
+    return next((w for w in writes if w["op"] != "opt_out" and w["state"] == "needs_human"), None)
+
+
 def why_no_booking(conv: dict, session: Session, writes: list[dict]) -> str | None:
     if conv["suppressed"]:
         return "This customer opted out."
@@ -164,7 +160,9 @@ def why_no_booking(conv: dict, session: Session, writes: list[dict]) -> str | No
         return "Answer the STOP pop-up first."
     if conv["owner"] != session.actor:
         return "Take the chat over to book."
-    if any(w["op"] != "opt_out" and w["state"] in (*UNSETTLED, "needs_human") for w in writes):
+    if stuck_write(writes):
+        return "An earlier change was never confirmed. Check it with the courier before you book again."
+    if any(w["op"] != "opt_out" and w["state"] in UNSETTLED for w in writes):
         return "An earlier write for this shipment is not settled. Do not book again."
     return None
 
@@ -254,7 +252,7 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
     read_back = conn.execute(
         "SELECT op FROM proposal WHERE conversation_id = %s AND status = 'read_back'", (conversation_id,)
     ).fetchone()
-    overrode = override_by(conn, conversation_id)
+    overrode = conversations.overridden_by(conn, conversation_id)
     stopped = conn.execute(
         "SELECT actor FROM event WHERE conversation_id = %s AND kind = 'opted_out' ORDER BY id DESC LIMIT 1",
         (conversation_id,),
@@ -323,6 +321,7 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
         "reply_locked": why_locked(conv, session),
         "booking": {
             "locked": why_no_booking(conv, session, writes),
+            "stuck": stuck_write(writes) is not None and conv["owner"] == session.actor,
             "slots": slots,
             "brand_blocks": [op for op in words.OP if op != "opt_out" and op not in allowed],
         },

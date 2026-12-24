@@ -72,7 +72,7 @@ def hand_back(ctx: Context, session: Session, conversation_id: UUID, epoch: int)
     with ctx.db.tx() as conn:
         conv = locked_chat(conn, conversation_id)
         must_run(conv, session, epoch)
-        overridden = queries.override_by(conn, conversation_id) is not None
+        overridden = conversations.overridden_by(conn, conversation_id) is not None
         if not overridden:
             proposals.void_current(conn, conversation_id)
             conversations.update(conn, conversation_id, stop_check=False)  # a person has looked
@@ -96,7 +96,7 @@ def close(ctx: Context, session: Session, conversation_id: UUID, epoch: int) -> 
         writes = queries.shipment_writes(conn, conv["tenant_ref"], conv["awb"])
         if any(w["op"] != "opt_out" and w["state"] in ("prepared", "sending", "unknown") for w in writes):
             raise HTTPException(409, "A write is still being confirmed. Close after its result is known.")
-        overridden = queries.override_by(conn, conversation_id) is not None
+        overridden = conversations.overridden_by(conn, conversation_id) is not None
         if not overridden:
             now = ctx.clock.now()
             proposals.void_current(conn, conversation_id)

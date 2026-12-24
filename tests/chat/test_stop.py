@@ -25,7 +25,8 @@ def test_stop_is_confirmed_once_then_nothing_ever(chat):
     n = len(c.sent())
     for text in ("stop", "yes", "hello?", "1"):
         assert c.say(text).messages == []
-    assert c.wait(days=3) == 0 and len(c.sent()) == n and c.writes("reattempt") == []
+    assert c.wait(days=3) == 1 and len(c.sent()) == n  # one backup job, which finds the TMS already knows
+    assert c.writes() == [("opt_out", {})]
     assert (
         len(c.rows("SELECT 1 FROM message_reading WHERE conversation_id = %s")) == 2
     )  # nothing is read any more
@@ -177,7 +178,7 @@ def test_an_operator_can_opt_the_customer_out(chat, ctx):
     c.say("stop")
     r = ctx.chat.opt_out(c.cid, ME)
     assert (r.phase, len(r.messages)) == ("OPTED_OUT", 1) and ctx.chat.opt_out(c.cid, ME).messages == []
-    assert c.wait(minutes=1) == 0 and len(c.writes("opt_out")) == 1
+    assert c.wait(minutes=1) == 1 and len(c.writes("opt_out")) == 1  # the backup job adds nothing
 
 
 @pytest.mark.parametrize("text", ["stop it", "stop wasting my time"])

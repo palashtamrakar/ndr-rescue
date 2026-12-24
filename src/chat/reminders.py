@@ -146,11 +146,11 @@ def resume(chat, cid: UUID) -> None:
     After a STOP override the bot must never write again, so handing back opts the customer out."""
     ctx = chat.ctx
     with ctx.db.tx() as conn:
-        conv = conversations.get(conn, cid)
+        conv, overrode = conversations.get(conn, cid), conversations.overridden_by(conn, cid)
     if conv["suppressed"]:
         return
-    if conv["stop_override_by"]:
-        chat.opt_out(cid, conv["stop_override_by"])
+    if overrode:
+        chat.opt_out(cid, overrode)
         return
     try:
         ship = ctx.courier.get_shipment(conv["tenant_ref"], conv["awb"], time.monotonic() + READ_S)

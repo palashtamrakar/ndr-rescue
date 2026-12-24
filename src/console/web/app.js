@@ -433,6 +433,8 @@ function drawBooking(data, first) {
   const { locked, slots } = data.booking;
   $('book-locked').textContent = locked || '';
   $('book-locked').hidden = !locked;
+  $('recheck').hidden = !data.booking.stuck;
+  $('recheck').disabled = S.booking;
   for (const control of form.elements) control.disabled = Boolean(locked) || S.booking;
   if (changed('slots', slots)) {
     const picked = form.elements.slot.value;
@@ -445,6 +447,27 @@ function drawBooking(data, first) {
     form.elements.landmark.value = data.shipment.address.landmark;
     form.elements.pincode.value = data.shipment.address.pincode;
     showOp();
+  }
+}
+
+// A change the courier never confirmed. This only looks it up, so it can never book twice.
+async function recheck() {
+  const id = S.selected;
+  const result = $('book-result');
+  S.booking = true;
+  $('recheck').disabled = true;
+  result.replaceChildren(el('p', { class: 'note' }, 'Checking…'));
+  try {
+    const done = await api(`/conversations/${id}/recheck`, { epoch: S.chat.chat.epoch });
+    const colour = done.state === 'succeeded' ? 'green' : 'amber';
+    if (id === S.selected) result.replaceChildren(el('p', { class: `note ${colour}` }, done.message));
+  } catch (error) {
+    if (id === S.selected) result.replaceChildren(el('p', { class: 'note red' }, error.message));
+  } finally {
+    S.booking = false;
+    refreshChat();
+    refreshList();
+    if (S.tab === 'timeline') loadTimeline();
   }
 }
 
@@ -764,6 +787,7 @@ $('booking').addEventListener('input', (event) => {
 });
 
 $('popup-optout').addEventListener('click', () => answerStop('/opt-out', 'Opted out and closed.'));
+$('recheck').addEventListener('click', recheck);
 $('popup-override').addEventListener('click', () => answerStop('/stop-override', 'Override recorded and reported to management.'));
 $('popup-close').addEventListener('click', closePopup);
 setInterval(tick, 200);

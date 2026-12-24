@@ -19,6 +19,8 @@ FIELDS = {
     "unsure_count", "shipment", "shipment_at", "first_contact_at", "reminder_sent_at",
 }  # fmt: skip
 CHAT_JOBS = ("first_contact", "reminder", "silent_handoff", "stop_popup")
+OPT_OUT_BACKUP = timedelta(minutes=1)  # the caller of suppress() tells the TMS well before this
+SETTLED = ("BOOKED", "RETURNING", "CLOSED_POLITELY", "OPTED_OUT")
 
 
 class Busy(Exception):
@@ -84,7 +86,9 @@ def create_for_ndr(
     events.record(
         conn, "ndr_received", now, row["id"], actor="tms", reason=ndr.reason_code, attempt=ndr.attempt_no
     )
-    if mode == "live" and contact and not stopped:
+    if mode == "live" and contact and not stopped and overridden_by(conn, row["id"]):
+        _only_people_may_write(conn, row["id"], now)
+    elif mode == "live" and contact and not stopped:
         fresh = now - ndr.attempted_at < timedelta(hours=24)
         jobs.schedule(conn, "first_contact", now, row["id"], priority=2 if fresh else 7)
     return row["id"], True
@@ -154,9 +158,63 @@ def lease(
             )
 
 
+def _same_person(conn: Connection, conversation_id: UUID) -> list[dict]:
+    """The same person's other live chats that are not opted out, locked. Test-hook chats have none."""
+    return conn.execute(
+        """SELECT c.* FROM conversation c JOIN ndr_event e ON e.id = c.ndr_event_id
+           WHERE c.mode = 'live' AND NOT c.suppressed AND c.id <> %(id)s AND e.phone_hash =
+             (SELECT e2.phone_hash FROM conversation c2 JOIN ndr_event e2 ON e2.id = c2.ndr_event_id
+              WHERE c2.id = %(id)s AND c2.mode = 'live')
+           ORDER BY c.id FOR UPDATE OF c""",
+        {"id": conversation_id},
+    ).fetchall()
+
+
+def overridden_by(conn: Connection, conversation_id: UUID) -> str | None:
+    """Who kept chatting after this person said STOP, here or in another of their live chats. From then on only
+    people may write to them, never the bot. Read from the managers' report, so it lasts."""
+    row = conn.execute(
+        """SELECT o.operator FROM stop_override o JOIN conversation c ON c.id = o.conversation_id
+             JOIN ndr_event e ON e.id = c.ndr_event_id, conversation me JOIN ndr_event mine ON mine.id = me.ndr_event_id
+           WHERE me.id = %s AND (c.id = me.id
+             OR me.mode = 'live' AND c.mode = 'live' AND e.phone_hash = mine.phone_hash)
+           ORDER BY o.override_at DESC LIMIT 1""",
+        (conversation_id,),
+    ).fetchone()
+    return row["operator"] if row else None
+
+
+def stop_waits_elsewhere(conn: Connection, conversation_id: UUID) -> bool:
+    """A STOP pop-up is open in another live chat of the same person, so nobody writes to them for now."""
+    return (
+        conn.execute(
+            """SELECT 1 FROM conversation c JOIN ndr_event e ON e.id = c.ndr_event_id,
+                 conversation me JOIN ndr_event mine ON mine.id = me.ndr_event_id
+               WHERE me.id = %s AND me.mode = 'live' AND c.mode = 'live' AND c.id <> me.id AND NOT c.suppressed
+                 AND c.stop_requested_at IS NOT NULL AND e.phone_hash = mine.phone_hash LIMIT 1""",
+            (conversation_id,),
+        ).fetchone()
+        is not None
+    )
+
+
+def _only_people_may_write(conn: Connection, conversation_id: UUID, now: datetime) -> None:
+    """Silences the bot in this chat and puts it in the desk's queue."""
+    conn.execute(
+        "UPDATE proposal SET status = 'void' WHERE conversation_id = %s AND status = 'read_back'",
+        (conversation_id,),
+    )
+    update(conn, conversation_id, stop_check=True, open_question=None)
+    jobs.cancel(conn, conversation_id, CHAT_JOBS)
+    handoffs.open(conn, conversation_id, "stop_check", now)
+
+
 def suppress(conn: Connection, conversation_id: UUID, by: str, now: datetime, scope: str = "person") -> bool:
     """The local half of STOP, in one transaction. False if it was already done. Also stops the same person's
-    other chats when the scope is a person. The caller sends the one confirmation and tells the TMS."""
+    other chats when the scope is a person. The caller sends the one confirmation and tells the TMS.
+
+    The `opt_out_send` jobs are saved with it. They tell the TMS about the other parcels, and about this one if
+    the app dies before the caller can. If the TMS already knows, they make no call."""
     conv = lock(conn, conversation_id)
     if conv["suppressed"]:
         return False
@@ -168,13 +226,7 @@ def suppress(conn: Connection, conversation_id: UUID, by: str, now: datetime, sc
     )
     ids = [conversation_id]
     if key.startswith("person:"):
-        same = conn.execute(
-            """SELECT c.id FROM conversation c JOIN ndr_event e ON e.id = c.ndr_event_id
-               WHERE e.phone_hash = %s AND c.mode = 'live' AND NOT c.suppressed AND c.id <> %s
-               ORDER BY c.id FOR UPDATE OF c""",
-            (phone, conversation_id),
-        ).fetchall()
-        ids += [r["id"] for r in same]
+        ids += [c["id"] for c in _same_person(conn, conversation_id)]
     for cid in ids:
         conn.execute(
             """UPDATE conversation SET suppressed = true, phase = 'OPTED_OUT', desk_reason = NULL,
@@ -193,6 +245,10 @@ def suppress(conn: Connection, conversation_id: UUID, by: str, now: datetime, sc
         jobs.cancel(conn, cid, CHAT_JOBS)
         handoffs.close(conn, cid, now)
         events.record(conn, "opted_out", now, cid, actor=by)
+        if cid != conversation_id:
+            jobs.schedule(conn, "opt_out_send", now, cid, priority=0)
+        elif by != "tms":
+            jobs.schedule(conn, "opt_out_send", now + OPT_OUT_BACKUP, cid, priority=0)
     return True
 
 
@@ -233,7 +289,8 @@ def request_stop(conn: Connection, conversation_id: UUID, now: datetime, popup_s
 
 def override_stop(conn: Connection, conversation_id: UUID, by: str, now: datetime) -> bool:
     """The operator who runs the chat keeps chatting. False if the pop-up is gone or it is not their chat.
-    Always adds a row to the managers' override report, in the same transaction."""
+    Always adds a row to the managers' override report, in the same transaction. The bot may no longer write to
+    this person at all, so their other open chats go to the desk."""
     conv = lock(conn, conversation_id)
     if conv["suppressed"] or conv["stop_requested_at"] is None or conv["owner"] != by:
         return False
@@ -249,6 +306,9 @@ def override_stop(conn: Connection, conversation_id: UUID, by: str, now: datetim
     )
     jobs.cancel(conn, conversation_id, ("stop_popup",))
     events.record(conn, "stop_overridden", now, conversation_id, actor=by)
+    for other in _same_person(conn, conversation_id):
+        if other["owner"] == "bot" and other["phase"] not in SETTLED:
+            _only_people_may_write(conn, other["id"], now)
     return True
 
 

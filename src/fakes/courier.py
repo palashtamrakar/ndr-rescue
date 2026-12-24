@@ -57,7 +57,7 @@ class FakeCourier:
             raise CourierDown("fake")
         return Shipment(**self._shipment(awb), read_at=self.ctx.clock.now())
 
-    def check_pincode(self, tenant_ref, pincode, deadline) -> PincodeResult:
+    def check_pincode(self, tenant_ref, pincode, deadline, conversation_id=None) -> PincodeResult:
         if self.down:
             raise CourierDown("fake")
         ok = len(pincode) == 6 and pincode.isdigit()
@@ -154,6 +154,13 @@ class FakeCourier:
         now, write_id = self.ctx.clock.now(), uuid4()
         with self.ctx.db.tx() as conn:
             conv = conversations.lock(conn, conversation_id)
+            done = conn.execute(
+                """SELECT id FROM tms_write WHERE tenant_ref = %s AND awb = %s AND op = 'opt_out'
+                   AND state = 'succeeded'""",
+                (conv["tenant_ref"], conv["awb"]),
+            ).fetchone()
+            if done:
+                return WriteResult("succeeded", None, None, done["id"])
             conn.execute(
                 """INSERT INTO tms_write (id, tenant_ref, conversation_id, awb, op, revision, idem_key, body, state,
                      attempts, owner_epoch, created_at) VALUES (%s, %s, %s, %s, 'opt_out', (SELECT count(*) + 1
@@ -165,11 +172,20 @@ class FakeCourier:
             write_id, self.next_results.pop(0) if self.next_results else WriteResult("succeeded")
         )
 
+    def recheck(self, write_id: UUID, by: str, deadline) -> WriteResult:
+        """Finishes a `mismatch` write: done, or whatever the test put in next_results."""
+        if self.down:
+            return WriteResult("unknown", "no_read", None, write_id)
+        result = self.next_results.pop(0) if self.next_results else WriteResult("succeeded")
+        return (
+            self.settle(write_id, result) if result.state == "succeeded" else self._settle(write_id, result)
+        )
+
     def router(self) -> APIRouter:
         return APIRouter()
 
     def job_handlers(self) -> dict:
-        return {}
+        return {"opt_out_send": lambda job: self.send_opt_out(job["conversation_id"], 0) and None}
 
 
 def build(ctx) -> FakeCourier:

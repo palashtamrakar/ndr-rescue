@@ -11,9 +11,7 @@ def test_one_reminder_then_the_desk(chat):
     c = chat()
     assert c.wait(minutes=44) == 0 and c.wait(minutes=1) == 1
     text = c.sent()[-1]["body"]
-    assert (
-        "still waiting" in text and "1. Thursday 24 December, evening" in text and c.row["reminder_sent_at"]
-    )
+    assert "A reminder" in text and "1. Thursday 24 December, evening" in text and c.row["reminder_sent_at"]
     assert c.wait(minutes=44) == 0 and c.wait(minutes=1) == 1
     assert (c.row["phase"], c.row["desk_reason"], len(c.sent())) == ("NEEDS_DESK", "no_reply", 2)
     assert c.wait(days=5) == 0 and len(c.sent()) == 2 and c.events().count("reminder_sent") == 1
@@ -75,7 +73,8 @@ def test_no_reminder_once_the_chat_is_over(chat, ending):
     c = chat()
     c.say(*ending)
     n = len(c.sent())
-    assert c.wait(days=2) == 0 and len(c.sent()) == n
+    backup = 1 if ending == ["stop"] else 0  # it makes sure the TMS heard of the STOP, and sends nothing here
+    assert c.wait(days=2) == backup and len(c.sent()) == n and len(c.writes("opt_out")) == backup
 
 
 def test_no_reminder_while_a_write_is_unknown(chat, ctx):

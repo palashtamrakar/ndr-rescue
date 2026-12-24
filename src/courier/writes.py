@@ -38,6 +38,7 @@ JOB_S = 20.0  # how long one run of a recovery job may take. The job runner allo
 LEASE_SPARE_S = 10.0
 FIRST_RETRY = timedelta(seconds=15)
 GIVE_UP = timedelta(minutes=10)
+MAY_ARRIVE = timedelta(minutes=2)  # our last try could still reach the TMS in this time
 OPT_OUT_EVERY = timedelta(minutes=5)
 OURS = ("prepared", "sending", "unknown")  # still for this file to finish. needs_human belongs to a person
 STOPPED = "stopped"
@@ -84,6 +85,38 @@ class Writes:
             else:
                 write = self._insert(conn, conv, None, "opt_out", {}, conv["owner_epoch"], "bot", deadline)
         return self._guarded(write, lambda: self._send(write, deadline, TRIES))
+
+    def opt_out_job(self, job: dict) -> None:
+        """opt_out_send: core saved it together with the STOP. No call if the TMS has already confirmed."""
+        self.send_opt_out(job["conversation_id"], time.monotonic() + JOB_S)
+
+    def recheck(self, write_id: UUID, by: str, deadline: float) -> WriteResult:
+        """An operator asks again about a write left at needs_human. Reads the shipment: if our change is there,
+        it is saved as done. If not, it is dropped, and a new booking may be made. Never sends anything."""
+        with self.ctx.db.tx() as conn:
+            row = conn.execute("SELECT * FROM tms_write WHERE id = %s", (write_id,)).fetchone()
+        if row is None or row["state"] != "needs_human":
+            return self._result(row) if row else WriteResult("refused", "not_current")
+        now = self.ctx.clock.now()
+        if now - row["settled_at"] < MAY_ARRIVE:
+            return WriteResult("unknown", "too_soon", None, write_id)
+        seen, shipment = self._look(row, deadline)
+        if seen == "unread":
+            return WriteResult("unknown", "no_read", None, write_id)
+        with self.ctx.db.tx() as conn:
+            conversations.lock(conn, row["conversation_id"])
+            # If we die right after this, the start-up check finds the row and hands it to a person again
+            if not conn.execute(
+                "UPDATE tms_write SET state = 'unknown' WHERE id = %s AND state = 'needs_human'", (write_id,)
+            ).rowcount:
+                return WriteResult("unknown", "in_progress", None, write_id)
+            events.record(conn, "operator_action", now, row["conversation_id"], actor=by, action="recheck",
+                          op=row["op"], found=seen, key=self._tail(row))  # fmt: skip
+        if seen != "yes":
+            return self._settle(row, "rejected", "not_done")
+        result = self._settle(row, "succeeded", proof="read_back", reply=shipment)
+        self.ctx.chat.on_write_settled(row["conversation_id"], result)
+        return result
 
     def _guarded(self, write: dict, work) -> WriteResult:
         """A write never raises. If something breaks half way, the truth is that we do not know the result."""

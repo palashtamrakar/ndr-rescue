@@ -117,7 +117,7 @@ def book(
         conv = _check(ctx, conn, conversation_id, session, epoch)
     if op == "address":  # no database transaction is open during a courier call
         try:
-            pin = ctx.courier.check_pincode(conv["tenant_ref"], payload["pincode"], deadline)
+            pin = ctx.courier.check_pincode(conv["tenant_ref"], payload["pincode"], deadline, conversation_id)
         except CourierDown, NotFound:
             raise HTTPException(
                 503, "Could not check the pincode with the courier. Nothing was sent."
@@ -141,6 +141,28 @@ def book(
             if current and current["id"] == proposal["id"]:
                 proposals.void_current(conn, conversation_id)
     return {"state": result.state, "message": _result_words(result), "payment_link": result.payment_link}
+
+
+def recheck(ctx: Context, session: Session, conversation_id: UUID, epoch: int) -> dict:
+    """Looks up a change the courier never confirmed. Sends nothing: it reads the shipment, then either saves the
+    change as done or drops it, so the operator can book again."""
+    with ctx.db.tx() as conn:
+        conv = locked_chat(conn, conversation_id)
+        must_run(conv, session, epoch)
+        write = queries.stuck_write(queries.shipment_writes(conn, conv["tenant_ref"], conv["awb"]))
+    if write is None:
+        raise HTTPException(409, "No change is waiting to be checked.")
+    result = ctx.courier.recheck(write["id"], session.actor, time.monotonic() + ctx.settings.turn_deadline_s)
+    if result.state == "succeeded":
+        return {"state": "succeeded", "message": "The courier system shows this change. It is saved as done."}
+    if result.state == "rejected":
+        text = "The courier system does not show this change, so it is dropped. You can book again."
+        return {"state": "refused", "message": text}
+    text = {
+        "too_soon": "It was sent less than 2 minutes ago and may still arrive. Try again shortly.",
+        "no_read": "The courier system is not answering. Try again in a few minutes.",
+    }.get(result.code, "Somebody else is checking this change.")
+    return {"state": "unknown", "message": text}
 
 
 def _result_words(result) -> str:

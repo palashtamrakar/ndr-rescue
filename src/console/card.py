@@ -23,7 +23,7 @@ WHY = {
 }
 NEXT = {
     "stop_check": "Read the last message. If they meant stop, choose Opt out. If not, take over.",
-    "write_unknown": "Check the courier's entries in the timeline. Do not book again until it shows the result.",
+    "write_unknown": "Take over, open Book and choose Check with the courier. Do not book again before that.",
     "write_rejected": "Ask the customer for a correction, then book again.",
     "fixed_no_slot": "Offer two slots, then book the one they pick.",
     "asked_human": "Take over and reply.",
@@ -105,5 +105,5 @@ def card(conv: dict, writes: list[dict], read_back: dict | None, override_by: st
     if open_write:
         warnings.append("A write is still being confirmed. Do not book again.")
     if stuck_write:
-        warnings.append("A write needs a person. Check the courier's timeline before booking.")
+        warnings.append("A change was never confirmed. Check it with the courier before booking.")
     return {"why": why, "done": done, "not_done": not_done, "next": step, "warnings": warnings}

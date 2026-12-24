@@ -232,6 +232,10 @@ def router(ctx: Context) -> APIRouter:
     def book(conversation_id: UUID, body: Booking, session: Who) -> dict:
         return actions.book(ctx, session, conversation_id, body.op, body.payload, body.agreed, body.epoch)
 
+    @api.post("/conversations/{conversation_id}/recheck")
+    def recheck(conversation_id: UUID, body: Epoch, session: Who) -> dict:
+        return actions.recheck(ctx, session, conversation_id, body.epoch)
+
     @api.post("/conversations/{conversation_id}/flag")
     def flag(conversation_id: UUID, body: Flag, session: Who) -> dict:
         return actions.flag(ctx, session, conversation_id, body.seq)

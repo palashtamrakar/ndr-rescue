@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter
 from psycopg import Connection
 
-from chat import chat_routes, engine, eval_routes, questions, readings, reminders, stop, templates
+from chat import chat_routes, engine, eval_routes, questions, readings, reminders, stop, templates, words
 from chat.engine import CheckPincode, Commit, Decision, Heard, PincodeChecked, View, Written
 from core import conversations, events, handoffs, jobs, messages, proposals
 from core.clock import IST
@@ -120,11 +120,21 @@ class ChatService:
         q = Question.from_json(conv["open_question"]) if conv["owner"] == "bot" else None
         with self.ctx.db.tx() as conn:
             p = proposals.current(conn, conv["id"])
-            brand = self.ctx.brands.get(conversations.ndr_of(conn, conv["id"])["brand"])
+            ndr = conversations.ndr_of(conn, conv["id"])
+        brand = self.ctx.brands.get(ndr["brand"])
         picked = templates.option_number(row["body"], q)
         text = str(picked) if picked else row["body"]
         asked = questions.to_asked(q, india_date(row["created_at"]), p["op"] if p else None, text)
         reading = self.ctx.reader.read(text, asked, conv["language"])
+        if reading["status"] == "pause" and words.is_thanks(
+            text
+        ):  # the reader takes a Tamil thank-you for a STOP
+            reading = {**reading, "status": "unsure", "stop_hint": False, "why": "thanks"}
+        if reading["language"] == conv["language"] == "en" and not ndr["preferred_language"]:
+            reading = {
+                **reading,
+                "language": words.roman_language(row["body"]) or "en",
+            }  # "kal shaam" is Hinglish
         language = reading["language"] if reading["language"] in brand.languages else conv["language"]
         with self.ctx.db.tx() as conn:
             readings.save(conn, row["id"], conv["id"], row["body"], asked, reading, self.ctx.clock.now())
@@ -225,7 +235,7 @@ class ChatService:
 
     def _check_pincode(self, conv: dict, pincode: str, deadline: float):
         try:
-            return self.ctx.courier.check_pincode(conv["tenant_ref"], pincode, deadline)
+            return self.ctx.courier.check_pincode(conv["tenant_ref"], pincode, deadline, conv["id"])
         except CourierDown, NotFound:
             return None
 

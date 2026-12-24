@@ -113,7 +113,7 @@ TEXT = {
     "closed_politely": "I am sorry for the trouble. If you need help with this parcel, reply “talk to a person” and "
     "our team will answer here.",
     # reminder and STOP
-    "reminder": "We are still waiting for your reply about {goods}, shipment number ending {last4}.",
+    "reminder": "A reminder about {goods}, shipment number ending {last4}.",
     "opt_out_done": "Done. We will not message you again.",
     # the chat page itself
     "page_title": "Delivery help",

@@ -61,6 +61,8 @@ def send(
     - a STOP pop-up is waiting for the operator
     - the chat changed hands since `expected_epoch` was read
     - the sender does not run this chat, or the operator overrode a STOP and this is someone else
+    - the same person said STOP in another live chat: nobody writes while its pop-up waits, and after an
+      override the bot never does
     """
     conv = conversations.lock(conn, conversation_id)
     if template_id == STOP_REPLY:
@@ -78,6 +80,10 @@ def send(
         if conv["owner"] != sender and template_id != HOLDING:
             return None
         if conv["stop_override_by"] and conv["stop_override_by"] != sender:
+            return None
+        if conversations.stop_waits_elsewhere(conn, conversation_id):
+            return None
+        if sender == "bot" and conversations.overridden_by(conn, conversation_id):
             return None
     seq = _next_seq(conn, conversation_id)
     conn.execute(

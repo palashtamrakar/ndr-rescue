@@ -61,6 +61,9 @@ class TmsCourier:
     def send_opt_out(self, conversation_id: UUID, deadline: float) -> WriteResult:
         return self.writes.send_opt_out(conversation_id, deadline)
 
+    def recheck(self, write_id: UUID, by: str, deadline: float) -> WriteResult:
+        return self.writes.recheck(write_id, by, deadline)
+
     # ---- joining the app
     def start(self) -> None:
         """Picks up unsettled writes and starts polling. The web service calls it once the database is open."""
@@ -74,6 +77,7 @@ class TmsCourier:
     def job_handlers(self) -> dict[str, JobHandler]:
         return {
             "recover_write": self.writes.recover,
+            "opt_out_send": self.writes.opt_out_job,
             "opt_out_retry": self.writes.retry_opt_out,
             "poll_latest": self.poller.poll_latest,
             "poll_sweep": self.poller.poll_sweep,
