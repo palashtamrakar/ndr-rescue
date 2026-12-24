@@ -2,6 +2,9 @@
 
 from pathlib import Path
 
+import pytest
+
+from console.actions import _result_words
 from core import handoffs
 from core.types import WriteResult
 
@@ -118,6 +121,25 @@ def test_only_a_confirmed_write_reads_as_success(desk, ctx, make_chat, world):
         response = book(desk, cid).json()
         assert response["state"] == state and words in response["message"]
         assert "Done" not in response["message"]
+
+
+# The codes `commit()` gives with "refused" and "rejected", as the courier part lists them.
+REFUSALS = (
+    "cancelled not_current bad_slot past too_late sunday slot_started bad_payload no_landmark BAD_PINCODE "
+    "NOT_SERVICEABLE already_booked returned ndr_closed already_prepaid OPTED_OUT write_open"
+).split()
+
+
+@pytest.mark.parametrize(
+    "state,code",
+    [("refused", c) for c in REFUSALS]
+    + [("rejected", c) for c in ("BAD_PINCODE", "NOT_SERVICEABLE", "OPTED_OUT")],
+)
+def test_every_known_no_is_said_in_words(state, code):
+    message = _result_words(WriteResult(state, code))
+    assert message.startswith("Not sent: " if state == "refused" else "The courier system ")
+    assert message not in (f"Not sent: {code}.", f"The courier system said no ({code}). Nothing changed.")
+    assert ".." not in message and "Done" not in message
 
 
 def test_a_refused_commit_leaves_no_read_back_behind(desk, ctx, make_chat, world, monkeypatch):

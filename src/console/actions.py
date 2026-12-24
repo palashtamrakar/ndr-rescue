@@ -22,10 +22,23 @@ NO_SLOT = {
     "sunday": "There is no delivery on Sunday.",
     "slot_started": "That slot has already started.",
 }
+ADDRESS_NO = {
+    "BAD_PINCODE": "that pincode is not valid",
+    "NOT_SERVICEABLE": "the courier does not deliver to that pincode",
+}
 REFUSED = {
     **NO_SLOT,
+    **ADDRESS_NO,
     "cancelled": "the chat changed hands or the customer opted out",
     "not_current": "a newer action replaced this one",
+    "bad_payload": "something is missing from the form",
+    "no_landmark": "the address needs a landmark",
+    "already_booked": "a re-attempt is already booked",
+    "returned": "this shipment is already going back to the seller",
+    "ndr_closed": "this failed delivery is already closed",
+    "already_prepaid": "this shipment is already paid online",
+    "OPTED_OUT": "the courier system says this customer opted out, so the chat is now closed",
+    "write_open": "another change on this shipment is still being confirmed",
 }
 
 
@@ -135,9 +148,16 @@ def _result_words(result) -> str:
     if result.state == "succeeded":
         return "Done. The courier system confirmed it."
     if result.state == "rejected":
-        return f"The courier system said no ({result.code}). Nothing changed."
+        if result.code == "OPTED_OUT":
+            return "The courier system says this customer opted out. Nothing changed, and the chat is closed."
+        why = ADDRESS_NO.get(result.code)
+        said = f"said no: {why}" if why else f"said no ({result.code})"
+        return f"The courier system {said}. Nothing changed."
     if result.state == "refused":
-        return f"Not sent: {REFUSED.get(result.code, result.code)}."
+        why = REFUSED.get(result.code)
+        if why:  # the slot reasons are whole sentences on the form, so make them the end of this one
+            why = why[0].lower() + why[1:].rstrip(".")
+        return f"Not sent: {why or result.code}."
     if result.code == "mismatch":
         return "Not confirmed: the courier answered with different values. Check the shipment before anything else."
     return "Sent, but not confirmed yet. Do not book again."
