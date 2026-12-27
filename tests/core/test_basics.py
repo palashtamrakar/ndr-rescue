@@ -1,7 +1,7 @@
 import io
 import logging
 from collections import Counter
-from datetime import date
+from datetime import date, time
 from pathlib import Path
 from uuid import uuid4
 
@@ -27,7 +27,9 @@ def test_logs_hide_personal_data():
         raise ValueError("Flat 302, Shanti Apartments 9876543210")
     except ValueError:
         lg.exception("turn failed")
+    lg.error("chat=20261234 write_result op=reattempt")
     text = out.getvalue()
+    assert "chat=20261234 write_result" in text
     for planted in (
         "9876543210",
         "98765 43210",
@@ -42,10 +44,10 @@ def test_logs_hide_personal_data():
     assert "ValueError at test_basics.py" in text
 
 
-def test_settings_name_what_is_missing_and_hide_secrets():
+def test_settings_name_what_is_missing_and_hide_secrets(good_env):
     with pytest.raises(SystemExit, match="APP_SECRET.*TMS_API_KEY"):
         settings.load({"DATABASE_URL": "x"})
-    full = {k: f"value-{k}" for k in settings.REQUIRED}
+    full = good_env
     s = settings.load(
         {**full, "FAKES": "reader, chat", "EVAL_ENABLED": "true", "SLOT_STARTS": "08:00,12:00,16:30"}
     )
@@ -55,10 +57,33 @@ def test_settings_name_what_is_missing_and_hide_secrets():
         and s.fakes == {"reader", "chat"}
         and s.slot_starts["evening"].minute == 30
     )
-    assert "value-TMS_API_KEY" not in repr(s) and "value-APP_SECRET" not in repr(s)
+    assert full["TMS_API_KEY"] not in repr(s) and full["APP_SECRET"] not in repr(s)
     for bad in ({"FAKES": "tms"}, {"READER_MODE": "loud"}):
         with pytest.raises(SystemExit):
             settings.load({**full, **bad})
+
+
+@pytest.mark.parametrize("name, value", [
+    ("REMINDER_MIN", "soon"), ("REMINDER_MIN", "0"), ("HANDOFF_MIN", "nan"), ("STOP_POPUP_S", "-1"),
+    ("TURN_DEADLINE_S", "inf"), ("COST_CHAT_INR", "-2"), ("KEEP_DAYS", "1.5"), ("POLL_ENABLED", "ja"),
+    ("SLOT_STARTS", "17:00,13:00,09:00"), ("SLOT_STARTS", "09:00,13:00"), ("SLOT_STARTS", "nine,ten,eleven"),
+    ("QUIET_HOURS", "21:00"), ("QUIET_HOURS", "21:00-21:00"), ("APP_SECRET", "abc123"), ("OPS_PASSWORD", "1234567"),
+    ("MANAGER_PASSWORD", "a good desk password"), ("DATABASE_URL", "mysql://x"), ("TMS_BASE_URL", "tms.example"),
+])  # fmt: skip
+def test_a_wrong_setting_stops_the_start_and_is_named(good_env, name, value):
+    with pytest.raises(SystemExit, match=name) as stop:
+        settings.load({**good_env, name: value})
+    if name in settings.SHORTEST:
+        assert value not in str(stop.value)
+
+
+def test_quiet_hours_and_fakes_on_a_server(good_env):
+    env = good_env
+    assert settings.load(env).quiet_hours == (time(21), time(8))
+    assert settings.load({**env, "QUIET_HOURS": "22:30-07:00"}).quiet_hours == (time(22, 30), time(7))
+    assert settings.load({**env, "QUIET_HOURS": "off"}).quiet_hours is None
+    with pytest.raises(SystemExit, match="FAKES"):
+        settings.load({**env, "FAKES": "courier", "RENDER": "true"})
 
 
 def test_the_settings_file(tmp_path):
@@ -115,8 +140,8 @@ def test_brands_and_phrases_are_well_formed():
     assert len(reader.PHRASES) >= 30 and len(EVENT_KINDS) == 27
 
 
-def test_ice_servers_are_checked_at_the_start():
-    env = {k: "x" for k in settings.REQUIRED}
+def test_ice_servers_are_checked_at_the_start(good_env):
+    env = good_env
     good = '[{"urls": "turn:relay.test", "username": "u", "credential": "s3cret"}]'
     loaded = settings.load({**env, "ICE_SERVERS": good, "CALLS_ENABLED": "false"})
     assert loaded.ice_servers[0]["urls"] == "turn:relay.test" and not loaded.calls_enabled

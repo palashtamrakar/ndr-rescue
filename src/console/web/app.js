@@ -58,22 +58,92 @@ const S = {
   call: null, ringing: [], // the audio call I am on, and the ones waiting for somebody
 };
 
+const READ_MS = 12000, SEND_MS = 60000; // a booking may wait for the courier system
+
 async function api(path, body) {
   const request = { cache: 'no-store', credentials: 'same-origin' };
+  if (AbortSignal.timeout) request.signal = AbortSignal.timeout(body === undefined ? READ_MS : SEND_MS);
   if (body !== undefined) {
     Object.assign(request, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
   }
-  const response = await fetch(`/ops/api${path}`, request);
-  if (response.status === 401) location.reload();
-  const data = await response.json().catch(() => ({}));
+  let response, data;
+  try {
+    response = await fetch(`/ops/api${path}`, request);
+    data = await response.json().catch((error) => { if (error.name !== 'SyntaxError') throw error; return {}; });
+  } catch {
+    throw new Error(body === undefined ? 'No connection to the server. It is tried again by itself.'
+      : 'No answer from the server. Look at the chat before you try again: it may have worked.');
+  }
+  if (response.status === 401) {
+    keep();
+    location.replace('/ops?again=1'); // the login page says why
+  }
   if (!response.ok) {
     const error = new Error(typeof data.detail === 'string' ? data.detail : 'That did not work. Try again.');
     error.status = response.status;
     throw error;
   }
   return data;
+}
+
+/* ---------- the place in the console ---------- */
+
+// The address holds the page, the chat, the tab and the filters, so a refresh and the back button work. The search
+// text is left out, because it can be a name. Half written answers are kept in this browser tab only.
+function placeNow() {
+  const place = new URLSearchParams();
+  if (S.view !== 'chats') place.set('view', S.view);
+  if (S.selected) place.set('chat', S.selected);
+  if (S.tab !== 'card') place.set('tab', S.tab);
+  if (S.page > 1) place.set('page', S.page);
+  for (const [name, value] of Object.entries(S.filters)) if (value && name !== 'find') place.set(name, value);
+  return `#${place}`;
+}
+
+function setPlace(step) { // `step`: the back button comes back to where we were
+  const now = placeNow();
+  if (S.going || now === (location.hash || '#')) return;
+  history[step ? 'pushState' : 'replaceState'](null, '', `/ops${now}`);
+}
+
+function goTo(hash) {
+  const place = new URLSearchParams(hash.slice(1));
+  S.going = true;
+  const known = [...$('filters').querySelectorAll('select')].map((s) => s.name);
+  S.filters = { find: S.filters.find || '', ...Object.fromEntries([...place].filter(([name]) => known.includes(name))) };
+  for (const select of $('filters').querySelectorAll('select')) {
+    select.value = S.filters[select.name] || '';
+    select.classList.toggle('on', Boolean(S.filters[select.name]));
+  }
+  S.page = Math.max(1, Number.parseInt(place.get('page'), 10) || 1);
+  openTab(['card', 'book', 'timeline'].includes(place.get('tab')) ? place.get('tab') : 'card');
+  const chat = place.get('chat');
+  if (/^[0-9a-f-]{36}$/.test(chat || '')) select(chat);
+  else pane('list');
+  const view = place.get('view');
+  show(view in PAGES ? view : 'chats');
+  S.going = false;
+  setPlace();
+  refreshList();
+}
+
+function keep() {
+  if (S.leaving) return;
+  if (S.selected) S.drafts.set(S.selected, $('reply').value);
+  const drafts = [...S.drafts].filter(([, text]) => text.trim());
+  try {
+    sessionStorage.setItem('desk', JSON.stringify({ name: S.me?.name || S.kept, place: placeNow(), drafts }));
+  } catch { /* private mode: nothing is kept */ }
+}
+
+function comeBack() {
+  let kept = {};
+  try { kept = JSON.parse(sessionStorage.getItem('desk')) || {}; } catch { /* nothing kept */ }
+  S.drafts = new Map(kept.drafts || []);
+  S.kept = kept.name;
+  goTo(location.hash || kept.place || '#');
 }
 
 let toastTimer;
@@ -143,6 +213,11 @@ async function loadList() {
   if (query.toString() !== new URLSearchParams({ ...S.filters, page: S.page }).toString()) return;
   S.options = data.options;
   S.me = data.me;
+  if (S.kept && S.kept !== S.me.name) { // somebody else logged in on this computer
+    S.drafts.clear();
+    $('reply').value = '';
+  }
+  S.kept = null;
   S.page = data.page;
   drawFilters(data.options);
   drawHeader(data);
@@ -197,7 +272,7 @@ function drawList(data) {
   $('filters-open').textContent = used ? `Filters: ${used}` : 'Filters';
   $('filters-open').classList.toggle('on', used > 0);
   $('clear-filters').hidden = !used && !S.filters.find;
-  const waiting = data.chats.filter((c) => c.group < data.groups.length - 1).length; // the last group is not for the desk
+  const waiting = data.need_desk;
   if (!S.selected) {
     $('chat-empty').textContent = waiting
       ? `${waiting === 1 ? '1 chat needs' : `${waiting} chats need`} the desk. Start with the first free case.`
@@ -216,6 +291,7 @@ function drawList(data) {
     rows.push(el('button', {
       type: 'button',
       class: `row ${c.id === S.selected ? 'selected' : ''} ${stop ? 'stop' : ''}`,
+      'aria-current': c.id === S.selected && 'true',
       'data-id': c.id,
       onclick: () => select(c.id),
     },
@@ -268,7 +344,9 @@ function select(id) {
   $('chat-empty').textContent = 'Loading…';
   for (const row of $('list').querySelectorAll('.row')) {
     row.classList.toggle('selected', row.dataset.id === id);
+    row.setAttribute('aria-current', String(row.dataset.id === id));
   }
+  setPlace(true);
   refreshChat();
   if (S.tab === 'timeline') loadTimeline();
 }
@@ -379,10 +457,13 @@ function drawHead(data) {
   }, 'Open the customer page'));
   const path = S.ending;
   const ending = path && el('div', { class: 'actions', role: 'group', 'aria-label': 'What happened?' },
-    el('p', { class: 'ask' }, `${path === '/close' ? 'Close' : 'Hand back'}: what happened?`),
+    el('p', { class: 'ask' }, `${path === '/close' ? 'Close' : 'Hand back'}: what happened?`,
+      c.silent && (path === '/close' ? ' This customer has heard nothing from us yet, and will not if you close.'
+        : ' The bot will now send its first message.')),
     Object.entries(HAPPENED).map(([happened, label]) => button(label, () => {
       S.ending = null;
-      act(path, { ...epoch(), happened }, { '/handback': 'Handed back to the bot.', '/close': 'Case closed.' }[path]);
+      const seen = S.chat.messages.at(-1)?.seq || 0; // the server refuses if the customer has just written more
+      act(path, { ...epoch(), happened, seen }, { '/handback': 'Handed back to the bot.', '/close': 'Case closed.' }[path]);
     })));
   $('chat-head').replaceChildren(
     el('div', { class: 'ways' },
@@ -437,13 +518,15 @@ function drawMessages(data, first) {
   if (!changed('messages', data.messages)) return;
   const box = $('messages');
   const atEnd = first || box.scrollHeight - box.scrollTop - box.clientHeight < 60;
-  box.replaceChildren(...data.messages.map((m) => {
+  const draw = (m) => {
     const who = m.from === 'customer' ? 'Customer' : m.from === 'bot' ? 'Bot' : m.name;
     const under = [];
     const listed = m.buttons.every((label) => label.split(' / ').every((part) => m.text.includes(part)));
     if (!listed) under.push(...m.buttons.map((label) => chip(label))); // the text already names them
     if (m.reading) under.push(el('span', {}, readingText(m.reading)));
-    const wrong = (m.from === 'bot' || m.reading) && (m.flagged ? chip('Marked wrong', 'amber') : el('button', {
+    const wrong = (m.from === 'bot' || m.reading) && (m.flagged ? [chip('Marked wrong', 'amber'), ' ', el('button', {
+      type: 'button', class: 'link', onclick: () => act('/flag', { seq: m.seq, wrong: false }, 'The mark is gone.'),
+    }, 'Take it back')] : el('button', {
       type: 'button', class: 'link wrong', onclick: () => act('/flag', { seq: m.seq }, 'Marked. It is now on the list to check.'),
     }, m.from === 'bot' ? 'Bot got this wrong' : 'Bot read this wrong'));
     return el('li', { class: `msg ${m.from === 'operator' ? 'own' : m.from} ${m.after_override ? 'after-override' : ''}` },
@@ -451,7 +534,18 @@ function drawMessages(data, first) {
         m.after_override && chip('Sent after a STOP', 'red'), wrong),
       el('div', { class: 'body' }, m.text),
       under.length > 0 && el('div', { class: 'under' }, under));
-  }));
+  };
+  // Only what is new is put on the page, so a screen reader reads out new messages and not the whole chat again
+  const items = data.chat.older ? [{ older: data.chat.older }, ...data.messages] : data.messages;
+  if (first) box.replaceChildren();
+  items.forEach((m, n) => {
+    const key = JSON.stringify(m), there = box.children[n];
+    if (there?.key === key) return;
+    const node = m.older ? el('li', { class: 'note' }, `${m.older} older messages are not shown here.`) : draw(m);
+    node.key = key;
+    if (there) there.replaceWith(node); else box.append(node);
+  });
+  while (box.children.length > items.length) box.lastChild.remove();
   if (atEnd) box.scrollTop = box.scrollHeight;
 }
 
@@ -653,7 +747,7 @@ async function loadTimeline() {
     if (e.source === 'ledger') {
       detail = [e.state.replace('_', ' '), `tries ${e.tries}`, `key …${e.key}`,
         `proof: ${e.proof ? e.proof.replaceAll('_', ' ') : 'none'}`, e.code,
-        (e.by || '').replace(/^message:/, 'yes in message ').replace(/^human:/, 'by ')].filter(Boolean).join(', ');
+        (e.by || '').replace(/^message:/, 'yes in message ').replace(/^(human|operator):/, 'by ')].filter(Boolean).join(', ');
     }
     return el('li', { class: e.source },
       el('div', { class: 'meta' }, el('span', {}, when(e.at)), SOURCE[e.source] && chip(SOURCE[e.source], e.source === 'courier' ? 'blue' : ''),
@@ -670,6 +764,7 @@ function drawPopup(data) {
   const wasMine = S.open === c.id;
   S.open = c.mine && !c.opted_out ? c.id : null;
   if (data.stop) {
+    if (S.popup !== c.id) setTimeout(() => $('popup').focus()); // the box, not a button: a key typed now must not answer
     S.popup = c.id;
     S.deadline = performance.now() + data.stop.seconds_left * 1000;
     $('popup').hidden = false;
@@ -699,6 +794,7 @@ function finishPopup(text) {
 }
 
 function closePopup() {
+  if (S.popup && $('popup').contains(document.activeElement)) setTimeout(() => $('reply').focus());
   S.popup = null;
   $('popup').hidden = true;
 }
@@ -714,7 +810,8 @@ function tick() {
 async function answerStop(path, done) {
   const id = S.popup;
   try {
-    await api(`/conversations/${id}${path}`, {});
+    const seen = S.chat && S.chat.chat.id === id ? S.chat.messages.at(-1)?.seq : undefined;
+    await api(`/conversations/${id}${path}`, path === '/stop-override' ? { seen } : {});
     toast(done);
     closePopup();
   } catch (error) {
@@ -967,7 +1064,7 @@ async function loadCheck() {
     const slotPick = el('select', { 'aria-label': 'Slot' }, option('', 'No slot'), data.slots.map((s) => option(s)));
     const fix = el('div', { class: 'actions' }, actPick, dayPick, slotPick, el('button', {
       type: 'button',
-      onclick: () => actPick.value && save({ act: actPick.value, day: dayPick.value || null, slot: slotPick.value || null }),
+      onclick: () => !actPick.value ? toast('Pick what they meant first.', true) : save({ act: actPick.value, day: dayPick.value || null, slot: slotPick.value || null }),
     }, 'Save'));
     return el('li', { class: 'reading' },
       el('div', { class: 'body' }, r.text),
@@ -991,6 +1088,7 @@ let pageTimer;
 
 function show(view) {
   S.view = view;
+  setPlace(true);
   for (const button of document.querySelectorAll('[data-view]')) {
     button.setAttribute('aria-current', button.dataset.view === view ? 'page' : 'false');
   }
@@ -1032,11 +1130,13 @@ $('filters').addEventListener('change', (event) => {
   S.filters[event.target.name] = event.target.value;
   event.target.classList.toggle('on', Boolean(event.target.value));
   S.page = 1;
+  setPlace();
   refreshList();
 });
 $('clear-filters').addEventListener('click', () => {
   S.filters = {};
   S.page = 1;
+  setPlace();
   $('filters').elements.find.value = '';
   for (const select of $('filters').querySelectorAll('select')) {
     select.value = '';
@@ -1044,8 +1144,8 @@ $('clear-filters').addEventListener('click', () => {
   }
   refreshList();
 });
-$('prev').addEventListener('click', () => { S.page -= 1; refreshList(); $('list').scrollTop = 0; });
-$('next').addEventListener('click', () => { S.page += 1; refreshList(); $('list').scrollTop = 0; });
+$('prev').addEventListener('click', () => { S.page -= 1; setPlace(); refreshList(); $('list').scrollTop = 0; });
+$('next').addEventListener('click', () => { S.page += 1; setPlace(); refreshList(); $('list').scrollTop = 0; });
 
 $('composer').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -1064,15 +1164,17 @@ $('reply').addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) $('composer').requestSubmit();
 });
 
+function openTab(name) {
+  S.tab = name;
+  for (const tab of document.querySelectorAll('[data-tab]')) {
+    tab.setAttribute('aria-selected', String(tab.dataset.tab === name));
+    $(`tab-${tab.dataset.tab}`).hidden = tab.dataset.tab !== name;
+  }
+  if (name === 'timeline') loadTimeline();
+  setPlace();
+}
 for (const tab of document.querySelectorAll('[data-tab]')) {
-  tab.addEventListener('click', () => {
-    S.tab = tab.dataset.tab;
-    for (const other of document.querySelectorAll('[data-tab]')) {
-      other.setAttribute('aria-selected', String(other === tab));
-      $(`tab-${other.dataset.tab}`).hidden = other !== tab;
-    }
-    if (S.tab === 'timeline') loadTimeline();
-  });
+  tab.addEventListener('click', () => openTab(tab.dataset.tab));
 }
 $('side-back').addEventListener('click', () => pane('chat'));
 $('timeline-refresh').addEventListener('click', loadTimeline);
@@ -1088,6 +1190,14 @@ $('popup-override').addEventListener('click', () => answerStop('/stop-override',
 $('popup-close').addEventListener('click', closePopup);
 setInterval(tick, 200);
 setInterval(callClock, 500);
-window.addEventListener('pagehide', () => { if (S.call?.answered) endOnServer(S.call, {}); });
+window.addEventListener('pagehide', () => {
+  keep();
+  if (S.call?.answered) endOnServer(S.call, {});
+});
+window.addEventListener('popstate', () => goTo(location.hash));
+document.querySelector('.top form').addEventListener('submit', () => { // logging out on purpose leaves nothing behind
+  S.leaving = true;
+  try { sessionStorage.removeItem('desk'); } catch { /* nothing was kept */ }
+});
 
-refreshList();
+comeBack();

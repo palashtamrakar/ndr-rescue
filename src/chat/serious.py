@@ -73,6 +73,7 @@ IS_IT_REAL = _r(
     rf"^\W*(?:(?:hi|hello|sorry|ok|wait|bro|sir)\W+)*(?:is|are|r|was) (?:this|it|that|u|you|these|they)\b[^.!?\n]{{0,40}}\b{_FAKE}\b",
     rf"\b(?:kya|kahi+n?|idhu|ithu|how do i know|sure)\b[^.!?\n]{{0,40}}\b{_FAKE}\b(?:[^.!?\n]{{0,12}}\?|\W*(?:hai|hain|ho|h)?\W*$)",
     rf"\b{_FAKE}\b(?: \w+){{0,2}} ?(?:\?|ah\b\W*$|aa\b\W*$|or not\b|ya nahi\b|hai kya\b)",
+    r"(?:फ्रॉड|फ्राड|असली|नकली|फर्जी|सच|धोखा)\S* (?:है|हैं|तो नहीं) ?(?:क्या|ना|न)?\W*\?|(?:फ्रॉड|फ्राड|असली|नकली|फर्जी)\S* (?:है|हैं) क्या(?!\w)",
     r"(?:क्या|कहीं)[^.!?।\n]{0,40}(?:फ्रॉड|असली|नकली|फर्जी|सच|धोखा)|(?:உண்மை|மோசடி|ஃப்ராடு|போலி)\S*(?:யா|வா|தானா)\W*$",
 )
 A_HUMAN = _r(r"\b(?:human|person|people|insaan|insan|manush\w*|aadmi|bot|robot)\b", r"इंसान|आदमी|रोबोट|बॉट|மனுஷ|மனித|ஆளா|ரோபோ")
@@ -80,6 +81,18 @@ NOT_SO = _r(
     r"\b(?:no|not|never|don'?t|do not|isn'?t|wasn'?t|without|nothing|if|in case|agar)\b(?: \w+){0,3} (?:damaged?|broken|threat\w*|misbehav\w*"
     r"|stolen|fraud|scam|police|court|legal|open(?:ed)?|missing|deducted|rude)\b"
 )
+
+
+IS_IT_A_BOT = _r(
+    r"^\W*(?:(?:hi|hello|sorry|ok|wait|bro|sir)\W+)*(?:are|r|is) (?:you|u|this|it) (?:an? )?(?:real )?(?:ro|chat)?(?:bot|ai|machine|automated|automatic)\b\W*$"
+    r"|^\W*(?:aap |tum |kya |ye |yeh |neenga |nee |idhu )+(?:ek |oru )?(?:ro|chat)?bot(?:-?aa?)?(?: (?:ho|hai|hain))?(?: kya)?\W*$",
+    r"^\W*(?:क्या )?(?:आप|तुम|यह|ये) (?:एक )?(?:रोबोट|बॉट|मशीन) (?:हैं|है|हो)(?: क्या)?\W*$|^\W*(?:நீங்க|நீங்கள்|இது) (?:ஒரு )?(?:ரோபோ|பாட்|மெஷின்)\S*\W*$",
+)
+
+
+def is_it_a_bot(text: str) -> bool:
+    """Only the question itself. "I want a human, not a bot" asks for a person."""
+    return bool(IS_IT_A_BOT.search(text))
 
 
 def is_it_real(text: str) -> bool:

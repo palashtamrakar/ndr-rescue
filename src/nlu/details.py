@@ -2,6 +2,7 @@
 import re
 import unicodedata
 
+PHONE = re.compile(r"(?<![\d/-])(?:\+?91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}(?!\d)")  # never part of an address
 NUM = re.compile(r"(?<!\d)\d(?:[ \-]?\d){3,}(?!\d)")
 BEFORE = r"near(?: ?by\b| to\b)?|\bnr|opp(?:osite|\.)?|behind|beside|next to|landmark(?: is\b| hai\b)?[: ]*|in front of"  # cue, then the place
 AFTER = r"ke (?:paas|pass|samne|saamne|peeche|bagal(?: me(?:in)?)?)|के (?:पास|सामने|पीछे|बगल में)|அருகில்|பக்கத்தில்|பக்கத்துல|எதிரில்|பின்னால்|(?:ku )?pakk?ath?(?:u)?la|arugil|kitta|(?:ku )?ethir(?:il|la)|ke near"  # place, then the cue
@@ -47,7 +48,26 @@ LABEL = re.compile(
     r"|मकान नंबर(?: और गली)?|வீட்டு எண்|veetu number)\s*(?::|=|\bis\b)\s*",
     re.I,
 )
+STREET = re.compile(  # words that make a line without a number part of the house line, and not a landmark
+    r"\b(?:road|rd|street|str|lane|gali|galli|marg|cross|main|nagar|colony|layout|enclave|avenue|society|apartments?|apts?"
+    r"|residency|residences?|heights|towers?|villas?|complex|chambers|sector|phase|salai|theru|veedhi|puram|mohalla|chawl)\b"
+    r"|रोड|सड़क|गली|नगर|मार्ग|कॉलोनी|कालोनी|अपार्टमेंट|सोसा[इय]टी|मोहल्ला|சாலை|தெரு|ரோடு|நகர்|காலனி|அபார்ட்மெண்ட்|வீதி",
+    re.I,
+)
+SHORT_FORMS = set(  # a full stop after these is not the end of a part: "12 Smt. Indira Marg"
+    "dr st mt mr mrs ms smt shri sri shree sh prof col gen capt maj lt sgt pt ch no nos opp nr rd ave blvd apt apts bldg"
+    " fl flr hno h.no sec ph ext extn jn jr sr govt pvt ltd co dist tal vill po ps dept univ hosp stn mkt ngr soc".split()
+)
+_STOPS = re.compile(r"(\S+?)\.\s")
+OLD_PIN = re.compile(r"\b(?:not|old|purana|purani|wrong|galat|pehle|pazhaya)\b(?: \w+){0,2}\W*$|(?:नहीं|पुराना|பழைய)\W*$", re.I)
+LEFT_OVER = re.compile(r"^(?:(?:or|not|but|old|new|and|ya|aur|purana|naya|ph|phone|mob|mobile|cell|call|contact|no|is|\+)\W*)+$", re.I)
+TAIL = re.compile(r"\s+(?:(?:or|not|but|ph|phone|mob|mobile|cell|call|contact)\W*|\+)+$", re.I)
 FILLER = re.compile(r"^(?:no|sorry|actually|yes|ok|not \d+\w*|nahi|haan|नहीं|हाँ|இல்லை|ஆம்)$", re.I)
+
+
+POLITE = re.compile(  # "please 14 Lake Road": not the name of a house
+    r"^\W*(?:(?:please|pls|plz|plis|kindly|dayavu senju|कृपया|कृपा करके|प्लीज़|प्लीज|தயவு ?செய்து|ப்ளீஸ்|பிளீஸ்)[\s,:.-]+)+", re.I
+)
 
 
 def digits(t):
@@ -57,19 +77,43 @@ def digits(t):
     )
 
 
+def _oh_for_zero(m: re.Match) -> str:
+    return re.sub("[oO]", "0", m[0])
+
+
+def _full_stops(t: str) -> str:
+    """ "Lake Road. Near the park" is two parts, "12 Smt. Indira Marg" is one."""
+
+    def one(m: re.Match) -> str:
+        word = m[1].casefold()
+        letters = re.sub(r"[^\w.]", "", word)
+        initials = re.fullmatch(r"(?:[^\W\d_]\.)*[^\W\d_]", letters)  # "K.R. Road"
+        return m[0] if letters in SHORT_FORMS or initials else f"{m[1]}, "
+
+    return _STOPS.sub(one, t)
+
+
 def extract(text):
     t = re.sub(r"\s*\n\s*", ", ", digits(text).strip())
-    t = re.sub(r"\b(opp|nr|no)\.\s+", r"\1 ", re.sub(r"\s+", " ", t), flags=re.I).strip()
-    out = dict(line1=None, landmark=None, pincode=None, rejected=None, problem=None)
+    t = re.sub(r"\b(opp|nr)\.\s+", r"\1 ", re.sub(r"\s+", " ", t), flags=re.I).strip()
+    t = re.sub(r"\b[1-9oO](?=[\doO]{5}\b)(?=[oO]*\d)[\doO]{5}\b", _oh_for_zero, t)  # "6OOO4O"
+    t = POLITE.sub("", PHONE.sub(" , ", t).strip(" ,"))
+    out = dict(line1=None, landmark=None, pincode=None, rejected=None, problem=None, street=None)
     c = []
     for m in NUM.finditer(t):
-        d = re.sub(r"\D", "", m[0])
+        start, d = m.start(), re.sub(r"\D", "", m[0])
+        behind = re.search(r"[ ]([1-9]\d{2} ?\d{3})$", m[0])
+        if 7 <= len(d) <= 9 and behind:  # "Lake Road 12 600040": a house number and a pincode
+            start, d = start + behind.start(1), behind[1].replace(" ", "")
         cue = bool(
-            re.search(r"pin ?(?:code)?\W*(?:is|hai|no)?\W*$|பின்கோடு\W*$|पिन ?कोड\W*$", t[: m.start()], re.I)
+            re.search(r"pin ?(?:code)?\W*(?:is|hai|no)?\W*$|பின்கோடு\W*$|पिन ?कोड\W*$", t[:start], re.I)
         )
-        c.append((cue, len(d) == 6 and d[0] != "0", d, m))
+        c.append((cue, len(d) == 6 and d[0] != "0", d, (start, m.end())))
     p = [x for x in c if x[1]]
-    short = [x for x in c if not x[1] and (x[0] or len(x[2]) == 5) and len(x[2]) <= 7]
+    # 5 or 7 digits, or 6 that start with 0, are a pincode with a mistake in it. Say so, and keep it out of the street
+    short = [x for x in c if not x[1] and (x[0] or 5 <= len(x[2]) <= 7) and len(x[2]) <= 8]
+    if len({x[2] for x in p}) > 1:  # "not 600040 but 600042"
+        p = [x for x in p if not OLD_PIN.search(re.sub(r"\d", "", t[: x[3][0]]))] or p
     cued = p  # two different valid pincodes: never guess, ask
     if len({x[2] for x in cued}) == 1:
         out["pincode"] = cued[0][2]
@@ -79,12 +123,13 @@ def extract(text):
         out["rejected"] = short[0][2]
         out["problem"] = "bad pincode"
     s = t
-    for x in sorted((x for x in c if x[1] or x in short or len(x[2]) >= 10), key=lambda x: -x[3].start()):
-        s = s[: x[3].start()] + s[x[3].end() :]
+    for x in sorted((x for x in c if x[1] or x in short or len(x[2]) >= 8), key=lambda x: -x[3][0]):
+        s = s[: x[3][0]] + s[x[3][1] :]
     s = re.sub(r"(?:,?\s*)\b(?:pin ?code|pin)\b\W*(?:is|hai|no)?\W*|பின்கோடு|पिन ?कोड", " , ", s, flags=re.I)
     for _ in range(3):
         s = LEAD.sub("", s.strip())
-    P = [q.strip(" .।-:") for q in re.split(r"[,;\n]|(?<!\b\w)(?<!\b(?:dr|st|mt))\.\s", s, flags=re.I)]
+    P = [q.strip(" .।-:") for q in re.split(r"[,;\n]", _full_stops(s + " "))]
+    P = [TAIL.sub("", q).strip(" .।-:+") for q in P if q and not LEFT_OVER.match(q)]
     P = [LABEL.sub("", q) for q in P if q and not FILLER.match(q)]
     keep = []
     for q in P:
@@ -101,5 +146,7 @@ def extract(text):
             keep.append(q)
     line = ", ".join(keep).strip(" ,")
     out["line1"] = line if re.search(r"\d", line) else None
+    if not out["line1"] and STREET.search(line):
+        out["street"] = line  # "Rose Apartments, MG Road": belongs to a house number that came before or comes next
     out["missing"] = [k for k in ("line1", "landmark", "pincode") if not out[k]]
     return out

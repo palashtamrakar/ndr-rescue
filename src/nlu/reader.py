@@ -22,7 +22,7 @@ from pathlib import Path
 
 from core.types import LANGS, Asked, Reading
 
-from . import classifier, details, everyday, validate
+from . import classifier, details, everyday, harmless, validate
 from .language import Language
 from .rules import base
 from .rules import checks as rules
@@ -112,6 +112,40 @@ BUT = re.compile(  # "yes but", and the rest comes in the next message, or never
     r"|\b(?:yes|ok|okay|aama*|aam|aamaa?m|seri|sari)[\s,.]+aana\b",
     re.I,
 )
+NOT_THIS = re.compile(  # "book mat karo", "don't book": a no to what was read back, and nothing else in the message
+    r"^\W*(?:(?:no|nahi|nahin|wait|hold on|ruko|iru|illa|नहीं|रुको|இல்ல|இருங்க)[\s,.!]+)*"
+    r"(?:n|(?:do ?n['’]?o?t|do not) (?:book|do|save|change|return|send|confirm)(?: (?:it|this|that|now|yet))*"
+    r"|(?:(?:book|return|save|wapas|abhi) )?mat (?:karo|karna|kijiye|kar)|(?:book |return |save )?pann?a(?:adh?|dh?|th)e+nga"
+    r"|book panna (?:vendam|venam)|नो|(?:(?:बुक|वापस) )?मत (?:करो|करना|कीजिए)"
+    r"|நோ|(?:(?:புக்|ரிட்டர்ன்) )?பண்ணாதீங்க|புக் பண்ண வேண்டாம்)(?:[\s,.!]+(?:please|pls|ji|sir|abhi|now))*\W*$",
+    re.I,
+)
+MORE_YES = re.compile(  # never a yes to a return: _context looks at that first
+    r"^\W*(?:ji|hn|hnji|sariya iru\w*|(?:enaku|enakku) ok(?:ay)?|samm?adham|जी|यस|(?:हाँ|हां|जी) (?:बुक )?(?:करो|कीजिए|कर दीजिए)"
+    r"|हो जाएगा,? कर दो|சரியா(?:க)? இருக்கு|யெஸ்|எனக்கு ஓகே|முடிச்சிடுங்க|சம்மதம்)(?:[\s,.!]+(?:ji|sir|please|जी))*\W*$",
+    re.I,
+)
+OTHER_TIME = re.compile(  # "I won't be home then", "time badlo": not this slot, and no other one named
+    r"^\W*(?:(?:no|nahi|sorry|ok|illa|नहीं|இல்ல)[\s,.!]+)*(?:(?:please |pls )?(?:change|reschedule)(?: (?:it|the|this|my|time|slot|day|date|delivery))*"
+    r"|(?:i|we) (?:want|need) (?:an?other|some other|a different) (?:day|time|slot|date)"
+    r"|(?:i|we) (?:will not|won['’]?t|can['’]?t|cannot|am not|are not|['’]m not) (?:be )?(?:(?:at )?home|there|available|free)(?: (?:then|that day|at that time))?"
+    r"|(?:that|this|the) (?:time|day|slot|date) (?:does not|doesn['’]?t|is not|isn['’]?t|won['’]?t) (?:suit|work|good|ok|possible|fine)(?: (?:for )?me)?"
+    r"|wrong (?:time|day|slot|date)|not (?:this|that) (?:time|day|slot)"
+    r"|(?:nahi chahiye (?:ye|yeh) (?:time|din)|(?:ye|yeh|is|us) (?:time|din) nahi(?: chahiye)?|(?:time|din|slot) (?:badlo|badal do|change karo|change kar do)|koi aur (?:din|time)|(?:nahi|nhi) ho (?:payega|paega)|theek nahi hai|(?:main |hum )?ghar (?:pe|par) nahi (?:rahunga|rahungi|rahenge|hoon))"
+    r"|(?:indha|andha) (?:time|naal|neram) (?:vendam|venam)|(?:time |neram )?ma+(?:thth|th|tt)unga|(?:naan |naanga )?veetla (?:iruka |irukka )?ma+t+(?:en|om)|(?:idhu |ithu )?(?:enaku )?othu ?varadhu|(?:idhu )?(?:enaku )?ok illa|vera (?:oru )?(?:naal|time)"
+    r"|(?:नहीं चाहिए (?:यह|ये) (?:समय|दिन)|(?:समय|दिन|टाइम) (?:बदलो|बदल दो|बदल दीजिए)|(?:मैं |हम )?घर पर नहीं (?:रहूँगा|रहूंगा|रहूँगी|रहेंगे|हूँ)|कोई और (?:दिन|समय))"
+    r"|(?:(?:இந்த|அந்த) (?:நேரம்|நாள்) வேண்டாம்|(?:நேரம் |நாள் )?மாத்துங்க|(?:நான் |நாங்க )?வீட்டில் இருக்க மாட்ட(?:ேன்|ோம்)|(?:இது )?ஒத்து வராது|வேற (?:ஒரு )?(?:நாள்|நேரம்)))\W*$",
+    re.I,
+)
+A_TIME = re.compile(
+    r"\b(?:time|day|date|slot|home|din|ghar|naal|neram|veetla)\b|समय|टाइम|दिन|घर|நேரம்|நாள்|வீட்ட", re.I
+)
+BRING = re.compile(  # the parcel should come: no yes to a return, and no yes to a payment link
+    r"\b(?:bring|deliver|come|give|keep|le aao|le aana|laa?o|de do|dedo|rakh (?:lo|lunga|lungi|lenge)|aa ?jao"
+    r"|kondu ?va\w*|kudunga|kodunga|kudu)\b|ले आओ|लाओ|दे दो|रख (?:लो|लूँ|लूं|लें)|கொண்டு|குடு|கொடு",
+    re.I,
+)
+SENDS = re.compile(r"\b(?:send|bhej\w*|bhe[jz]iye|anuppu\w*|anupu\w*)\b|भेज|அனுப்பு", re.I)
 SEND_IT = re.compile(r"\b(?:send|bring|deliver|ship|get) (?:it|this|that|the|my)\b|\b(?:le aao|le aana|kondu ?vaa?nga)\b|ले आओ", re.I)
 SPEAK = re.compile(
     r"\b(?:bol\w*|bata\w*|tell|say|speak|sol+u\w*|wait|ruk\w*|but|lekin|par|aana)\b|बोल|बता|रुक|लेकिन|சொல்|ஆனா",
@@ -130,7 +164,7 @@ DONTKNOW = re.compile(
     r"|कुछ (?:नहीं|नही)(?: है)?|(?:எதுவும்|ஒன்றும்) இல்ல\S*)\W*$",
     re.I,
 )
-BUSSTOP = re.compile(r"\bbus[ -]?stop\b", re.I)
+
 NONE = re.compile(
     r"^\W*(?:none|neither)(?: of (?:these|them|those|the (?:two|above)))?\W*$"
     r"|^\W*(?:not (?:these|those|them)|(?:dono|koi(?: bhi)?) (?:nahi|nhi|nahin)|rendum (?:vendam|venam))\W*$"
@@ -183,6 +217,24 @@ def _tokens(t: str) -> list[str]:
     return [x for x in re.split(r"[\s.,!?;:()\"'।#\-]+", details.digits(t).lower()) if x]
 
 
+def _whole_address(text: str) -> bool:
+    """House number, landmark and pincode, and nothing else: "2 Stop Road, near Friday Market, Pune 411001". Its
+    words are names, so "stop" and "Friday" mean nothing here. A part that reads like a wish for silence and holds no
+    word for a street or a place is looked at in the usual way."""
+    if "?" in text or len(text) > 200:
+        return False
+    said, rest = _only_address(text)
+    e = details.extract(said)
+    if rest or not (e["line1"] and e["landmark"] and e["pincode"]) or not re.match(r"\W*(?:\w+\W+){0,4}?\S*\d", e["line1"]):
+        return False
+    return not any(
+        rules.predict(q)["act"] in ("opt_out", "refuse_delivery")
+        for q in re.split(r"[,;\n]|\.\s", said)
+        if q.strip() and not (details.STREET.search(q) or PLACEWORD.search(q) or re.match(r"\W*(?:near|opp|behind)\b", q, re.I))
+    )
+
+
+LAST_STOP = re.compile(r"\S\s+(?<!last )(?<!next )(?<!first )(?<!not )(?<!n't )(?:stop|unsubscribe)\W*$", re.I)
 LETTER = re.compile(r"[^\W\d_]")
 KNOWN_LETTER = re.compile("[A-Za-z\u00c0-\u024f\u0900-\u097f\u0b80-\u0bff]")  # Latin, Hindi and Tamil
 
@@ -294,7 +346,8 @@ def _yes_to_return(m, text: str) -> bool:
         return False
     if m.has("WHY", "WHAT", "WHO", "WHEN", "WHERE", "HOWMUCH", "CHARGE", "NEG", "DONT"):
         return False
-    if not m.has("RETURN") and (SEND_IT.search(text) or m.has("TAKE") or m.has("SEND") and rules.TOME.search(text)):
+    # "Yes, send" says two things here: send it back, or send it to me. Ask once more
+    if not m.has("RETURN") and (SENDS.search(text) or BRING.search(text) or SEND_IT.search(text) or m.has("TAKE", "COME", "DELIVER")):
         return False
     if m.has("TAKE") and any(k.w in SELF for k in m.toks):  # "wapas main le lunga"
         return False
@@ -347,6 +400,7 @@ class Reader:
                 text = ""
             if not isinstance(text, str):
                 return self._nothing("unsure", "bad_text", language)
+            text = harmless.plain(text)
             language = self.language.reply(text[:MAX_CHARS], language)
             if len(text) > MAX_CHARS:
                 return self._nothing("pause", "too_long", language)
@@ -383,16 +437,29 @@ class Reader:
     # ---- the reader
     def _answer(self, text: str, asked: dict, language: str) -> Reading:
         kind = asked.get("kind")
-        clean = BUSSTOP.sub("bus stand", text) if kind == "address" else text
-        clean = _swap(clean)
+        calm = harmless.calm(text)
+        clean = _swap(calm)
         m = base.Msg(clean)
         p = rules.predict(clean)
         c = self.classify(clean)
-        out = self._context(text, clean, m, p, c, asked) if kind else None
+        out = None
+        if harmless.asks_who(text):
+            out = _ok("off_topic", "who_are_you")
+        elif not harmless.threat(text):
+            if _whole_address(text):
+                out = _ok("fix_address", "whole_address")
+            elif kind:
+                out = self._context(text, clean, m, p, c, asked)
+            if out is None and kind != "confirm" and OTHER_TIME.match(text) and A_TIME.search(text):
+                out = _ok("request_slot", "another_time", day="UNCLEAR")
         if out is None:
             out = self._open(clean, m, p, c)
+            if out["status"] not in ("stop", "pause") and harmless.threat(text):
+                out = dict(status="pause", acts=[], why="stop_hint")
             # Asked something, and a short reply of known words with no stop word in it:
             # ask again instead of pausing.
+            if calm != text and out["status"] == "pause" and p["act"] != "opt_out" and not m.all & STOPPISH:
+                out = _unsure("harmless_words")  # what looked like a STOP was "bus stop" or "my phone was off"
             if (
                 kind
                 and out["status"] == "pause"
@@ -422,10 +489,13 @@ class Reader:
                 out = _unsure("not_a_clear_yes")
         if out["acts"] == ["confirm"] and kind == "confirm" and BUT.search(text):
             out = _unsure("yes_with_condition")
-        returning = kind == "confirm" and asked.get("pending", {}).get("act") == "refuse_delivery"
+        pending = asked.get("pending", {}).get("act") if kind == "confirm" else None
+        if out["acts"] == ["confirm"] and pending == "pay_online" and BRING.search(text):
+            out = _unsure("keep_or_return")
+        returning = pending == "refuse_delivery"
         if out["acts"] == ["confirm"] and returning and not _yes_to_return(m, text):
             out = _unsure("keep_or_return")
-        if "opt_out" not in (p["act"], c[0]):
+        if "opt_out" not in (p["act"], c[0]) and out["why"] != "who_are_you" and out["status"] != "pause":
             out = everyday.second_look(clean, m, out, asked, _wants(m)) or out
         # One known word in it, such as "ok", says little. An address is read back, so that may stay.
         if out["status"] in ("ok", "unsure") and "fix_address" not in out["acts"] and _unreadable(text):
@@ -509,9 +579,20 @@ class Reader:
     def _context(self, text, clean, m, p, c, asked) -> dict | None:
         kind = asked["kind"]
         act = p["act"]
-        pend = asked.get("pending", {})
+        pend = asked.get("pending")
+        pend = pend if isinstance(pend, dict) else {}
+        if kind == "confirm" and NOT_THIS.match(text):
+            return _ok("deny", "plain_no")
+        if kind == "confirm" and pend.get("act") not in (None, "refuse_delivery") and MORE_YES.match(text):
+            return _ok("confirm", "plain_yes")
+        if pend.get("act") == "request_slot" and OTHER_TIME.match(text):
+            return _ok("deny", "another_time")
         if act == "opt_out":
             return None
+        if kind in ("slot", "day") and NONE.search(text):
+            return _ok("request_slot", "another_time", day="UNCLEAR") if kind == "slot" else _unsure("none_of_the_days")
+        if kind in ("slot", "day") and EITHER.search(text) and len(m.toks) <= 6 and not m.all & STOPPISH:
+            return _unsure("either_is_fine")
         if kind == "choice":
             options = asked["options"]
             n = self._choice(text, len(options))
@@ -603,13 +684,25 @@ class Reader:
                 )
             if "?" in text and self._yes(m, text.replace("?", ""), pend.get("act")):
                 return _unsure("question_not_yes")
+            if (  # the street, sent after we had read the address back without it
+                pend.get("act") == "fix_address"
+                and c[0] not in ("opt_out", "refuse_delivery", "abuse")
+                and "?" not in text
+                and len(m.toks) <= 8
+                and not ds
+                and not m.has("NEG", "NOWANT", "CANCEL", "DONT", "YES", "RETURN")
+                and any(details.extract(text)[k] for k in ("street", "landmark"))
+            ):
+                return _ok("fix_address", "street")
         if kind == "address":
             miss = asked.get("missing") or ["line1", "landmark", "pincode"]
+            if LAST_STOP.search(clean):  # "..., Pune 411001 stop". Never save it, and never go on as if it was not said
+                return dict(status="pause", acts=[], why="stop_hint")
             said, rest = _only_address(text)
             e = details.extract(said)
             if DONTKNOW.search(text) and not (e["pincode"] or e["line1"]):
                 return _ok("deny", "part_unknown")
-            part = e["pincode"] or e["rejected"] or e["problem"] or e["line1"] or e["landmark"]
+            part = e["pincode"] or e["rejected"] or e["problem"] or e["line1"] or e["landmark"] or e["street"]
             # A misspelt "stop" or a refusal must never be saved as part of an address.
             if re.match(r"\W*(how|what|why|when|who|where)\b", text, re.I):
                 return None
@@ -645,6 +738,7 @@ class Reader:
                     and miss[0] != "pincode"
                     or e["line1"]
                     or e["landmark"]
+                    or e["street"]
                     or "landmark" in miss
                     and "line1" not in miss
                     and not SENTENCE.search(text)
@@ -784,14 +878,15 @@ class Reader:
             ):
                 e.update(line1=None, landmark=None)
                 e[w[0]] = plain or None
+                e["street"] = None
             elif (
                 w
                 and "landmark" in w
                 and "line1" not in w
-                and not (e["pincode"] or e["rejected"] or e["landmark"])
+                and not (e["pincode"] or e["rejected"] or e["landmark"] or e["street"])
             ):
                 e.update(line1=None, landmark=plain or None)
-            address = {k: e[k] for k in ("line1", "landmark", "pincode", "rejected", "problem")}
+            address = {k: e[k] for k in ("line1", "landmark", "pincode", "rejected", "problem", "street")}
             missing += [k for k in w or ("line1", "landmark", "pincode") if not e[k]]
         # Anything that might hold an address or phone number stays on our server.
         ai_allowed = (

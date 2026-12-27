@@ -1,18 +1,23 @@
 """Deletes chats older than KEEP_DAYS, once a day, and the testers' keys that no chat uses any more.
 
 Kept, whatever their age: the override report and the whole of any chat in it, opt-outs (so a STOP is never
-forgotten), and chats with a write that is not settled.
+forgotten), chats with a write that is not settled, and chats that still wait for a person or that a person has.
 """
 
+import logging
 from datetime import datetime, timedelta
 from uuid import uuid4
 
+from core import notes
 from core.context import Context
 from core.secrets import forget_keys
 
+log = logging.getLogger("console")
 OLD_CHATS = """SELECT c.id FROM conversation c WHERE c.created_at < %(cutoff)s
   AND NOT EXISTS (SELECT 1 FROM message m WHERE m.conversation_id = c.id AND m.created_at >= %(cutoff)s)
   AND NOT EXISTS (SELECT 1 FROM event e WHERE e.conversation_id = c.id AND e.at >= %(cutoff)s)
+  AND (c.owner = 'bot' OR c.suppressed)
+  AND NOT EXISTS (SELECT 1 FROM handoff h WHERE h.conversation_id = c.id AND h.closed_at IS NULL)
   AND NOT EXISTS (SELECT 1 FROM stop_override o WHERE o.conversation_id = c.id)
   AND NOT EXISTS (SELECT 1 FROM tms_write w WHERE w.conversation_id = c.id
                   AND w.state IN ('prepared', 'sending', 'unknown', 'needs_human'))
@@ -58,10 +63,15 @@ def purge(ctx: Context) -> datetime:
                 conn.execute(f"DELETE FROM {table} WHERE conversation_id = ANY(%s)", (ids,))
             conn.execute("DELETE FROM conversation WHERE id = ANY(%s)", (ids,))
         conn.execute("DELETE FROM event WHERE conversation_id IS NULL AND at < %s", (cutoff,))
+        # The call counter cleans up after a key at its next call. A key that is not used again has none
+        conn.execute("DELETE FROM api_call WHERE called_at < %s", (now - timedelta(hours=1),))
         conn.execute(
             """DELETE FROM ndr_event e WHERE e.seen_at < %s
                AND NOT EXISTS (SELECT 1 FROM conversation c WHERE c.ndr_event_id = e.id)""",
             (cutoff,),
         )
         forget_keys(conn, before=cutoff)
+        if ids:
+            notes.save(conn, "last_clean_up", str(len(ids)), now)
+    log.info("clean-up: %d chats older than %d days deleted", len(ids), ctx.settings.keep_days)
     return again

@@ -54,7 +54,7 @@ Calls are not recorded. Nobody can ring the customer from here.
 
 ## Teach the bot
 
-- Press **Bot got this wrong** on a message that was a mistake, or **Bot read this wrong** on the customer's message.
+- Press **Bot got this wrong** on a message that was a mistake, or **Bot read this wrong** on the customer's message. Press **Take it back** if you pressed it by mistake.
 - **Check readings** shows messages. Pick what the customer meant and press **Save**. Then you see what the bot understood.
 
 ## If something looks wrong
@@ -63,6 +63,8 @@ Calls are not recorded. Nobody can ring the customer from here.
 |---|---|
 | "Not connected. Retrying…" | Wait. If it stays, tell the person who runs the app |
 | You cannot write or book | The note beside the button says why. Often somebody else has the chat |
+| "The customer has just written" | Read the new message, then close or hand back again |
+| "You were logged out" | Log in with the same name. You go on where you were, with your half-written message |
 | A customer got the wrong slot | Take over and tell the person who runs the app. It is in the [runbook](runbook.md) |
 
 **Managers** log in with the manager password. They also see the **Override report**: every override, with name and time, and the switch that allows overriding.

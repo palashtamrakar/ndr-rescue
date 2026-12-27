@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from html import escape
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import parse_qs
@@ -22,21 +23,23 @@ from console.auth import (
     check_password,
     clean_name,
     client_of,
+    current,
+    end,
     guards,
     is_local,
-    read,
+    known_as,
     same_origin,
     sign,
 )
 from core import calls, events
 from core.context import Context
-from core.types import Op
+from core.types import Op, WholeText
 
 WEB = Path(__file__).parent / "web"
 ASSETS = {"app.js": "text/javascript", "app.css": "text/css", "icon.svg": "image/svg+xml"}
 BODY_MAX = 4096  # the login form
 HEADERS = {
-    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; "
+    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; "
     "base-uri 'none'; form-action 'self'",
     "X-Frame-Options": "DENY",
     "Cache-Control": "no-store",
@@ -53,10 +56,11 @@ class Epoch(BaseModel):
 
 class Ending(Epoch):
     happened: str | None = None  # one of words.HAPPENED
+    seen: int | None = None  # the number of the last message on the operator's page
 
 
 class Message(Epoch):
-    text: str = Field(max_length=20_000)
+    text: WholeText = Field(max_length=20_000)
     sure: bool = False  # the second click after "Are you sure?"
 
 
@@ -74,8 +78,13 @@ class Ended(BaseModel):
     failed: bool = False
 
 
+class Override(BaseModel):
+    seen: int | None = None  # as in Ending
+
+
 class Flag(BaseModel):
     seq: int | None = None
+    wrong: bool = True  # false takes the mark back
 
 
 class Label(BaseModel):
@@ -84,8 +93,10 @@ class Label(BaseModel):
     slot: str | None = None
 
 
-def _page(name: str, status: int = 200, error: str = "", retry: int = 0) -> HTMLResponse:
-    html = (WEB / name).read_text(encoding="utf-8").replace("<!--error-->", error)  # only fixed words go in
+def _page(page: str, status: int = 200, error: str = "", retry: int = 0, name: str = "") -> HTMLResponse:
+    html = (WEB / page).read_text(encoding="utf-8").replace("<!--error-->", error)  # only fixed words go in
+    if name:  # a person who mistyped the password need not type the name again
+        html = html.replace('name="name"', f'name="name" value="{escape(name)}"', 1)
     headers = {**HEADERS, **({"Retry-After": str(retry)} if retry else {})}
     return HTMLResponse(html, status_code=status, headers=headers)
 
@@ -107,7 +118,19 @@ def router(ctx: Context) -> APIRouter:
     # ---- pages and login
     @pages.get("/ops")
     def home(request: Request) -> Response:
-        return _page("app.html" if read(ctx, request.cookies.get(COOKIE)) else "login.html")
+        if current(ctx, request):
+            return _page("app.html")
+        safe = "https" in (request.url.scheme, request.headers.get("x-forwarded-proto"))
+        if not safe and not is_local(request):  # the browser would throw the login away without a word
+            return _page("login.html", error="Open this page with https:// in front. Nobody can log in without it.")
+        said = "You were logged out. Log in again, and you go on where you were."
+        return _page("login.html", error=said if "again" in request.query_params else "")
+
+    @pages.get("/ops/login")
+    @pages.get("/ops/logout")
+    def lost() -> Response:
+        """Somebody opened a form's address by hand, or reloaded after a wrong password."""
+        return RedirectResponse("/ops", status_code=303)
 
     @pages.get("/ops/static/{name}")
     def asset(name: str) -> Response:
@@ -145,9 +168,10 @@ def router(ctx: Context) -> APIRouter:
             return _page("login.html", 422, "Type your name, using letters.")
         role, wait = await run_in_threadpool(try_password, client_of(request), name, password)
         if wait:
-            return _page("login.html", 429, f"Too many wrong passwords. Try again in {wait} seconds.", wait)
+            return _page("login.html", 429, f"Too many wrong passwords. Try again in {wait} seconds.", wait, name)
         if not role:
-            return _page("login.html", 401, "That password is not right.")
+            return _page("login.html", 401, "That password is not right.", name=name)
+        name = await run_in_threadpool(known_as, ctx, name)
         response = RedirectResponse("/ops", status_code=303)
         response.set_cookie(
             COOKIE,
@@ -161,7 +185,11 @@ def router(ctx: Context) -> APIRouter:
         return response
 
     @pages.post("/ops/logout")
-    def logout() -> Response:
+    def logout(request: Request) -> Response:
+        if not same_origin(request):
+            raise HTTPException(403, "This request came from another site.")
+        if current(ctx, request):
+            end(ctx, request.cookies[COOKIE])
         response = RedirectResponse("/ops", status_code=303)
         response.delete_cookie(COOKIE, path="/ops")
         return response
@@ -235,19 +263,19 @@ def router(ctx: Context) -> APIRouter:
 
     @api.post("/conversations/{conversation_id}/handback")
     def hand_back(conversation_id: UUID, body: Ending, session: Who) -> dict:
-        return takeover.hand_back(ctx, session, conversation_id, body.epoch, body.happened)
+        return takeover.hand_back(ctx, session, conversation_id, body.epoch, body.happened, body.seen)
 
     @api.post("/conversations/{conversation_id}/close")
     def close(conversation_id: UUID, body: Ending, session: Who) -> dict:
-        return takeover.close(ctx, session, conversation_id, body.epoch, body.happened)
+        return takeover.close(ctx, session, conversation_id, body.epoch, body.happened, body.seen)
 
     @api.post("/conversations/{conversation_id}/opt-out")
     def opt_out(conversation_id: UUID, session: Who) -> dict:
         return takeover.opt_out(ctx, session, conversation_id)
 
     @api.post("/conversations/{conversation_id}/stop-override")
-    def stop_override(conversation_id: UUID, session: Who) -> dict:
-        return takeover.override_stop(ctx, session, conversation_id)
+    def stop_override(conversation_id: UUID, session: Who, body: Override | None = None) -> dict:
+        return takeover.override_stop(ctx, session, conversation_id, body.seen if body else None)
 
     @api.post("/conversations/{conversation_id}/messages")
     def send_message(conversation_id: UUID, body: Message, session: Who) -> dict:
@@ -263,7 +291,7 @@ def router(ctx: Context) -> APIRouter:
 
     @api.post("/conversations/{conversation_id}/flag")
     def flag(conversation_id: UUID, body: Flag, session: Who) -> dict:
-        return actions.flag(ctx, session, conversation_id, body.seq)
+        return actions.flag(ctx, session, conversation_id, body.seq, body.wrong)
 
     # ---- checking the reader
     @api.get("/readings")

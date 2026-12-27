@@ -67,6 +67,12 @@ def _nothing_open(conn: Connection, conv: dict, closing: bool) -> None:
         raise HTTPException(409, "A write is still being confirmed. Close after its result is known.")
 
 
+def _nothing_new(conn: Connection, conversation_id: UUID, seen: int | None) -> None:
+    """A customer who wrote in the last second must not be closed on, or handed over without a word."""
+    if conversations.wrote_after(conn, conversation_id, seen):
+        raise HTTPException(409, "The customer has just written. Read it first, then try again.")
+
+
 def _said(happened: str | None) -> str:
     if happened not in words.HAPPENED:
         raise HTTPException(422, "Say what happened.")
@@ -83,7 +89,12 @@ def _opt_out(ctx: Context, session: Session, conversation_id: UUID, action: str)
 
 
 def hand_back(
-    ctx: Context, session: Session, conversation_id: UUID, epoch: int, happened: str | None = None
+    ctx: Context,
+    session: Session,
+    conversation_id: UUID,
+    epoch: int,
+    happened: str | None = None,
+    seen: int | None = None,
 ) -> dict:
     """Voids the open read-back and lets the bot carry on. If the bot cannot, the chat stays with the desk. After a STOP override the bot may never message
     this customer again, so handing back opts them out instead."""
@@ -94,9 +105,12 @@ def hand_back(
         if not overridden:
             _nothing_open(conn, conv, closing=False)
             _said(happened)
+            _nothing_new(conn, conversation_id, seen)
             proposals.void_current(conn, conversation_id)
             conversations.update(conn, conversation_id, stop_check=False)  # a person has looked
-            conversations.change_owner(conn, conversation_id, "bot", epoch, ctx.clock.now(), happened=happened)
+            conversations.change_owner(
+                conn, conversation_id, "bot", epoch, ctx.clock.now(), happened=happened, by=session.actor
+            )
     if overridden:
         return _opt_out(ctx, session, conversation_id, "handback_opt_out")
     try:
@@ -110,7 +124,12 @@ def hand_back(
 
 
 def close(
-    ctx: Context, session: Session, conversation_id: UUID, epoch: int, happened: str | None = None
+    ctx: Context,
+    session: Session,
+    conversation_id: UUID,
+    epoch: int,
+    happened: str | None = None,
+    seen: int | None = None,
 ) -> dict:
     """The desk is done. The case leaves the queue and the bot answers if the customer writes again. After a
     STOP override the bot may not, so closing opts the customer out."""
@@ -121,6 +140,7 @@ def close(
         if not overridden:
             _nothing_open(conn, conv, closing=True)
             _said(happened)
+            _nothing_new(conn, conversation_id, seen)
             now = ctx.clock.now()
             proposals.void_current(conn, conversation_id)
             jobs.cancel(conn, conversation_id, ("reminder", "silent_handoff"))
@@ -129,7 +149,9 @@ def close(
             conversations.update(
                 conn, conversation_id, phase=phase, desk_reason=None, stop_check=False, open_question=None
             )
-            conversations.change_owner(conn, conversation_id, "bot", epoch, now, closed=True, happened=happened)
+            conversations.change_owner(
+                conn, conversation_id, "bot", epoch, now, closed=True, happened=happened, by=session.actor
+            )
             events.record(conn, "operator_action", now, conversation_id, actor=session.actor, action="close")
     if overridden:
         return _opt_out(ctx, session, conversation_id, "close_opt_out")
@@ -147,7 +169,7 @@ def opt_out(ctx: Context, session: Session, conversation_id: UUID) -> dict:
     return _opt_out(ctx, session, conversation_id, "opt_out")
 
 
-def override_stop(ctx: Context, session: Session, conversation_id: UUID) -> dict:
+def override_stop(ctx: Context, session: Session, conversation_id: UUID, seen: int | None = None) -> dict:
     with ctx.db.tx() as conn:
         conv = locked_chat(conn, conversation_id)
         if conv["suppressed"]:
@@ -162,6 +184,8 @@ def override_stop(ctx: Context, session: Session, conversation_id: UUID) -> dict
     if late:  # the timer job may be a moment behind: the rule holds all the same
         ctx.chat.opt_out(conversation_id, "timer")
         raise HTTPException(409, "The time was up, so the customer has been opted out.")
-    if not ctx.chat.override_stop(conversation_id, session.actor):
+    if not ctx.chat.override_stop(conversation_id, session.actor, seen):
+        with ctx.db.tx() as conn:
+            _nothing_new(conn, conversation_id, seen)
         raise HTTPException(409, "The pop-up was already answered.")
     return {"ok": True}

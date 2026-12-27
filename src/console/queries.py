@@ -77,7 +77,7 @@ def options(conn: Connection) -> dict:
     return {
         "state": [[p, words.PHASE[p]] for p in PHASES],
         "desk_reason": [[r, words.DESK[r]] for r in DESK_REASONS],
-        "failure_reason": [[r, words.REASON.get(r, r)] for r in reasons],
+        "failure_reason": [[r, words.failure(r)] for r in reasons],
         "brand": [[b, b] for b in brands],
         "language": [[code, words.LANGUAGE[code]] for code in LANGS],
         "mode": [["live", "Live"], ["test", "Test"]],
@@ -94,7 +94,11 @@ def chat_list(
     used = {k: v for k, v in filters.items() if v and k in FILTERS}
     where = " AND ".join(["true", *(FILTERS[k] for k in used)])
     used |= {"me": me, "late": late}
-    total = conn.execute(f"SELECT count(*) AS n {CHATS} WHERE {where}", used).fetchone()["n"]
+    counts = conn.execute(
+        f"SELECT count(*) AS n, count(*) FILTER (WHERE {GROUP_SQL} < {len(GROUPS) - 1}) AS desk {CHATS} WHERE {where}",
+        used,
+    ).fetchone()
+    total = counts["n"]
     pages = max(1, -(-total // PAGE))
     page = min(max(1, page), pages)
     rows = conn.execute(
@@ -128,6 +132,7 @@ def chat_list(
         "alerts": [str(r["id"]) for r in urgent],
         "total": total,
         "page": page,
+        "need_desk": counts["desk"],  # on every page, not only this one
         "pages": pages,
         "groups": list(GROUPS),
         "chats": [
@@ -209,6 +214,8 @@ def why_locked(conn: Connection, conv: dict, session: Session) -> str | None:
         return f"Only {words.person(conv['stop_override_by'])} may write here since their STOP override."
     if conversations.overridden_by(conn, conv["id"]) and not conversations.override_allowed(conn):
         return "This customer said STOP, and overriding is switched off. Close the case to opt them out."
+    if conversations.stop_waits_elsewhere(conn, conv["id"]):
+        return "Locked: this customer said STOP in another chat, and it waits for an answer there."
     return None
 
 
@@ -251,7 +258,7 @@ def _messages(conn: Connection, conversation_id: UUID) -> list[dict]:
     flagged = {
         r["seq"]
         for r in conn.execute(
-            "SELECT (detail->>'seq')::int AS seq FROM event WHERE conversation_id = %s AND kind = 'flagged'",
+            "SELECT (detail->>'seq')::int AS seq FROM event WHERE conversation_id = %s AND kind = 'flagged' AND NOT detail ? 'undone'",
             (conversation_id,),
         )
     }
@@ -402,6 +409,8 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
             "maybe_stop": _maybe_stop(conn, conv),
             "override_by": words.person(overrode) if overrode else None,
             "customer_url": f"/c/{conv['public_token']}",
+            "silent": not messages,  # nobody has written to this customer yet
+            "older": max(0, messages[0]["seq"] - 1) if messages else 0,  # messages that are not on the page
             "unreadable": bool(last and last["why"] == "unreadable"),  # the bot could not go on from here
         },
         "customer": {
@@ -409,12 +418,12 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
             "phone": f"••••{ndr['phone_last4']}" if ndr["phone_last4"] else None,
         },
         "shipment": {
-            "failure_reason": words.REASON.get(ndr["reason_code"], ndr["reason_code"]),
+            "failure_reason": words.failure(ndr["reason_code"]),
             "courier_remark": words.hide_phones(ndr["courier_remark"] or ""),
             "attempt_no": ndr["attempt_no"],
             "attempted_at": ndr["attempted_at"].isoformat(),
             "payment_mode": (conv["shipment"] or {}).get("payment_mode") or ndr["payment_mode"],
-            "cod_amount": ndr["cod_amount"],
+            "cod_amount": (conv["shipment"] or {}).get("cod_amount", ndr["cod_amount"]) or None,
             "item_name": ndr["item_name"],
             "address": {k: address.get(k) or "" for k in ("line1", "landmark", "city", "pincode")},
         },

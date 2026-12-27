@@ -3,8 +3,10 @@
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any, Literal, Protocol, TypedDict, get_args
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol, TypedDict, get_args
 from uuid import UUID
+
+from pydantic import BeforeValidator
 
 if TYPE_CHECKING:
     from fastapi import APIRouter
@@ -51,6 +53,15 @@ EVENT_KINDS = {
 }  # fmt: skip
 
 
+def _whole(value: object) -> object:
+    """A zero byte or half an emoji, which a phone can make by cutting a text: Postgres and JSON refuse both, and the
+    message around it, perhaps a STOP, must still arrive."""
+    return value.replace("\0", "").encode("utf-8", "ignore").decode() if isinstance(value, str) else value
+
+
+WholeText = Annotated[str, BeforeValidator(_whole)]  # for every text that comes from outside
+
+
 # ---- The reader (docs/reader.md). Plain dictionaries.
 class Asked(TypedDict, total=False):
     kind: Literal["choice", "slot", "day", "confirm", "address"]
@@ -90,7 +101,7 @@ class Ndr:
     attempt_no: int = 1
     status: str = "open"  # open | closed
     payment_mode: str = "COD"
-    cod_amount: int = 0
+    cod_amount: int | float = 0  # 0: not known, or nothing to pay
     item_name: str = ""
     customer_name: str = ""
     phone: str = ""  # in memory only. Core stores a hash and the last 4 digits
@@ -112,7 +123,7 @@ class Shipment:
     address: dict
     payment_mode: str  # COD | PREPAID_PENDING | ...
     opted_out: bool
-    cod_amount: int = 0
+    cod_amount: int | float = 0  # 0: not known, or nothing to pay
     next_attempt: dict | None = None  # date, slot
     payment_link: str | None = None
     timeline: list[TimelineEntry] = field(default_factory=list)
@@ -245,10 +256,11 @@ class Courier(Protocol):
 class Chat(Protocol):
     def start(self, conversation_id: UUID) -> TurnResult: ...
     def handle_customer_message(
-        self, conversation_id: UUID, text: str, client_id: str | None = None, deadline: float | None = None
+        self, conversation_id: UUID, text: str, client_id: str | None = None, deadline: float | None = None,
+        seen: int | None = None,
     ) -> TurnResult: ...
     def opt_out(self, conversation_id: UUID, by: str) -> TurnResult: ...
-    def override_stop(self, conversation_id: UUID, by: str) -> bool: ...
+    def override_stop(self, conversation_id: UUID, by: str, seen: int | None = None) -> bool: ...
     def resume(self, conversation_id: UUID) -> None: ...
     def on_write_settled(self, conversation_id: UUID, result: WriteResult) -> None: ...
     def result_words(self, conn: Any, conversation_id: UUID, op: str, body: dict) -> str: ...

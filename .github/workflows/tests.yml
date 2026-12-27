@@ -18,4 +18,5 @@ jobs:
         with: {python-version-file: .python-version, cache: pip}
       - run: pip install -r requirements.txt
       - run: ruff check .
+      - run: python scripts/check_public.py  # without the private folder it still finds keys, passwords and phones
       - run: python -m pytest

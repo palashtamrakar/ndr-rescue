@@ -69,8 +69,8 @@ def test_a_database_from_before_this_check(make_ctx, start, make_chat, wrong):
     assert is_stopped(start(app_secret="new", id_secret="old"), make_chat)
 
 
-def test_the_setting():
-    env = {k: "x" for k in settings.REQUIRED}
+def test_the_setting(good_env):
+    env = good_env
     assert settings.load(env).id_secret is None
     loaded = settings.load({**env, "ID_SECRET": "long random text"})
     assert loaded.id_secret == "long random text" and "long random text" not in repr(loaded)

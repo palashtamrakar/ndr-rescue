@@ -1,5 +1,6 @@
 """The timeline. Holds IDs, codes, dates and counts only: never message text, a phone or an address."""
 
+import logging
 from datetime import datetime
 from uuid import UUID
 
@@ -7,6 +8,10 @@ from psycopg import Connection
 from psycopg.types.json import Jsonb
 
 from core.types import EVENT_KINDS
+
+log = logging.getLogger("chat")
+# Looks alone say nothing about what happened to the customer
+QUIET = {"chat_opened", "labelled", "flagged"}
 
 
 def record(
@@ -33,3 +38,6 @@ def record(
         "INSERT INTO event (conversation_id, awb, kind, actor, detail, at) VALUES (%s, %s, %s, %s, %s, %s)",
         (conversation_id, awb, kind, actor, Jsonb(detail), now),
     )
+    if kind not in QUIET:  # the start of the chat's own number: enough to follow one chat, and private to nobody
+        codes = " ".join(f"{k}={detail[k]}" for k in ("op", "state", "code") if detail.get(k))
+        log.info("chat=%s %s %s", str(conversation_id)[:8], kind, codes)

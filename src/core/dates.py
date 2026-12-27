@@ -51,6 +51,19 @@ def next_slots(now: datetime, n: int = 2, starts: dict[str, time] = SLOT_STARTS)
     return sorted(legal, key=lambda x: (x[0], SLOTS.index(x[1])))
 
 
+def quiet_until(now: datetime, hours: tuple[time, time] | None) -> datetime | None:
+    """At night the app writes to nobody first. The end of these quiet hours in India, or None if it is not night."""
+    if hours is None:
+        return None
+    local, (begins, ends) = now.astimezone(IST), hours
+    at = local.time()
+    night = begins <= at or at < ends if begins > ends else begins <= at < ends
+    if not night:
+        return None
+    morning = datetime.combine(local.date(), ends, IST)
+    return morning if morning > local else morning + timedelta(days=1)
+
+
 def label_en(day: date, slot: str | None = None) -> str:
     """Thursday 24 December, evening. Other languages belong to the chat templates."""
     return f"{day:%A} {day.day} {day:%B}" + (f", {slot}" if slot else "")

@@ -20,13 +20,16 @@ from core.secrets import tenant_key
 from core.types import CourierDown, NotFound, Shipment
 from courier import wire
 from courier.limiter import Limiter
+from courier.network import Transport, ends_at
 
 log = logging.getLogger("courier")
 CALL_S = 3.0  # one call may take this long, from start to finish
 MIN_READ_S = 0.3  # not worth starting a read with less time than this
 READ_TRIES = 4
 DEFAULT_WAIT_S = 5.0  # after a 429 that does not say how long
+LONGEST_WAIT_S = 120.0  # after one that asks for more. A STOP must not wait for hours
 MAX_BYTES = 5_000_000
+KEY_REFUSED = ("UNAUTHORIZED", "HTTP_401", "HTTP_403")
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,12 +48,13 @@ class Client:
         self.ctx, self.limiter = ctx, limiter
         self.http = httpx.Client(
             base_url=ctx.settings.tms_base_url,
-            transport=transport or httpx.HTTPTransport(retries=0),
+            transport=transport or Transport(),
             follow_redirects=False,
             headers={"Accept": "application/json", "User-Agent": "ndr-app"},
         )
         logging.getLogger("httpx").setLevel(logging.WARNING)  # it logs addresses, with the AWB or pincode
         self._keys: dict[str, str] = {}
+        self._works: set[str] = set()  # keys that the TMS accepted at their last call from here
 
     def _key(self, tenant_ref: str) -> str:
         if tenant_ref not in self._keys:
@@ -78,7 +82,7 @@ class Client:
         timeout = timeout or CALL_S
         ends = time.monotonic() + timeout
         try:
-            with self.http.stream(
+            with ends_at(ends), self.http.stream(
                 method,
                 path,
                 params=params,
@@ -91,11 +95,29 @@ class Client:
                     raw += chunk
                     if time.monotonic() > ends or len(raw) > MAX_BYTES:
                         return Reply("unsure", "timeout")
-                return self._judge(r, raw)
+                reply = self._judge(r, raw)
         except httpx.TimeoutException:
             return Reply("unsure", "timeout")
         except httpx.HTTPError, httpx.StreamError, OSError:
             return Reply("unsure", "no_connection")
+        self._note_key(tenant_ref, reply)
+        return reply
+
+    def _note_key(self, tenant_ref: str, reply: Reply) -> None:
+        """Saves since when the TMS refuses this key, for the console. Written only when it changes."""
+        if reply.code in KEY_REFUSED:
+            self._works.discard(tenant_ref)
+            with self.ctx.db.tx() as conn:
+                conn.execute(
+                    "UPDATE tenant SET refused_at = %s WHERE ref = %s AND refused_at IS NULL",
+                    (self.ctx.clock.now(), tenant_ref),
+                )
+        elif reply.kind == "ok" and tenant_ref not in self._works:
+            with self.ctx.db.tx() as conn:
+                conn.execute(
+                    "UPDATE tenant SET refused_at = NULL WHERE ref = %s AND refused_at IS NOT NULL", (tenant_ref,)
+                )
+            self._works.add(tenant_ref)
 
     def _judge(self, r: httpx.Response, raw: bytes) -> Reply:
         try:
@@ -111,17 +133,17 @@ class Client:
         return Reply("unsure", f"http_{r.status_code}")
 
     def _retry_after(self, value: str | None) -> float:
-        """Seconds or an HTTP date."""
+        """Seconds or an HTTP date, and never more than LONGEST_WAIT_S."""
         try:
-            return max(0.0, float(value or ""))
+            wait = float(value or "")
         except ValueError:
-            pass
-        try:
-            at = parsedate_to_datetime(value or "")
-            at = at if at.tzinfo else at.replace(tzinfo=UTC)
-            return max(0.0, (at - self.ctx.clock.now()).total_seconds())
-        except TypeError, ValueError:
-            return DEFAULT_WAIT_S
+            try:
+                at = parsedate_to_datetime(value or "")
+                at = at if at.tzinfo else at.replace(tzinfo=UTC)
+                wait = (at - self.ctx.clock.now()).total_seconds()
+            except TypeError, ValueError, OverflowError:
+                return DEFAULT_WAIT_S
+        return DEFAULT_WAIT_S if wait != wait else min(LONGEST_WAIT_S, max(0.0, wait))  # `!=`: "nan" is no number
 
     def read[T](
         self,
@@ -142,10 +164,10 @@ class Client:
             if reply.kind == "ok":
                 try:
                     return parse(reply.data)
-                except KeyError, TypeError, ValueError, AttributeError:
+                except KeyError, TypeError, ValueError, AttributeError, OverflowError:
                     reply = Reply("unsure", "unreadable")
             if reply.kind == "refused":
-                if reply.code in ("UNAUTHORIZED", "HTTP_401", "HTTP_403"):
+                if reply.code in KEY_REFUSED:
                     raise NotFound("key")
                 if reply.code in ("NOT_FOUND", "HTTP_404"):
                     raise NotFound("awb")

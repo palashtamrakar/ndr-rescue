@@ -158,3 +158,29 @@ def test_the_amount_on_the_slip_reads_well_in_every_language(web, ctx, chat, lan
         and r["number"]
         and r["state"]["text"]
     )
+
+
+def test_a_wrong_link_gets_a_page_and_not_code(web, chat):
+    r = web.get("/c/" + "x" * 32)
+    assert r.status_code == 404 and "text/html" in r.headers["content-type"] and "<h1" in r.text
+    token = chat().row["public_token"]
+    mail = web.get(f"/c/{token}.", follow_redirects=False)  # a mail program takes the full stop into the link
+    assert mail.is_redirect and mail.headers["location"].endswith(token)
+
+
+def test_the_page_says_when_the_chat_is_closed(web, chat):
+    c = chat()
+    url = f"/api/chat/{c.row['public_token']}/messages"
+    assert web.get(url).json()["closed"] is False
+    web.post(url, json={"text": "stop", "client_id": "a"})
+    assert web.get(url).json()["closed"] is True
+
+
+def test_a_number_means_the_list_that_was_on_the_screen(web, ctx, chat):
+    """The bot sent a new list while the customer pressed a number of the old one."""
+    c = chat()
+    url = f"/api/chat/{c.row['public_token']}/messages"
+    old = web.get(url).json()["messages"][-1]["seq"]
+    web.post(url, json={"text": "2", "client_id": "a", "seen": old})
+    web.post(url, json={"text": "1", "client_id": "b", "seen": old})
+    assert ctx.courier.writes == []

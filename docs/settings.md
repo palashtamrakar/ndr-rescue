@@ -8,14 +8,14 @@
 
 ## Must be filled in
 
-The app does not start without them, and names the ones that are missing.
+The app does not start without them, and names the ones that are missing. Passwords need at least 8 characters, `HOOK_SECRET` 12 and `APP_SECRET` 32.
 
 | Setting | What it is | When to change it |
 |---|---|---|
 | `DATABASE_URL` | The Postgres address | For a new or a test database |
 | `APP_SECRET` | Long random text. It encrypts courier keys, signs logins, and turns phone numbers into the codes that remember a STOP | **Not without reading the [runbook](runbook.md#two-settings-you-must-not-just-change).** The app does not start with a new one until `ID_SECRET` holds the old one |
 | `OPS_PASSWORD` | The desk's shared password | When somebody leaves the desk. It logs all operators out |
-| `MANAGER_PASSWORD` | Opens the override report and its switch. It must differ from `OPS_PASSWORD`, or nobody is a manager | When a manager leaves. It logs all managers out |
+| `MANAGER_PASSWORD` | Opens the override report and its switch. It must differ from `OPS_PASSWORD`, or the app does not start | When a manager leaves. It logs all managers out |
 | `HOOK_SECRET` | Random text at the end of the webhook address, `/hooks/tms/...` | If the address got out. Give the courier the new one |
 | `TMS_BASE_URL` | The address of the TMS | To use the fake one: `http://127.0.0.1:8020` |
 | `TMS_API_KEY` | Our key for the TMS | **Not without reading the [runbook](runbook.md#two-settings-you-must-not-just-change).** Open chats go on with the old key |
@@ -24,13 +24,13 @@ The app does not start without them, and names the ones that are missing.
 
 ## Switches
 
-`1`, `true`, `yes` and `on` mean on. **Anything else means off**, also a typing mistake. An empty value means the default.
+`1`, `true`, `yes` and `on` mean on. `0`, `false`, `no` and `off` mean off. With anything else the app does not start. An empty value means the default.
 
 | Setting | Default | What it does | When to change it |
 |---|---|---|---|
 | `POLL_ENABLED` | `false` | Looks for new failed deliveries with `TMS_API_KEY`, and starts chats | On, for real work and for the demo |
 | `EVAL_ENABLED` | `false` | Opens the two [test routes](test-routes.md) | On, only while somebody tests. Off before real customers |
-| `JOBS_ENABLED` | `true` | Runs all timed work: first messages, reminders, polling, and finishing changes that are not confirmed | Off, only for a short time in an emergency |
+| `JOBS_ENABLED` | `true` | Runs all timed work: first messages, reminders, polling, and finishing changes that are not confirmed. A STOP that waits for its pop-up is carried out even when this is off | Off, only for a short time in an emergency |
 | `CALLS_ENABLED` | `true` | Shows **Call us** on the customer's page | Off, if nobody can answer or calls do not connect |
 
 ## How the bot behaves
@@ -40,6 +40,7 @@ The app does not start without them, and names the ones that are missing.
 | `READER_MODE` | `normal` | `ask_only`: the bot acts only on picked numbers. STOP still works | If the reader misreads people |
 | `REMINDER_MIN` | `45` | Minutes of silence before the one reminder | If the client wants another time |
 | `HANDOFF_MIN` | `45` | Minutes of silence after the reminder before the desk gets the chat | The same |
+| `QUIET_HOURS` | `21:00-08:00` | India time in which the bot sends no first message and no reminder. They go out in the morning. Answers go out at once, at any hour. `off`: at any hour | When the client or their legal team wants other hours |
 | `DESK_OVERDUE_MIN` | `60` | Minutes until a desk case that nobody has taken, or a customer whose operator does not answer, counts as overdue. A guess of ours | When the client says how fast the desk must be |
 | `SLOT_STARTS` | `09:00,13:00,17:00` | India time at which morning, afternoon and evening start. A slot that has started cannot be booked | When the client confirms the real hours. Always give three |
 | `OPT_OUT_SCOPE` | `person` | A STOP covers all of a person's parcels. `shipment`: only that one. Test-route chats always use `shipment` | Only if the client's legal team agrees |
@@ -61,8 +62,8 @@ The app does not start without them, and names the ones that are missing.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `FAKES` | empty | Which parts are replaced by a test double: any of `reader,courier,chat,console`. `/healthz` shows them. **Always empty in real use** |
-| `APP_VERSION` | `dev` | Shown on `/healthz`, first 12 characters. On Render, `RENDER_GIT_COMMIT` is used instead, and Render sets that itself |
+| `FAKES` | empty | Which parts are replaced by a test double: any of `reader,courier,chat,console`. `/healthz` shows them, and the log warns. **Always empty in real use.** On Render the app does not start with it |
+| `APP_VERSION` | `dev` | Shown to the desk on the **Numbers** page, first 12 characters. On Render, `RENDER_GIT_COMMIT` is used instead, and Render sets that itself |
 
 Two more are read by tools, not by the app:
 
@@ -75,8 +76,6 @@ Two more are read by tools, not by the app:
 
 | Setting | What happens |
 |---|---|
-| `READER_MODE`, `OPT_OUT_SCOPE`, `AI_FALLBACK`, `FAKES`, `ICE_SERVERS` | The app does not start, and says what it accepts |
+| Any setting that is misspelt, too short or out of range | The app does not start. One line names the setting and says what it accepts |
 | `ID_SECRET`, or `APP_SECRET` without it | The app does not start if the database was made with another one |
-| `SLOT_STARTS`, and every number | The app does not start and shows a Python error, such as `could not convert string to float` |
-| Any switch | It counts as off, with no warning |
-| `SLOT_STARTS` in the wrong order | **No warning.** Check it by eye |
+| A wrong but possible value, such as another courier's address | **No warning.** Check it by eye |

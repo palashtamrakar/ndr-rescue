@@ -6,7 +6,7 @@ services:
     region: singapore
     plan: starter
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn core.app:create_app --factory --app-dir src --host 0.0.0.0 --port $PORT --workers 1 --no-access-log
+    startCommand: uvicorn core.app:create_app --factory --app-dir src --host 0.0.0.0 --port $PORT --workers 1 --no-access-log --no-proxy-headers --timeout-graceful-shutdown 20
     healthCheckPath: /healthz
     autoDeploy: false
     envVars:

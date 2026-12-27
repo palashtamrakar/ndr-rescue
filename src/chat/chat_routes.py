@@ -1,14 +1,16 @@
 """The customer's web chat: one page, its messages and its audio calls. The token in the address is the only key."""
 
+import re
 from pathlib import Path
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from chat import slip, templates
 from core import calls, conversations
+from core.types import WholeText
 
 WEB = Path(__file__).parent / "web"
 FILES = {"chat.css": "text/css", "chat.js": "text/javascript"}
@@ -18,13 +20,14 @@ HEADERS = {
     "img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
 }
 NO_STORE = {"Cache-Control": "no-store"}
-PAGE_TEXT = ("page_title", "page_type", "page_send", "page_failed", "page_call", "page_call_wait", "page_call_on",
+PAGE_TEXT = ("page_title", "page_type", "page_send", "page_failed", "page_offline", "page_closed", "page_call", "page_call_wait", "page_call_on",
              "page_call_end", "page_call_missed", "page_call_over", "page_call_mic", "page_call_failed", "page_team", "safety")  # fmt: skip
 
 
 class Say(BaseModel):
-    text: str = Field(min_length=1)
+    text: WholeText = Field(min_length=1)
     client_id: str | None = Field(default=None, max_length=64, pattern=r"^[\w-]+$")
+    seen: int | None = Field(default=None, ge=0, le=2**31 - 1)  # the newest message the page showed
 
 
 class Offer(BaseModel):
@@ -45,9 +48,17 @@ def build(ctx) -> APIRouter:
             raise HTTPException(404, "this chat does not exist")
         return conv
 
+    @router.get("/c")
+    @router.get("/c/")
     @router.get("/c/{token}")
-    def page(token: str) -> FileResponse:
-        chat_of(token)
+    def page(token: str = "") -> Response:
+        try:
+            chat_of(token)
+        except HTTPException:
+            whole = re.sub(r"[^\w-]+$", "", token)  # a full stop or a bracket that came along when it was copied
+            if whole != token:
+                return RedirectResponse(f"/c/{whole}", headers=HEADERS)
+            return FileResponse(WEB / "gone.html", 404, media_type="text/html", headers=HEADERS)
         return FileResponse(WEB / "chat.html", media_type="text/html", headers=HEADERS)
 
     @router.get("/chat-web/{name}")
@@ -74,6 +85,7 @@ def build(ctx) -> APIRouter:
             "language": conv["language"],
             "text": {name.removeprefix("page_"): text[name] for name in PAGE_TEXT},
             "call": {"servers": ctx.settings.ice_servers} if may_call else None,
+            "closed": conv["suppressed"],  # after a STOP nobody answers, so the page says so
         }
         return JSONResponse(body, headers=NO_STORE)
 
@@ -82,7 +94,7 @@ def build(ctx) -> APIRouter:
         conv = chat_of(token)
         if not say.text.strip():
             raise HTTPException(422, "empty message")
-        ctx.chat.handle_customer_message(conv["id"], say.text, say.client_id)
+        ctx.chat.handle_customer_message(conv["id"], say.text, say.client_id, seen=say.seen)
         return JSONResponse({"ok": True}, headers=NO_STORE)
 
     @router.post("/api/chat/{token}/call")

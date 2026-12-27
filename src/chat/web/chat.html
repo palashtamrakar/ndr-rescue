@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/chat-web/chat.css">
 </head>
 <body>
+  <noscript>This chat needs JavaScript. / इस चैट के लिए JavaScript चालू करें। / இந்த சாட்டுக்கு JavaScript தேவை.</noscript>
   <header class="top">
     <strong class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2 2h10.5a10 10 0 0 1 0 20H2zM6 10.4v3.2h6v3.1l5.4-4.7L12 7.3v3.1z"/></svg>Dellivery</strong>
     <h1 id="title">Delivery help</h1>
@@ -35,7 +36,8 @@
       </section>
     </div>
     <section class="chat">
-      <main id="scroll" tabindex="-1">
+      <p id="offline" class="note" role="status" hidden></p>
+      <main id="scroll" tabindex="0" aria-label="Messages">
         <ol id="log" role="log" aria-live="polite"></ol>
         <div id="typing" class="msg" hidden><i></i><i></i><i></i></div>
       </main>
@@ -43,10 +45,11 @@
         <textarea id="box" rows="1" maxlength="2000" enterkeyhint="send" placeholder="Type a message" aria-label="Type a message"></textarea>
         <button id="send" class="primary" type="submit" disabled>Send</button>
       </form>
+      <p id="closed" class="note" role="status" hidden></p>
       <p id="safety"></p>
     </section>
   </div>
-  <noscript>This chat needs JavaScript.</noscript>
+
   <script src="/call.js"></script>
   <script src="/chat-web/chat.js"></script>
 </body>

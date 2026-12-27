@@ -140,10 +140,10 @@ def test_after_a_refused_change_the_customer_can_still_book(customer):  # P10
     assert c.wrote() == [("REATTEMPT_SCHEDULED", "2026-12-25 morning")]
 
 
-def test_who_asked_for_a_person_waits_for_one(customer):  # P10: changing this needs the client's yes
+def test_who_asked_for_a_person_is_still_helped(customer):  # P10: decided on 26 December
     c = customer()
     c.say("talk to a person", "tomorrow evening")
-    assert "Our team has your message" in c.heard and c.say("tomorrow evening") == "" and c.wrote() == []
+    assert "Shall I book it?" in c.heard and c.row["desk_reason"] == "asked_human" and c.wrote() == []
 
 
 @pytest.mark.parametrize(

@@ -123,7 +123,7 @@ def test_all_four_fixes(desk, ctx, make_chat):
 
 def test_only_a_confirmed_write_reads_as_success(desk, ctx, make_chat, world):
     for result, state, words in (
-        (WriteResult("rejected", "BAD_DATE"), "rejected", "said no (BAD_DATE)"),
+        (WriteResult("rejected", "BAD_DATE"), "rejected", "said no: it does not deliver on that day"),
         (WriteResult("unknown"), "unknown", "not confirmed yet"),
         (WriteResult("unknown", "mismatch"), "unknown", "different values"),
     ):

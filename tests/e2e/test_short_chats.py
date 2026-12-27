@@ -90,7 +90,7 @@ OPEN = {
     "address is right": "no answer for it yet, see C2 in the notes",
     "moved house": "the two readers disagree",
     "who sent it": "P19: questions have no answers of their own yet",
-    "why not delivered": "P19",
+
     "will they call": "P19",
     "yes, and a wish": "P20: only a plain yes books",
     "asks for a person": "P21: no promised time from the client yet",

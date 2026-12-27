@@ -25,10 +25,12 @@ class FakeChat:
             conversations.update(conn, conversation_id, phase="AWAITING_CUSTOMER", first_contact_at=now)
         return TurnResult([sent] if sent else [], "AWAITING_CUSTOMER", "answered")
 
-    def handle_customer_message(self, conversation_id, text, client_id=None, deadline=None) -> TurnResult:
+    def handle_customer_message(
+        self, conversation_id, text, client_id=None, deadline=None, seen=None
+    ) -> TurnResult:
         now, read = self.ctx.clock.now(), self.ctx.reader.read(text)
         with self.ctx.db.tx() as conn:
-            _, new = messages.save_customer(conn, conversation_id, text, now, client_id)
+            _, new = messages.save_customer(conn, conversation_id, text, now, client_id, seen=seen)
             conv = conversations.get(conn, conversation_id)
             if not new or conv["suppressed"]:
                 return TurnResult([], conv["phase"])
@@ -52,9 +54,9 @@ class FakeChat:
         self.ctx.courier.send_opt_out(conversation_id, 0)
         return TurnResult([sent] if sent else [], "OPTED_OUT", "opted_out")
 
-    def override_stop(self, conversation_id, by) -> bool:
+    def override_stop(self, conversation_id, by, seen=None) -> bool:
         with self.ctx.db.tx() as conn:
-            return conversations.override_stop(conn, conversation_id, by, self.ctx.clock.now())
+            return conversations.override_stop(conn, conversation_id, by, self.ctx.clock.now(), seen)
 
     def resume(self, conversation_id) -> None:
         with self.ctx.db.tx() as conn:

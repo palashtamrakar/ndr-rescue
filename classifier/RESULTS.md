@@ -19,6 +19,12 @@ these are no longer untouched test sets.
   of 53. A named date is no longer replaced by the day we asked about, and "Thank you" on its own is no longer
   taken for a yes when nothing is there to confirm.
 
+### Phrases that only look like a STOP, 27 December
+
+`src/nlu/harmless.py` takes phrases such as "bus stop" or "my phone was off" out of the way before the two readers
+look. The model did not change. All pinned counts stay the same but one: 304 instead of 305 real yes replies are
+accepted for a return. The one that is lost is not taken as a yes.
+
 ### A yes to a return, 26 December
 
 A return cannot be taken back, so a yes to "Return it to the seller?" now has its own, stricter check (`_yes_to_return`

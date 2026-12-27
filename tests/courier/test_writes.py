@@ -323,8 +323,33 @@ def test_a_no_after_a_lost_yes_is_checked(world):
     other, _ = world.chat()
     world.tms.fail("lose_request", on="reattempt")
     world.tms.fail("refuse", on="reattempt")
-    got = world.book(other)
-    assert (got.state, got.code) == ("rejected", "BAD_DATE")
+    assert world.book(other).state == "unknown"  # the first try may still arrive, so nobody is told "no" yet
+    with pytest.raises(proposals.WriteInProgress):
+        world.propose(other)
+    world.tms.fail("refuse", on="reattempt", times=None)
+    while world.row("tms_write", conversation_id=other)["state"] == "unknown":
+        world.run_jobs(seconds=30)
+    row = world.row("tms_write", conversation_id=other)
+    assert (row["state"], row["error_code"]) == ("rejected", "BAD_DATE")
+    assert world.ctx.clock.now() - row["created_at"] >= timedelta(minutes=2)
+
+
+def test_a_first_try_that_arrives_after_the_no_is_still_found(world):
+    """The first try is on its way for a minute. The second gets a no. "Nothing was changed" would be wrong."""
+    cid, awb = world.chat()
+    world.tms.fail("late", on="reattempt")
+    world.tms.fail("refuse", on="reattempt")
+    assert world.book(cid).state == "unknown" and world.tms.bookings(awb) == []
+    assert world.tms.deliver_late() == 1
+    world.run_jobs(seconds=30)
+    assert world.row("tms_write")["state"] == "succeeded" and len(world.tms.bookings(awb)) == 1
+
+
+def test_a_no_that_every_try_gets_is_final_at_once(world):
+    cid, _ = world.chat()
+    world.tms.fail("lose_request", on="address")
+    world.tms.fail("refuse", on="address", code="NOT_SERVICEABLE")
+    assert (got := world.book(cid, "address")).state == "rejected" and got.code == "NOT_SERVICEABLE"
 
 
 # ---- STOP and takeover
@@ -336,11 +361,24 @@ def test_stop_or_takeover_before_the_first_send(world):
             world.row("conversation", id=cid)["owner_epoch"] or act(cid)
         )
         got = world.commit(p)
-        assert (got.state, got.code) == ("refused", "cancelled")
+        assert (got.state, got.code) == ("refused", "cancelled" if act == world.stop else "taken_over")
         assert world.tms.bookings(awb) == [] and world.keys() == []
         assert world.row("conversation", id=cid)["phase"] != "WRITING"
         assert world.row("proposal", conversation_id=cid)["status"] == "void"
         world.tms.on_call = None
+
+
+def test_who_takes_the_chat_can_book_at_once(world):
+    """The courier was down, so the customer's yes is saved but was never sent. The operator decides again."""
+    cid, awb = world.chat()
+    world.tms.fail("lose_request", on="read", times=None)
+    assert world.book(cid).state == "unknown" and world.row("tms_write")["state"] == "prepared"
+    world.tms.heal()
+    world.take_over(cid)
+    old = world.row("tms_write")
+    assert (old["state"], old["error_code"]) == ("cancelled", "taken_over")
+    assert world.commit(world.propose(cid, source="operator"), epoch=1, by="operator:Fatima").state == "succeeded"
+    assert world.run_jobs(minutes=15) >= 0 and len(world.tms.bookings(awb)) == 1
 
 
 def test_an_old_epoch_or_an_open_stop_popup_is_refused(world, clock):

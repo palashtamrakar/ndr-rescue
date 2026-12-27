@@ -4,6 +4,8 @@ from datetime import timedelta
 
 import pytest
 
+from chat import engine
+from core import messages
 from core.types import NotFound, WriteResult
 
 
@@ -97,10 +99,116 @@ def test_a_reminder_never_offers_a_slot_that_has_passed(chat, ctx):
 
 
 # ---- First contact
-def test_a_fresh_first_attempt_is_messaged_without_a_read(chat, ctx):
+def test_a_fresh_first_attempt_waits_ten_minutes_for_its_read_at_most(chat, ctx):
     c = chat(start=False)
     ctx.courier.down = True
-    assert c.wait() == 1 and len(c.sent()) == 1
+    c.wait()
+    assert c.sent() == []
+    for _ in range(9):
+        c.wait(minutes=1)
+    assert c.sent() == []
+    c.wait(minutes=1)
+    assert len(c.sent()) == 1 and c.row["shipment"] is None
+
+
+@pytest.mark.parametrize("known", ["opted_out", "booked", "delivered"])
+def test_a_fresh_first_attempt_that_is_settled_gets_no_message(chat, ctx, clock, known):
+    c = chat(start=False)
+    ship = ctx.courier.shipments[c.row["awb"]]
+    ship.update({"opted_out": True} if known == "opted_out" else {})
+    if known == "booked":
+        ctx.courier._apply(c.row["awb"], "reattempt", {"date": "2026-12-24", "slot": "evening"}, clock.now())
+    if known == "delivered":
+        ship["status"] = "DELIVERED"
+    c.wait()
+    phase = {"opted_out": "OPTED_OUT", "booked": "BOOKED", "delivered": "CLOSED_POLITELY"}[known]
+    assert c.sent() == [] and c.row["phase"] == phase
+    if known == "delivered":
+        assert "nothing to fix" in c.text("hello") and c.writes() == []
+
+
+@pytest.mark.parametrize("at", ["before the reminder", "before the desk"])
+@pytest.mark.parametrize("known", ["opted_out", "delivered", "returned"])
+def test_a_parcel_settled_meanwhile_gets_no_reminder_and_no_case(chat, ctx, at, known):
+    c = chat()
+    if at == "before the desk":
+        c.wait(minutes=45)
+    n, ship = len(c.sent()), ctx.courier.shipments[c.row["awb"]]
+    ship["opted_out"] = known == "opted_out"
+    ship["status"] = {"delivered": "DELIVERED", "returned": "RTO_INITIATED"}.get(known, "NDR")
+    c.wait(minutes=45), c.wait(hours=3)
+    assert len(c.sent()) == n and c.row["desk_reason"] is None
+    want = {"opted_out": "OPTED_OUT", "delivered": "CLOSED_POLITELY", "returned": "RETURNING"}
+    assert c.row["phase"] == want[known]
+
+
+def test_an_old_next_delivery_does_not_make_a_failed_parcel_booked(chat, ctx):
+    """The parcel was booked once and failed again: the courier may still show the old day."""
+    c = chat(start=False, attempt_no=2)
+    ctx.courier.shipments[c.row["awb"]]["next_attempt"] = {"date": "2026-12-22", "slot": "evening"}
+    c.wait()
+    assert len(c.sent()) == 1 and c.row["phase"] == "AWAITING_CUSTOMER"
+
+
+def test_no_reminder_while_the_parcel_cannot_be_read_and_then_a_person(chat, ctx):
+    c = chat()
+    ctx.courier.down = True
+    c.wait(minutes=45)
+    assert len(c.sent()) == 1 and c.row["phase"] == "AWAITING_CUSTOMER"
+    for _ in range(13):
+        c.wait(minutes=5)
+    assert len(c.sent()) == 1 and (c.row["phase"], c.row["desk_reason"]) == ("NEEDS_DESK", "no_reply")
+
+
+def test_a_reminder_never_follows_a_reply_that_came_just_before(chat, ctx, monkeypatch):
+    """The customer writes after the reminder has looked at the chat, and before it is sent."""
+    c = chat()
+    remind = engine.remind
+
+    def late_reply(view):
+        with ctx.db.tx() as conn:
+            messages.save_customer(conn, c.cid, "tomorrow evening", ctx.clock.now())
+        return remind(view)
+
+    monkeypatch.setattr(engine, "remind", late_reply)
+    c.wait(minutes=45)
+    assert len(c.sent()) == 1 and not c.row["reminder_sent_at"]
+
+
+# ---- Quiet hours
+@pytest.mark.parametrize(
+    "hour, minute, goes", [(21, 0, False), (23, 30, False), (3, 0, False), (7, 59, False), (8, 0, True), (20, 59, True)]
+)
+def test_the_first_message_is_never_sent_at_night(chat, ctx, hour, minute, goes):
+    ctx.clock.at = ctx.clock.at.replace(hour=hour, minute=minute)
+    c = chat(start=False)
+    c.wait()
+    assert len(c.sent()) == int(goes)
+    while not c.sent():
+        c.wait(minutes=1)
+    if not goes:
+        assert (ctx.clock.at.hour, ctx.clock.at.minute) == (8, 0)
+
+
+def test_a_reminder_waits_for_the_morning_but_an_answer_does_not(chat, ctx):
+    ctx.clock.at = ctx.clock.at.replace(hour=20, minute=30)
+    c = chat()
+    c.wait(minutes=45)
+    assert ctx.clock.at.hour == 21 and len(c.sent()) == 1
+    assert c.say("friday morning").messages  # who writes at night is answered at night
+    n = len(c.sent())
+    c.wait(hours=6)
+    assert len(c.sent()) == n
+    c.wait(hours=5)
+    assert ctx.clock.at.hour == 8 and len(c.sent()) == n + 1 and c.row["reminder_sent_at"]
+
+
+def test_no_quiet_hours_when_they_are_off(chat, make_ctx):
+    ctx = make_ctx(real=("chat",), quiet_hours=None)
+    ctx.clock.at = ctx.clock.at.replace(hour=23)
+    c = chat(start=False, use=ctx)
+    c.wait()
+    assert len(c.sent()) == 1
 
 
 @pytest.mark.parametrize("kw", [dict(attempt_no=2), dict(hours=30)])

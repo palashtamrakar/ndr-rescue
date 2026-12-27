@@ -23,7 +23,7 @@ class Facts:
     brand: str = ""
     item: str = ""  # empty when the brand hides it
     last4: str = ""
-    amount: int = 0
+    amount: int | float = 0  # 0: not known, and then no text names one
     cod: bool = True
     tone: str = "formal"
 
@@ -56,10 +56,23 @@ def line(lang: str, key: str, facts: Facts, params: Mapping[str, Any] | None = N
         key += "_nolink"
     goods = t["goods_item" if facts.item else "goods_brand" if facts.brand else "goods_plain"]
     goods = goods.format(brand=facts.brand, item=facts.item)
-    amount = f"{facts.amount:,}"
-    parcel = t["parcel_cash"].format(goods=goods, amount=amount) if facts.cod else goods
+    amount = rupees(facts.amount)
+    if not facts.amount and f"{key}_plain" in t:
+        key += "_plain"
+    cash = "parcel_cash" if facts.amount else "parcel_cash_plain"
+    parcel = t[cash].format(goods=goods, amount=amount) if facts.cod else goods
     values = {"goods": goods, "parcel": parcel, "amount": amount, "last4": facts.last4}
     return t[key].format(**values, **{k: _word(lang, k, v) for k, v in params.items()})
+
+
+def rupees(amount: float) -> str:
+    """1,00,000 as it is written in India, and paise only if there are any."""
+    whole, _, paise = f"{amount:.2f}".partition(".")
+    head, tail = whole[:-3], whole[-3:]
+    while len(head) > 2:
+        head, tail = head[:-2], f"{head[-2:]},{tail}"
+    text = f"{head},{tail}" if head else tail
+    return text if paise == "00" else f"{text}.{paise}"
 
 
 def _word(lang: str, name: str, value: Any) -> Any:

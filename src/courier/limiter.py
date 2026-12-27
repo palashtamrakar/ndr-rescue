@@ -1,8 +1,7 @@
 """At most 28 TMS calls in any 60 seconds for each key, shared by every copy of the app."""
 
-import threading
 import time
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from core.types import CourierDown
 
@@ -26,8 +25,6 @@ class Limited(CourierDown):
 class Limiter:
     def __init__(self, db, clock, window_s: float = WINDOW_S):
         self.db, self.clock, self.window = db, clock, timedelta(seconds=window_s)
-        self._held: dict[str, datetime] = {}  # after a 429: the TMS counted calls we do not know about
-        self._lock = threading.Lock()
 
     def take(self, tenant_ref: str, priority: int, deadline: float) -> None:
         """Returns when one call may be made, and counts it. Raises Limited if that is after the deadline."""
@@ -43,12 +40,12 @@ class Limiter:
         """Counts one call and returns 0, or returns the seconds to wait and counts nothing."""
         with self.db.tx() as conn:
             # Not FOR UPDATE: that would also wait for every open transaction that is saving an NDR.
-            conn.execute("SELECT 1 FROM tenant WHERE ref = %s FOR NO KEY UPDATE", (tenant_ref,))
+            row = conn.execute(
+                "SELECT held_until FROM tenant WHERE ref = %s FOR NO KEY UPDATE", (tenant_ref,)
+            ).fetchone()
             now = self.clock.now()  # after the lock, or a call that waited for it would be dated too early
-            with self._lock:
-                held = (self._held.get(tenant_ref, now) - now).total_seconds()
-            if held > 0:
-                return held
+            if row and row["held_until"] and row["held_until"] > now:
+                return (row["held_until"] - now).total_seconds()
             conn.execute(
                 "DELETE FROM api_call WHERE tenant_ref = %s AND called_at <= %s",
                 (tenant_ref, now - self.window),
@@ -64,7 +61,10 @@ class Limiter:
         return 0
 
     def hold(self, tenant_ref: str, seconds: float) -> None:
-        """The TMS said 429: make no call with this key until then."""
-        with self._lock:
-            until = self.clock.now() + timedelta(seconds=seconds)
-            self._held[tenant_ref] = max(until, self._held.get(tenant_ref, until))
+        """The TMS said 429, so it counted calls that we do not know about. No copy of the app makes a call with this
+        key until then."""
+        until = self.clock.now() + timedelta(seconds=seconds)
+        with self.db.tx() as conn:
+            conn.execute(
+                "UPDATE tenant SET held_until = greatest(held_until, %s) WHERE ref = %s", (until, tenant_ref)
+            )

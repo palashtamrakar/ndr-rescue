@@ -22,7 +22,7 @@ DAYS = ("TODAY", "TOMORROW", "DAY_AFTER", "PLUS_3", "MON", "TUE", "WED", "THU", 
 
 # The desk marked this message, or the bot's answer to it
 FLAGGED = """EXISTS (SELECT 1 FROM event e WHERE e.conversation_id = r.conversation_id AND e.kind = 'flagged'
-  AND (e.detail->>'seq' IS NULL OR m.seq = (SELECT max(x.seq) FROM message x WHERE x.conversation_id = m.conversation_id
+  AND NOT e.detail ? 'undone' AND (e.detail->>'seq' IS NULL OR m.seq = (SELECT max(x.seq) FROM message x WHERE x.conversation_id = m.conversation_id
          AND x.sender = 'customer' AND x.seq <= (e.detail->>'seq')::int)))"""
 ROWS = f"""SELECT r.*, m.body, m.seq, c.awb, coalesce(r.sample_prob, 1) >= 1 AS must,
   {FLAGGED} AS flagged

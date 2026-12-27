@@ -104,7 +104,7 @@ def sample(conn: Connection, text: str, asked: Asked | None, r: Reading) -> tupl
     """Which group this message is in, and the chance that a person should check it."""
     if r["status"] in ("stop", "pause"):
         return r["status"], 1.0
-    if not r["stop_hint"] and STOP_LIKE.search(text):
+    if r["stop_hint"] or STOP_LIKE.search(text):
         return "stop_word", 1.0
     if "request_slot" in r["acts"]:
         return "booking", 1.0 if _checked(conn, "booking") < CHECK_ALL_BOOKINGS_UNTIL else 0.2

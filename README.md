@@ -84,7 +84,7 @@ PYTHONPATH=. .venv/bin/python -m tools.fake_tms --port 8020 --ndrs tools/sample_
 In a second terminal, in the same folder:
 
 ```bash
-DATABASE_URL=postgresql://localhost:5432/ndr_demo TMS_BASE_URL=http://127.0.0.1:8020 TMS_API_KEY=test-tms-key POLL_ENABLED=true EVAL_ENABLED=true \
+DATABASE_URL=postgresql://localhost:5432/ndr_demo TMS_BASE_URL=http://127.0.0.1:8020 TMS_API_KEY=test-tms-key POLL_ENABLED=true EVAL_ENABLED=true QUIET_HOURS=off \
   .venv/bin/uvicorn core.app:create_app --factory --app-dir src --port 8011 --no-access-log
 ```
 
@@ -140,9 +140,9 @@ It makes its own database and removes it afterwards. The reader's tests take abo
 
 ### Fix before it goes online
 
-Each of these was checked in the code on 26 December 2026 and is still open.
+Each of these was checked in the code on 27 December 2026 and is still open.
 
-- **Some harmless messages count as STOP.** "Why am I getting this message" opts the customer out for good. "Please try again" gets no reply until a person looks.
+- **Some harmless messages may still look like a STOP.** "Don't call me, I am in a meeting" gets no reply until a person looks. The common ones, such as "why am I getting this message", are fixed.
 - **Nobody is told outside the console when something breaks.** The console shows failed work at the top of every page, but nothing is sent by email or phone.
 
 ### Other limits

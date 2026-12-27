@@ -17,6 +17,7 @@ TEXT = {
     "and": "{a} and {b}",
     "or": "{a} or {b}",
     "parcel_cash": "{goods}, ₹{amount}, cash on delivery",
+    "parcel_cash_plain": "{goods}, cash on delivery",
     "goods_item": "a {brand} {item}",
     "goods_brand": "your {brand} order",
     "goods_plain": "your parcel",
@@ -29,6 +30,7 @@ TEXT = {
     "reason_cash": "It was not delivered because the cash was not ready.",
     "reason_refused": "It was not accepted at the door.",
     "reason_other": "We could not deliver it.",
+    "i_am_a_bot": "This is an automatic chat. If you like, a person from our team can answer here.",
     "safety": "We never ask for your card, PIN or OTP.",
     # questions
     "ask_slot": "Which delivery time suits you?",
@@ -60,6 +62,7 @@ TEXT = {
     "readback_slot": "Please check: delivery on {when}. Shall I book it?",
     "readback_address": "Please check the address: {line1}, near {landmark}, pincode {pincode}. Shall I save it?",
     "readback_payment": "I will change ₹{amount} from cash to online payment and send you a link. Shall I do that?",
+    "readback_payment_plain": "I will change the payment from cash to online and send you a link. Shall I do that?",
     "readback_return": "This is {parcel}. If someone at home ordered it, tell me and I will arrange delivery. "
     "Shall I return it?",
     "readback_return_again": "This is {parcel}. Shall I return it?",
@@ -69,6 +72,7 @@ TEXT = {
     # results
     "done_slot": "Booked: {when}.",
     "tip_cash": "Please keep ₹{amount} ready.",
+    "tip_cash_plain": "Please keep the cash ready.",
     "tip_phone": "Please keep your phone switched on.",
     "done_address": "Your address is updated.",
     "done_payment": "Payment link sent: {link}",
@@ -101,6 +105,7 @@ TEXT = {
     # where the parcel is
     "status_waiting": "Your parcel is not delivered yet, and no new delivery is booked.",
     "status_cash": "₹{amount} is due in cash at delivery.",
+    "status_cash_plain": "The amount is due in cash at delivery.",
     "status_link": "Your payment link was already sent: {link}",
     "status_link_nolink": "Your payment link was already sent.",
     "no_cash_due": "No cash is due on this order.",
@@ -126,6 +131,8 @@ TEXT = {
     "page_type": "Type a message",
     "page_send": "Send",
     "page_failed": "Not sent. Tap to try again.",
+    "page_offline": "No connection. We keep trying.",
+    "page_closed": "You said STOP, so this chat is closed. For this parcel, please contact the shop you bought from.",
     "page_number": "Shipment number ending",
     "page_team": "Our team",
     # audio calls

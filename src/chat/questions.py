@@ -106,11 +106,16 @@ def numbers_only(q: Question, now: datetime, starts: Starts) -> Question:
 
 # ---- Why a customer sends a parcel back
 NOT_ORDERED = re.compile(
-    r"\b(?:never|not|did ?n[o'’]?t|have ?n[o'’]?t|no ?(?:one|body))\b(?:\W+\w+){0,3}\W+(?:order(?:ed)?|bought|buy)\b"
-    r"|\border\b(?:\W+\w+){0,3}\W+(?:nahi+|nahin|nhi|nai|pann?a?la|pannavillai|seiyala|seyyala|seiyavillai|podala)\b"
+    # "I did not get my order" and "order nahi mila" say that it did not come, not that nobody ordered it
+    r"\b(?:never|not|did ?n[o'’]?t|have ?n[o'’]?t|no ?(?:one|body))\b"
+    r"(?:\W+(?!(?:receiv|get|got|want|need|cancel|deliver|see|seen|sure|in\b)\w*)\w+){0,3}\W+(?:order(?:ed)?|bought|buy)\b"
+    r"|\border\b(?:\W+\w+){0,3}\W+(?:nahi+|nahin|nhi|nai)\b(?!\W+(?:mila|mili|aaya|aya|aayi|pahu\w*|chahiye|chahie|cahiye|diya|deliver\w*|lena))"
+    r"|\border\b(?:\W+\w+){0,3}\W+(?:pann?a?la|pannavillai|seiyala|seyyala|seiyavillai|podala|pann?a?(?:ve)? ?ill\w*)\b"
+    r"|\b(?:my|en|enga|namma) order ill\w*\b"
     r"|\b(?:nahi+|nahin|nhi)\s+(?:mangaya|mangwaya|order)\b"
     r"|(?:ऑर्डर|आर्डर|order)[^।.!?]{0,25}(?:नहीं|नही)|(?:नहीं|नही)\s+(?:मंगाया|मँगाया|मंगवाया|मँगवाया)"
-    r"|(?:ஆர்டர்|order)[^.!?]{0,25}(?:செய்யவில்லை|செய்யவே இல்லை|செய்யல|பண்ணவில்லை|பண்ணவே இல்லை|பண்ணல|போடல)",
+    r"|(?:ஆர்டர்|order)[^.!?]{0,25}(?:செய்யவில்லை|செய்யவே இல்லை|செய்யல|பண்ணவில்லை|பண்ணவே இல்லை|பண்ணல|போடல)"
+    r"|(?:என்|எங்கள்|எங்க|நம்ம) ஆர்டர் (?:இல்லை|இல்ல)(?![\u0b80-\u0bff])",
     re.I,
 )
 

@@ -147,8 +147,39 @@ def test_a_person_asked_for_after_a_refused_change_is_not_forgotten(customer):
     c.say("tomorrow evening", "yes")
     assert desk(c) == ("NEEDS_DESK", "write_rejected")
     assert "Our team will reply" in c.say("I want to talk to a person")
-    c.say("friday morning", "yes")
-    assert desk(c) == ("NEEDS_DESK", "asked_human") and booked(c) == 0
+    assert "Shall I book it?" in c.say("friday morning") and c.row["desk_reason"] == "asked_human"
+    assert "Our team will reply" in c.say("yes")  # booked, and the person still comes
+    assert desk(c) == ("NEEDS_DESK", "asked_human") and booked(c) == 1
+
+
+# ---- The bot helps who waits for a person, and the desk keeps the case
+def cases(c):
+    with c.ctx.db.tx() as conn:
+        return conn.execute("SELECT count(*) AS n FROM handoff WHERE closed_at IS NULL").fetchone()["n"]
+
+
+def test_who_waits_for_a_person_may_still_book(customer):
+    c = customer()
+    c.say("talk to a person")
+    assert "Shall I book it?" in c.say("tomorrow evening") and cases(c) == 1 and c.wrote() == []
+    c.say("yes")
+    assert booked(c) == 1 and cases(c) == 1 and desk(c) == ("NEEDS_DESK", "asked_human")
+    assert "Shall I book it?" not in c.say("friday morning") and booked(c) == 1  # a second change needs a person
+
+
+def test_who_waits_for_a_person_hears_nothing_about_small_talk(customer):
+    c = customer()
+    c.say("talk to a person")
+    c.say("hello")
+    assert c.say("ok") == "" and c.say("yes") == "" and c.wrote() == []
+
+
+def test_an_address_from_who_waits_for_a_person_goes_on_to_a_slot(customer):
+    c = customer(reason=ADDRESS)
+    c.say("talk to a person", "14 Lake Road, near SBI, 560038", "yes")
+    assert [e for e, _ in c.wrote()] == ["ADDRESS_UPDATED"] and cases(c) == 1
+    c.say("tomorrow evening", "yes")
+    assert booked(c) == 1 and cases(c) == 1
 
 
 # ---- H6: serious reports

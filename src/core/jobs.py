@@ -17,6 +17,7 @@ log = logging.getLogger("jobs")
 LEASE = timedelta(seconds=90)  # a job must finish, or save its progress, within this time
 MAX_TRIES = 6
 STOP_JOBS = ("stop_popup", "opt_out_send", "opt_out_retry")  # a STOP is never given up
+AT_ONCE = ("stop_popup",)  # these have a thread of their own, so that slow jobs do not hold them up
 
 
 def schedule(
@@ -67,11 +68,17 @@ class Runner:
     def __init__(self, db: Database, clock: Clock, handlers: dict[str, JobHandler], threads: int = 3):
         self.db, self.clock, self.handlers, self.n = db, clock, handlers, threads
         self._stop = threading.Event()
+        self.beat: datetime | None = None  # when a thread last got through its round
         self._threads: list[threading.Thread] = []
 
-    def start(self) -> None:
+    def start(self, stop_only: bool = False) -> None:
+        """`stop_only`: jobs are switched off, but a STOP that waits for its pop-up must still be carried out."""
+        kinds = [] if stop_only else [None] * self.n
+        kinds.append(AT_ONCE)
+        self.beat = self.clock.now()
         self._threads = [
-            threading.Thread(target=self._loop, name=f"job-{i}", daemon=True) for i in range(self.n)
+            threading.Thread(target=self._loop, args=(only,), name=f"job-{i}", daemon=True)
+            for i, only in enumerate(kinds)
         ]
         for t in self._threads:
             t.start()
@@ -81,10 +88,12 @@ class Runner:
         for t in self._threads:
             t.join(timeout=20)
 
-    def _loop(self) -> None:
+    def _loop(self, only: tuple[str, ...] | None = None) -> None:
         while not self._stop.is_set():
             try:
-                worked = self.run_one()
+                worked = self.run_one(only)
+                if only is None:
+                    self.beat = self.clock.now()
             except Exception:
                 log.exception("job loop")
                 worked = False
@@ -98,15 +107,15 @@ class Runner:
             n += 1
         return n
 
-    def run_one(self) -> bool:
-        now = self.clock.now()
+    def run_one(self, only: tuple[str, ...] | None = None) -> bool:
+        now, kinds = self.clock.now(), [k for k in self.handlers if only is None or k in only]
         with self.db.tx() as conn:
             job = conn.execute(
                 """UPDATE job SET state = 'running', lease_until = %(lease)s, tries = tries + 1 WHERE id = (
                      SELECT id FROM job WHERE kind = ANY(%(kinds)s) AND (state = 'waiting' AND run_at <= %(now)s
                        OR state = 'running' AND lease_until < %(now)s)
                      ORDER BY priority, run_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *""",
-                {"lease": now + LEASE, "now": now, "kinds": list(self.handlers)},
+                {"lease": now + LEASE, "now": now, "kinds": kinds},
             ).fetchone()
         if not job:
             return False

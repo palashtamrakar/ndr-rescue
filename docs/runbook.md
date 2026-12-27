@@ -4,12 +4,12 @@ For whoever keeps the app running. Commands assume you are in this folder on a M
 
 ## Is it healthy?
 
-Open `/healthz`. It returns 200 when the database answers.
+Open `/healthz`. It returns 200 when the database answers. The reader's version is on the console, under **Numbers**.
 
 | Field | Should be |
 |---|---|
 | `ok` | `true` |
-| `model_version` | `2026.12.24-1` |
+| `jobs` | `ok`. `late`: first messages, reminders and late bookings are not running, so look in the log. `off`: `JOBS_ENABLED=false` |
 | `fakes` | `[]`. Anything else means a test double is running |
 
 On the console, open **Numbers**. The figures under "Must stay at zero" must be zero. In the logs, search for `ALERT`: [each one needs a person](#alerts-in-the-log). Nothing sends alerts to anybody, so look at least once a day.
@@ -76,17 +76,17 @@ Both are covered by tests with invented parcels. Neither has been tried on a rea
 
 | Setting | Effect |
 |---|---|
-| `READER_MODE=ask_only` | The bot acts only on picked numbers, not on free text. STOP still works. Use it if the reader misreads people |
+| `READER_MODE=ask_only` | The bot acts only on a choice from its list, by number or in the same words, not on free text. STOP still works. Use it if the reader misreads people |
 | `POLL_ENABLED=false` | No new failed deliveries are picked up. Open chats go on |
 | `EVAL_ENABLED=false` | Closes the two test routes. Do this before real customers |
 | `CALLS_ENABLED=false` | Hides the call button. A call that is already on goes on |
-| `JOBS_ENABLED=false` | Stops first messages and reminders, **and also** the job that finishes unconfirmed changes. Use it only for a short time |
+| `JOBS_ENABLED=false` | Stops first messages and reminders, **and also** the job that finishes unconfirmed changes. The jobs of a STOP still run. Use it only for a short time |
 
 Each needs a restart.
 
 ## Alerts in the log
 
-Search the log for `ALERT`. There are five:
+Search the log for `ALERT`. To follow one chat, search for `chat=` and the first 8 characters of its number. These are the alerts:
 
 | Line in the log | What it means | What to do |
 |---|---|---|
@@ -94,6 +94,10 @@ Search the log for `ALERT`. There are five:
 | `ALERT 3 unreadable rows on page 40 of the NDR feed` | The courier sent failed deliveries in a shape we do not know. Those customers are **not** contacted. The rest of the page is | Tell the developer. Compare the feed with [tms-replies.md](tms-replies.md). The code to change is `src/courier/wire.py` |
 | `ALERT a reattempt write needs a person: gave_up, write ...` | We sent a change and do not know the result. `gave_up`: no clear answer for 10 minutes. `mismatch`: the courier shows something else than we sent. The first word can also be `address`, `payment_mode` or `rto` | In the console, filter by the desk reason "Write unknown" and follow [these steps](#a-chat-says-write-unknown) |
 | `ALERT job first_contact failed for good, chat ...` | A piece of work, here a first message, failed 6 times. The desk has the chat as "The bot failed" | Tell the developer, with the lines `job ... failed, try` above it. The desk writes to the customer |
+| `ALERT no first message in chat ...` | The parcel could not be read, so this customer was not written to. The desk has it as "The bot failed" | The desk writes to the customer |
+| `ALERT the NDR feed gives a wrong total` | The courier's list says a wrong number of rows. The app reads it page by page, so nobody is missed | Tell the courier's team |
+| `ALERT JOBS_ENABLED is off` | At the start: no first message, reminder or late booking | Switch it on again when you can |
+| `ALERT these parts are fake: ...` | At the start: `FAKES` is set. Nothing real happens | Empty `FAKES`. On Render the app does not start with it |
 | `ALERT chat ... had no timer` | A chat waited for the customer, but its reminder was gone. The desk has it as "The bot failed" | Tell the developer. It should never happen. The desk writes to the customer |
 
 **The console shows most of this too**, in a yellow band at the top of every page. It also warns when nothing new was read from the courier for 10 minutes. Nothing is sent by email or phone, so somebody must look.
@@ -142,7 +146,7 @@ All 2,000 sandbox cases arrive at once. Fresh first attempts are messaged straig
 
 **A restore forgets everything newer than the backup, and STOPs are the worst part.** The app would write to those people again. So:
 
-1. Set `JOBS_ENABLED=false` and `POLL_ENABLED=false` **before** the app starts on the restored database. Then it sends no first messages and no reminders.
+1. Set `JOBS_ENABLED=false` and `POLL_ENABLED=false` **before** the app starts on the restored database. Then it sends no first messages and no reminders. STOPs are still sent to the courier.
 2. Keep the same `APP_SECRET`, and the same `ID_SECRET` if you set one. With another one the app does not start.
 3. Find the STOPs and bookings made since the backup. The courier system has them: `opted_out` and `next_attempt` on each parcel. **There is no tool for this yet**, so ask the developer.
 4. Press **Opt out** on the chat of everyone who said STOP in that time.

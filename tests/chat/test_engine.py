@@ -94,7 +94,8 @@ def test_row_2_after_a_refused_change_a_clear_new_request_goes_on(reason):
 
 
 def test_row_2_nothing_new_starts_after_an_unconfirmed_write_or_a_possible_stop():
-    assert not {"write_unknown", "stop_check", "asked_human"} & {*engine.STILL_HELPS, *engine.BOT_MAY_RESUME}
+    assert not {"write_unknown", "stop_check"} & {*engine.STILL_HELPS, *engine.BOT_MAY_RESUME}
+    assert "asked_human" not in engine.BOT_MAY_RESUME  # only a clear request gets an answer
 
 
 BOOKED = dict(recorded={"op": "reattempt", "date": THU, "slot": "evening"}, question=None)
@@ -390,8 +391,9 @@ def test_row_16_an_unchecked_pincode_is_tried_again_on_the_next_message():
         assert "unchecked" not in again.draft
     other = hear(v, acts=["fix_address"], address=address(pincode="560001"))
     assert other.action == CheckPincode("560001") and "unchecked" not in other.draft
-    slot = hear(v, acts=["request_slot"], day="TOMORROW", slot="evening")
-    assert slot.propose[0] == "reattempt" and slot.action is None
+    slot = hear(v, acts=["request_slot"], day="TOMORROW", slot="evening")  # kept until the address is saved
+    assert slot.action == CheckPincode("560038") and slot.draft["address"] == HOME
+    assert (slot.draft["date"], slot.draft["slot"]) == ("2026-12-24", "evening")
 
 
 def test_row_16_a_short_pincode_is_never_padded():
@@ -416,7 +418,9 @@ def test_row_18_a_return_shows_the_parcel_once(v):
         "AWAITING_CONFIRMATION", ("rto", {"reason": "not_ordered"}), ["readback_return"],
     )  # fmt: skip
     again = hear(replace(v, draft=d.draft), acts=["refuse_delivery"])
-    assert (again.propose[1], keys(again)) == ({"reason": "customer_refused"}, ["readback_return_again"])
+    assert (again.propose[1], keys(again)) == ({"reason": "not_ordered"}, ["readback_return_again"])
+    plain = hear(v, acts=["refuse_delivery"])
+    assert plain.propose[1] == {"reason": "customer_refused"}
 
 
 @each_open

@@ -1,7 +1,6 @@
 """Saved codes in plain words. The pages and the handoff card use the same ones."""
 
-import re
-
+from core import private
 from core.clock import IST
 
 PHASE = {
@@ -60,13 +59,30 @@ OP = {
     "rto": "Return",
     "opt_out": "Opt-out",
 }
-_GAP = r"[\s.–-]{0,3}"  # people split a number in any way: 987 654 3210, 98-76-54-32-10, 98765 - 43210
-PHONE = re.compile(
-    rf"(?<!\d)(?:\+|00)?(?:91{_GAP})?[6-9६-९௬-௯](?:{_GAP}\d){{9}}(?!\d)"  # an Indian mobile starts with 6 to 9
-    rf"|(?<!\d)[0०௦]{_GAP}\d(?:{_GAP}\d){{9}}(?!\d)"  # with 0 in front, also a landline
-    rf"|\+\d(?:{_GAP}\d){{7,14}}(?!\d)"  # another country
-    r"|(?<!\d)\d{5}[\s-]?\d{5}(?!\d)"  # any other 10 digits. Pincodes, dates and prices are left alone
-)
+
+
+
+def failure(code: str | None) -> str:
+    """Why the delivery failed. The courier may send a reason we do not know."""
+    return REASON.get(code or "") or (code or "no reason given").replace("_", " ").capitalize()
+
+
+ADDRESS_NO = {
+    "BAD_PINCODE": "that pincode is not valid",
+    "NOT_SERVICEABLE": "the courier does not deliver to that pincode",
+}
+REFUSAL = ADDRESS_NO | {
+    "BAD_DATE": "it does not deliver on that day",
+    "BAD_SLOT": "it does not deliver at that time",
+    "NOT_FOUND": "it does not know this shipment",
+    "OPTED_OUT": "it says this customer opted out",
+    "ndr_closed": "this failed delivery is already closed",
+}
+
+
+def refusal(code: str | None) -> str:
+    """Why the courier system said no. A code we do not know is shown without its underscores."""
+    return REFUSAL.get(code or "") or (code or "no reason given").replace("_", " ").lower()
 
 
 def person(owner: str) -> str:
@@ -81,4 +97,4 @@ def clock_time(at) -> str:
 
 def hide_phones(text: str) -> str:
     """Phones show the last 4 digits only, also when a customer types one in a message."""
-    return PHONE.sub(lambda m: "••••" + re.sub(r"\D", "", m.group())[-4:], text)
+    return private.hide(text)

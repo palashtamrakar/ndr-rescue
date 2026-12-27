@@ -26,6 +26,17 @@ NUMBER = re.compile(
 )
 
 
+STREET = re.compile(
+    r"\b(?:road|rd|street|lane|gali|galli|marg|nagar|colony|layout|avenue|society|apartments?|residency|salai|theru)\b"
+    r"|रोड|सड़क|गली|नगर|मार्ग|कॉलोनी|अपार्टमेंट|சாலை|தெரு|ரோடு|நகர்|காலனி",
+    re.I,
+)
+
+
+def is_street(text: str) -> bool:
+    return bool(STREET.search(text))
+
+
 def only_number(line: str | None) -> str | None:
     """The number, if the line says nothing else: "14", "flat no 14", "मकान नंबर 14 है"."""
     found = list(NUMBER.finditer(line or ""))

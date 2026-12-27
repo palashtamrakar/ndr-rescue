@@ -7,7 +7,8 @@ const LANG = { hinglish: "hi-Latn", tanglish: "ta-Latn" };
 const $ = (id) => document.getElementById(id);
 const log = $("log"), box = $("box"), scroller = $("scroll");
 const pending = new Map(); // client_id -> list item, until the server has the message
-let last = 0, rest = 0, waiting = 0, polling = false, again = false, words = { failed: "Not sent. Tap to try again." };
+let last = 0, rest = 0, waiting = 0, polling = false, again = false, missed = 0, lastTap = 0;
+let words = { failed: "Not sent. Tap to try again.", offline: "No connection. We keep trying." };
 let lastRun = "";
 let asked = null; // the choices of the newest message from us, and where they are drawn
 
@@ -18,10 +19,45 @@ function el(tag, name, text) {
   return node;
 }
 
+// A request that gets no answer must end by itself, or the page stands still for ever.
+const ask = (address, options, seconds) => fetch(address, { ...options, signal: AbortSignal.timeout && AbortSignal.timeout(seconds * 1000) });
+
+// What was not sent yet, and what is still in the box, survive a refresh of this tab.
+const store = "unsent:" + location.pathname;
+function keep() {
+  const unsent = [...pending].map(([id, item]) => ({ id, text: item.said, seen: item.seen }));
+  try {
+    sessionStorage.setItem(store, JSON.stringify({ unsent, draft: box.value }));
+  } catch { /* storage is off: the page works without it */ }
+}
+
+function bring() {
+  let kept = {};
+  try {
+    kept = JSON.parse(sessionStorage.getItem(store)) || {};
+  } catch { /* nothing kept */ }
+  if (!box.value && kept.draft) box.value = kept.draft;
+  grow();
+  for (const { id, text, seen } of kept.unsent || []) {
+    const item = draw(id, text, seen);
+    failed(id, text, item);
+  }
+}
+
+// "https://shop.example@evil.example" leads to the second name, so an address with a name in front is no link
+function safe(address) {
+  try {
+    const found = new URL(address);
+    return found.protocol === "https:" && !found.username && !found.password;
+  } catch {
+    return false;
+  }
+}
+
 // Web addresses in our own messages (the payment link) become links. Everything stays plain text.
 function fill(node, text, links) {
   for (const part of links ? text.split(/(https:\/\/[^\s]+)/) : [text]) {
-    if (links && part.startsWith("https://")) {
+    if (links && part.startsWith("https://") && safe(part)) {
       const a = el("a", "", part);
       a.href = part;
       a.target = "_blank";
@@ -69,6 +105,7 @@ function show(m) {
   if (sent) {
     pending.delete(m.client_id);
     sent.remove();
+    keep();
   }
   log.insertBefore(item, log.querySelector(".pending"));
   if (own) answered(m.text);
@@ -92,14 +129,21 @@ function offer(item, options) {
   answered(null);
   asked = null;
   if (!options || !options.length) return;
-  const rows = numbered(options), place = el("div", rows ? "rows" : "answers");
+  const rows = numbered(options), place = el("div", rows ? "rows" : "answers"), drawnAt = Date.now();
+  place.classList.add("fresh");
+  setTimeout(() => place.classList.remove("fresh"), 1000);
   place.append(...options.map((o, n) => {
     // The first of two answers is the yes that books it
     const button = el("button", rows ? "pick" : n === 0 ? "primary" : "");
     button.type = "button";
     if (rows) button.append(el("span", "nr", o.send), lines(o.label));
     else button.textContent = o.label;
-    button.addEventListener("click", () => send(o.send)); // the same text a customer could type
+    button.addEventListener("click", () => {
+      // The second of two quick taps lands on a question that nobody has read yet
+      if (Date.now() - drawnAt < 1000 || Date.now() - lastTap < 1500) return;
+      lastTap = Date.now();
+      send(o.send); // the same text a customer could type
+    });
     return button;
   }));
   if (rows) item.classList.add("asks");
@@ -145,14 +189,19 @@ async function poll() {
   polling = true;
   const near = scroller.scrollTop > rest - 120; // not reading older messages
   try {
-    const answer = await fetch(url + "?after=" + last, { cache: "no-store" });
+    const answer = await ask(url + "?after=" + last, { cache: "no-store" }, 10);
+    missed = answer.ok ? 0 : missed + 1;
     if (answer.ok) {
       const data = await answer.json(), before = last;
       dress(data);
       data.messages.forEach(show);
       if (last !== before && near) down();
     }
-  } catch { /* no network: the next round tries again */ }
+  } catch {
+    missed += 1; // the next round tries again
+  }
+  $("offline").textContent = words.offline;
+  $("offline").hidden = missed < 2;
   polling = false;
   if (again) {
     again = false;
@@ -168,6 +217,9 @@ function dress(data) {
   box.setAttribute("aria-label", words.type);
   $("send").textContent = words.send;
   $("safety").textContent = words.safety;
+  $("closed").textContent = words.closed;
+  $("closed").hidden = !data.closed;
+  $("form").hidden = data.closed;
   slip(data.parcel);
   servers = data.call && data.call.servers;
   $("call-label").textContent = words.call;
@@ -197,13 +249,30 @@ function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function send(text) {
-  const id = newId(), item = bubble("customer", meant(text));
+function draw(id, text, seen) {
+  const item = bubble("customer", meant(text));
   item.classList.add("pending");
+  Object.assign(item, { said: text, seen });
   pending.set(id, item);
   log.append(item);
+  return item;
+}
+
+function send(text) {
+  const id = newId(), item = draw(id, text, last); // `last`: the question the customer sees while answering
+  keep();
   answered(text);
   deliver(id, text, item);
+}
+
+function failed(id, text, item) {
+  const retry = el("button", "retry", words.failed); // the same id, so it can never be handled twice
+  retry.type = "button";
+  retry.addEventListener("click", () => {
+    retry.remove();
+    deliver(id, text, item);
+  });
+  item.append(retry);
 }
 
 async function deliver(id, text, item) {
@@ -212,25 +281,17 @@ async function deliver(id, text, item) {
   down();
   let ok = false;
   try {
-    const answer = await fetch(url, {
+    const answer = await ask(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, client_id: id }),
-    });
+      body: JSON.stringify({ text, client_id: id, seen: item.seen }),
+    }, 40); // the server itself gives up after 25
     ok = answer.ok;
   } catch { /* handled below */ }
   waiting -= 1;
   $("typing").hidden = waiting === 0;
   await poll();
-  if (!ok && pending.has(id)) {
-    const retry = el("button", "retry", words.failed); // the same id, so it can never be handled twice
-    retry.type = "button";
-    retry.addEventListener("click", () => {
-      retry.remove();
-      deliver(id, text, item);
-    });
-    item.append(retry);
-  }
+  if (!ok && pending.has(id)) failed(id, text, item);
   down();
 }
 
@@ -248,7 +309,16 @@ $("form").addEventListener("submit", (event) => {
   grow();
   send(text);
 });
-box.addEventListener("input", grow);
+box.addEventListener("input", () => {
+  grow();
+  keep();
+});
+let tall = 0;
+new ResizeObserver(() => { // the keyboard opens or closes: the newest question stays in view
+  const wasNear = scroller.scrollTop > rest - 120;
+  if (scroller.clientHeight !== tall && wasNear) down();
+  tall = scroller.clientHeight;
+}).observe(scroller);
 box.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
@@ -344,5 +414,8 @@ $("call").addEventListener("click", ring);
 $("call-end").addEventListener("click", () => call && finish(words.call_over, "customer"));
 window.addEventListener("pagehide", () => call && finish(words.call_over, "customer"));
 
-poll().then(down);
+poll().then(() => {
+  bring();
+  down();
+});
 setInterval(poll, 2000);

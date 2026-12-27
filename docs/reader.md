@@ -62,11 +62,13 @@ The acts: `confirm`, `deny`, `request_slot`, `fix_address`, `pay_online`, `refus
 | "Friday morning, shall I book it?" | "yes but evening" | `ok`, `request_slot`, `FRI`, `evening`. Not a yes |
 | "What is the address?" | "12 MG Road, 411001" | `ok`, `fix_address`, landmark missing |
 | Anything | "STOP" | `stop` |
-| Nothing special | "please try again" | `pause`. This is a mistake we know of |
+| Nothing special | "please try again" | `unsure`: asked again |
 
 **A yes counts only if** `acts` is exactly `["confirm"]`, the open question is a read-back, its change is still the current one, and the message came after it. The chat checks this, not the reader: "haan" gives `confirm` even when nothing was asked.
 
 ## How it decides
+
+Before anything else, `harmless.py` puts plain words in the place of phrases that only look like a STOP, such as "bus stop" or "my phone was off". It also undoes letters that only look like ours. A real STOP in the same message is still found.
 
 1. **A plain answer to the bot's question** wins, if the rules see no STOP in it.
 2. **Both see a STOP:** `stop`. **Only one does, or the classifier sees a small chance of it:** `pause`. If both agree on abuse or on asking for a person, it is `ok` with `stop_hint`.

@@ -156,6 +156,7 @@ def main() -> None:
             t = conn.execute(
                 "SELECT string_agg(quote_ident(tablename), ',') AS t FROM pg_tables WHERE schemaname = 'public'"
             )
+            conn.execute("SET LOCAL app.empty_all = 'on'")  # the override report is guarded against this
             conn.execute(f"TRUNCATE {t.fetchone()['t']} RESTART IDENTITY CASCADE")
     print(f"{len(seed(ctx))} chats ready")
     ctx.db.close()

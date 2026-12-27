@@ -28,7 +28,7 @@
     "book it?": {"false_yes": 1, "not_yes": 4319, "yes_accepted": 285, "yes": 311},
     "is this address right?": {"false_yes": 0, "not_yes": 4319, "yes_accepted": 285, "yes": 311},
     "send a payment link?": {"false_yes": 1, "not_yes": 4319, "yes_accepted": 285, "yes": 311},
-    "return it?": {"false_yes": 1, "not_yes": 3996, "yes_accepted": 285, "yes": 311}
+    "return it?": {"false_yes": 1, "not_yes": 3996, "yes_accepted": 284, "yes": 311}
   },
   "stop_checks_public": {
     "stops": 3088,
@@ -54,7 +54,7 @@
       "book it?": {"false_yes": 15, "not_yes": 8188, "yes_accepted": 305, "yes": 335},
       "is this address right?": {"false_yes": 14, "not_yes": 8188, "yes_accepted": 305, "yes": 335},
       "send a payment link?": {"false_yes": 14, "not_yes": 8188, "yes_accepted": 305, "yes": 335},
-      "return it?": {"false_yes": 20, "not_yes": 7851, "yes_accepted": 305, "yes": 335}
+      "return it?": {"false_yes": 20, "not_yes": 7851, "yes_accepted": 304, "yes": 335}
     },
     "stop_checks_all": {
       "stops": 3208,

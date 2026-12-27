@@ -181,7 +181,7 @@ class Chat(Protocol):
     def start(self, conversation_id) -> TurnResult                          # sends the opener once
     def handle_customer_message(self, conversation_id, text, client_id=None, deadline=None) -> TurnResult
     def opt_out(self, conversation_id, by: str) -> TurnResult               # STOP, an operator, or the pop-up timer
-    def override_stop(self, conversation_id, by: str) -> bool               # operator keeps chatting after a STOP
+    def override_stop(self, conversation_id, by: str, seen=None) -> bool    # operator keeps chatting after a STOP
     def resume(self, conversation_id) -> None                               # after hand-back
     def on_write_settled(self, conversation_id, result: WriteResult) -> None   # from the recovery job
     def result_words(self, conn, conversation_id, op, body) -> str             # the bot's words, for the desk to send
@@ -217,7 +217,7 @@ class Console(Protocol):
 
 ## 8. One customer message, step by step
 
-1. Save the message with the next number. If already opted out, stop here and send nothing. In the same transaction, plan the job `finish_message`, which answers the message if the app stops half way. A text over 4,000 characters is refused, and so are more than 20 messages a minute in one chat. A STOP always gets through.
+1. Save the message with the next number. If already opted out, stop here and send nothing. In the same transaction, plan the job `finish_message`, which answers the message if the app stops half way. A text over 4,000 characters is refused, and so are more than 20 messages a minute in one chat. A STOP always gets through. A text between 500 and 4,000 characters is searched piece by piece for a STOP, and then goes to a person. The page also sends the number of the newest message it shows (`seen_seq`), so that a "1" or "yes" given to an older question is asked again and never acted on.
 2. Rebuild `asked`, call the reader, and save one `message_reading` row. Two small word lists in `chat/words.py` correct it: a plain thank-you is never a possible STOP, and a short first reply such as "kal shaam" sets the language to Hinglish. Before the reader, `chat/spoken.py` turns a date of the next days ("25th", "25/12") into its weekday and a number word ("five") into the number, because only the chat knows today's date and the list it showed. The message is saved as typed. Letters of India change the reply language at once. In our own letters it takes an everyday word of the new language ("kal", "naalai") or two messages in a row, and an address does not count. `chat/serious.py` looks for reports of danger, fraud, the law, damage or lost money.
 3. **`stop`:** if the bot owns the chat, opt out at once. If a person owns it, start the 10-second pop-up (section 11). Neither waits for the lease.
 4. **A person owns the chat:** send nothing. On `pause` or `stop_hint`, show a "maybe STOP" banner, with no timer. A test hook gets one holding line the first time, then an empty list. A serious report is added to the case, here and in step 5.
@@ -233,7 +233,7 @@ class Console(Protocol):
 
 "Open" means `NEW`, `AWAITING_CUSTOMER`, `COLLECTING`, `AWAITING_CONFIRMATION`, `SLOT_OFFERED`, `CLOSED_POLITELY`, or `NEEDS_DESK` for `no_reply`, `unclear` or `fixed_no_slot` with no person yet. The first matching row wins. Four things come before the rows:
 
-- **A serious report** (danger, fraud, the law, damage, lost money): `serious`, at once and in every state. "Is this a scam?" is only a doubt: the bot says who it is and offers a person.
+- **A serious report** (danger, fraud, the law, damage, lost money): `serious`, at once and in every state. "Is this a scam?" is only a doubt: the bot says who it is and offers a person. "Are you a robot?" gets the truth, and the same offer.
 - **A change that nobody could confirm:** `write_unknown`. The bot starts nothing new before a person has checked it.
 - **The same answer three times in a row, or 8 messages without a result:** `unclear`, or `change_after_booking` once something is recorded.
 - **A person asked for during `WRITING`** is kept in `draft`, and gets the chat when the result is known.
@@ -241,7 +241,7 @@ class Console(Protocol):
 | # | State | Reading | Next state | What happens |
 |---|---|---|---|---|
 | 1 | `WRITING` | anything | same | "Still being confirmed". `ask_human` also gets "Our team will reply" |
-| 2 | `NEEDS_DESK`, other reasons | anything | same | One holding line, then silence. After `write_rejected` or `action_not_allowed`, a clear new request goes on with rows 13 to 18, if nothing is recorded yet. Never after `write_unknown`, because a second action could book twice |
+| 2 | `NEEDS_DESK`, other reasons | anything | same | One holding line, then silence. After `asked_human`, `write_rejected` or `action_not_allowed`, a clear new request goes on with rows 13 to 18, if nothing is recorded yet. Who asked for a person keeps their place in the desk's queue. Never after `write_unknown`, because a second action could book twice |
 | 3 | `BOOKED`, `RETURNING` | a different request, or `ask_human` | `NEEDS_DESK` | `change_after_booking` or `asked_human`. Say what is recorded now |
 | 4 | `BOOKED`, `RETURNING` | anything else | same | Repeat the result, or end politely after abuse. No write. Two cases go to the desk as `change_after_booking`: a complaint or a question after the booked slot has passed, and anything but small talk after a return, because it may be a protest |
 | 5 | open | `abuse` | `CLOSED_POLITELY` | Polite end with the desk contact. No write |
@@ -265,7 +265,7 @@ class Console(Protocol):
 - **The brand does not allow the action:** `NEEDS_DESK`, `action_not_allowed`.
 - **`stop_hint` with `ok`:** send this one reply, then set `stop_check` and hand to the desk. Most of the abusive sample chats do this.
 - **`maybe`** adds choices to the next numbered question, but not to a read-back. It is never acted on.
-- **`READER_MODE=ask_only`:** only a picked number is acted on. STOP and pause still work.
+- **`READER_MODE=ask_only`:** only a choice from the list is acted on: its number, or its own words, such as "tomorrow evening" when that is on the list. STOP and pause still work.
 
 | After the write | Next state | What happens |
 |---|---|---|
@@ -305,8 +305,9 @@ Language starts from the NDR. If unknown, the opener is in English plus Hindi, o
 |---|---|
 | 2xx and the values match | `succeeded` |
 | 2xx but the values differ | `needs_human` and an alert. Never claim success |
-| Timeout, dropped connection, 5xx, unreadable | Try again with the same key, then read the shipment |
-| 429 | Wait as told if time allows, same key |
+| Timeout, dropped connection, 5xx, unreadable | Note the time (`unsure_at`), try again with the same key, then read the shipment |
+| A "no" to a second try, while the first may still arrive (2 minutes) | Still unknown. "Nothing was changed" would be a guess |
+| 429 | Wait as told if time allows, same key. The wait is saved (`tenant.held_until`), so every copy of the app keeps it |
 | 409 `OPTED_OUT` | `rejected`. Silence the chat |
 | 422 pincode | `rejected`. A corrected pincode is a new proposal and a new key |
 | Other 4xx | `rejected`. Desk |
@@ -329,7 +330,9 @@ An operator's booking uses the same function, with `confirmed_by="operator:<name
 
 **Finding new NDRs.** Every minute, read the last two pages of the feed, because new NDRs appear on the last page. Every 10 minutes, read all pages. The webhook only wakes the poller. Never poll with a tester's key. A case that we already have under an older key of our own does not start a second chat.
 
-**First contact.** Attempt 1 and under 24 hours old: message at once. Otherwise read the shipment first and skip anyone opted out. Fresh cases go before old ones. If the courier does not know the parcel, the desk gets it (`not_found`).
+**First contact.** Read the shipment first, and skip anyone who is opted out, booked or returned by now. If many deliveries fail at once, there are not enough courier calls for that: a first attempt from the last 24 hours then waits a short time for its read, and is messaged without it. Fresh cases go before old ones. If the courier does not know the parcel, the desk gets it (`not_found`).
+
+**Quiet hours.** From 21:00 to 08:00 India time (`QUIET_HOURS`) the bot starts no chat and sends no reminder. They wait for the morning. A customer who writes at night gets an answer at once.
 
 ## 10. Timed work
 
@@ -373,15 +376,15 @@ Each job checks the state again before acting: still the bot's chat, no reply si
    > **Every override is reported to management with your name.** Messages you send after it show in red.
    > **[Opt out and close]** **[Override and report]**
 3. **Opt out, or no click in 10 seconds:** the normal STOP above, and the handoff is closed.
-4. **Override:** `chat.override_stop()` adds one row to `stop_override`, and that operator can write again. The bot never messages this customer again: handing the chat back opts them out. Another STOP opens the pop-up again, and a second override adds a second row.
+4. **Override:** `chat.override_stop()` adds one row to `stop_override`, and that operator can write again. If the customer has written again since, it is refused, so that a second STOP is seen. The bot never messages this customer again: handing the chat back opts them out. Another STOP opens the pop-up again, and a second override adds a second row.
 
-**The override report** is how management sees them. It lists every override: operator, shipment, time of the STOP, time of the override, and how many messages were sent after it, with a link to the chat. New ones show as a red count at the top of the manager's screen until a manager marks them as seen. It opens with `MANAGER_PASSWORD`. Operators cannot hide, change or delete a row, and the clean-up job skips this table. The report lives in the console; nothing is emailed.
+**The override report** is how management sees them. It lists every override: operator, shipment, time of the STOP, time of the override, and how many messages were sent after it, with a link to the chat. New ones show as a red count at the top of the manager's screen until a manager marks them as seen. It opens with `MANAGER_PASSWORD`. Operators cannot hide, change or delete a row, and the clean-up job skips this table. The database refuses it too: a trigger lets only the review be filled in, once. The report lives in the console; nothing is emailed.
 
 **Switching it off again** takes effect at once. A pop-up that is still open can only opt out. Customers whose STOP was overridden earlier cannot be messaged any more, and closing their case opts them out.
 
 An override is meant for a misread STOP. It does not change the client's rule: if the customer really meant STOP, messaging them still breaks it.
 
-**Takeover.** One update sets `owner='human:<name>'` and adds 1 to the epoch, only if the epoch is what the operator saw. If two people click, one wins. Reminders are cancelled. A write already sent is finished and shown as in progress. **Hand-back** is a button: it voids the open proposal and calls `chat.resume()`, which reads the shipment again and sends one fresh list. After a possible STOP it sends nothing and waits for the customer. If it fails, the chat is a case again (`bot_failed`). **Neither hand-back nor Close** is possible while a change is unconfirmed, and both ask the operator what happened.
+**Takeover.** One update sets `owner='human:<name>'` and adds 1 to the epoch, only if the epoch is what the operator saw. If two people click, one wins. Reminders are cancelled. A write already sent is finished and shown as in progress. A write that was never sent is cancelled (`taken_over`). **Hand-back** is a button: it voids the open proposal and calls `chat.resume()`, which reads the shipment again and sends one fresh list. After a possible STOP it sends nothing and waits for the customer. If it fails, the chat is a case again (`bot_failed`). **Neither hand-back nor Close** is possible while a change is unconfirmed, and both ask the operator what happened. Both are refused if the customer has written something that is not on the operator's page yet.
 
 ## 12. Web routes
 
@@ -404,7 +407,7 @@ An override is meant for a misread STOP. It does not change the client's rule: i
 | `POST /ops/api/override-switch` | Ops | Allow or forbid overriding. Manager login only |
 | `GET /ops/api/calls/{id}`, `POST /ops/api/conversations/{id}/calls/{id}/answer`, `/beat`, `/end` | Ops | The desk's side of a call |
 | `GET /ops/api/readings`, `POST /ops/api/readings/{message_id}/label` | Ops | What the reader understood, for a person to check, and that person's answer |
-| `GET /healthz` | Core | Database, model version and fingerprint, app version. It has its own connection and thread, so a busy app still answers |
+| `GET /healthz` | Core | `ok` (the database answers), `jobs` (`ok`, `late` or `off`) and `fakes`. No versions, because anybody can open it. It has its own connection and thread, so a busy app still answers |
 
 **Test hooks, kept exactly.** Examples to copy are in [test-routes.md](test-routes.md). They exist only when `EVAL_ENABLED=true`, and they call the same `chat.handle_customer_message()` as the web chat.
 
@@ -436,6 +439,8 @@ POST /api/eval/conversations/{id}/messages
 - **Trouble.** A yellow band on every page names what is wrong with the app itself: work that failed for good in the last day, a STOP that the courier system still does not have after a day, and no new failed deliveries read for 10 minutes. "Numbers" shows the count of failed work and the last read.
 - **Timeline.** One list per AWB, oldest first: our `event` rows and the TMS's own entries, each marked with its source. Every write shows its tries, the key's last 4 characters and the proof.
 - **Privacy.** Phones show the last 4 digits only. Customer text is inserted as text, never as HTML.
+- **Login.** The same name in other capitals is the same person. Logging out ends that login for good, also for a copy of the cookie. Too many wrong passwords slow the next try down, by 30 seconds at most.
+- **Place.** The open page, chat and tab are in the address, so the back button and a reload keep them. A half-written message stays in that browser tab.
 
 | Event kinds | Written by |
 |---|---|
@@ -490,6 +495,7 @@ The customer's page is always light, like the console. Its text is larger, and e
 
 - TMS keys are encrypted in the database with `APP_SECRET`. The key itself is never logged.
 - Phone numbers are never stored in full: a keyed hash and the last 4 digits only. The hash is made with `ID_SECRET`, or with `APP_SECRET` if that is empty. If the secret does not match the database, the app does not start, because it would forget who said STOP.
+- **What a customer types is cleaned before it is saved** (`src/core/private.py`): of a phone number the last 4 digits stay, card numbers and one-time codes are hidden.
 - A tester's key is deleted if no chat came of it.
 - The logger masks runs of 6 or more digits and login tokens. Web logs record the route name, status and time, never the address or body. A test plants a phone, an address and a key, then searches the logs.
 - No customer text goes to an AI company. The reader runs inside our own service.
@@ -500,7 +506,7 @@ The customer's page is always light, like the console. Its text is larger, and e
 
 One Render web service in Singapore, always on, plus one Render Postgres: about $13 a month ($7 and $6, [Render pricing](https://render.com/pricing), to check again before paying). One process, three job threads, Python 3.14, which is [Render's default](https://render.com/docs/python-version). Free plans sleep, which would stop reminders and polling.
 
-`render.yaml` runs `uvicorn core.app:create_app --factory --app-dir src --workers 1` and checks `/healthz`. After a restart, any write left as `sending` goes to `recover_write`. To undo a release, redeploy the last good commit; tables only ever gain columns.
+`render.yaml` runs `uvicorn core.app:create_app --factory --app-dir src --workers 1` with `--no-proxy-headers` (the app reads the caller's address itself, so nobody can fake it) and checks `/healthz`. A weak or repeated password, or a setting that makes no sense, stops the start with one clear line. After a restart, any write left as `sending` goes to `recover_write`. To undo a release, redeploy the last good commit; tables only ever gain columns.
 
 Every setting, with its default and effect, is in [settings.md](settings.md).
 

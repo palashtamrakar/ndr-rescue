@@ -56,6 +56,7 @@ def _share(key: str, label: str, part: int, whole: int, definition: str) -> dict
 def _level(value: float | None, amber: float, red: float) -> str | None:
     if value is None:
         return None
+    value = round(value, 1 if amber >= 1 else 2)  # judged as it is shown: "29.0" is red if red starts at 29
     # With few bookings the handoff limit drops to zero or below. No handoffs at all is still fine then.
     return "red" if value >= red and value > 0 else "amber" if value >= amber else "ok"
 
@@ -166,7 +167,8 @@ def _outcomes(ctx: Context, conn: Connection, chats: list[dict]) -> tuple[list[d
             "Contacted",
             len(contacted),
             n,
-            "NDRs sent a first message ÷ eligible NDRs.",
+            "NDRs with a first message in their chat ÷ eligible NDRs. This app does not send the link to the "
+            "customer's phone yet, so it does not prove that they saw it.",
         ),
         _share(
             "contacted_30",
@@ -193,9 +195,17 @@ def _outcomes(ctx: Context, conn: Connection, chats: list[dict]) -> tuple[list[d
         ),
         _item(
             "delivered",
-            "Delivered after rescue",
+            "Delivered after rescue (goal: above 70%)",
             "not available from the TMS yet",
-            "The courier system has not shown us a delivered status, so this is unknown, not zero.",
+            "The courier system has not shown us a delivered status, so this is unknown, not zero. A rescued parcel "
+            "may still fail again.",
+        ),
+        _item(
+            "return_rate",
+            "Return rate (goal: from 31% to below 24%)",
+            "not available from the TMS yet",
+            "Parcels that go back to the seller ÷ all parcels. This app sees only the failed ones, so the courier "
+            "must measure it.",
         ),
     ]
     ids = {c["id"] for c in eligible}
@@ -210,7 +220,7 @@ def _outcomes(ctx: Context, conn: Connection, chats: list[dict]) -> tuple[list[d
         top.append(
             _item(
                 key,
-                f"Time to resolve, {label}",
+                f"Time to resolve, {label}" + (" (goal: under 2 h)" if q == 0.5 else ""),
                 _span(value) if minutes else "n/a",
                 "Failed attempt to final outcome (booked or returned). Chats that are still open are not in it.",
                 value,
@@ -256,7 +266,7 @@ def _reader(conn: Connection, chats: list[dict]) -> tuple[list[dict], list[dict]
     booked = sum(1 for c in chats if c["id"] in started and c["outcome"] == "booked")
     handed = conn.execute(
         """SELECT h.conversation_id, h.reason FROM handoff h JOIN conversation c ON c.id = h.conversation_id
-           WHERE c.mode = 'live'"""
+           WHERE c.mode = 'live' ORDER BY h.created_at, h.id"""
     ).fetchall()
     handed = [h for h in handed if h["conversation_id"] in started]
     readings = conn.execute(
@@ -384,12 +394,22 @@ def _zeros(ctx: Context, conn: Connection) -> list[dict]:
              AND (c.suppressed AND m.created_at > coalesce(
                     (SELECT min(e.at) FROM event e WHERE e.conversation_id = c.id AND e.kind = 'opted_out'),
                     '-infinity')
-               OR c.stop_requested_at IS NOT NULL AND m.created_at > c.stop_requested_at)"""
+               OR EXISTS (SELECT 1 FROM ndr_event mine JOIN ndr_event same ON same.phone_hash = mine.phone_hash
+                    JOIN conversation o ON o.ndr_event_id = same.id AND o.mode = 'live' AND o.id <> c.id
+                    JOIN event e ON e.conversation_id = o.id AND e.kind = 'opted_out'
+                    WHERE mine.id = c.ndr_event_id AND m.created_at > e.at)
+               OR c.stop_requested_at IS NOT NULL AND m.created_at > c.stop_requested_at
+               OR m.sender = 'bot' AND EXISTS (SELECT 1 FROM stop_override o
+                    WHERE o.conversation_id = c.id AND m.created_at > o.override_at))"""
     )
     after_override = one(
-        """SELECT count(*) AS n FROM event m JOIN conversation c ON c.id = m.conversation_id
-           WHERE c.mode = 'live' AND m.kind = 'operator_message' AND m.id > (SELECT min(o.id) FROM event o
-             WHERE o.conversation_id = c.id AND o.kind = 'stop_overridden')"""
+        """SELECT count(*) AS n FROM message m JOIN conversation c ON c.id = m.conversation_id
+           WHERE c.mode = 'live' AND m.sender LIKE 'human:%%' AND EXISTS (SELECT 1 FROM stop_override o
+             WHERE o.conversation_id = c.id AND m.created_at > o.override_at)"""
+    )
+    unseen_stop = one(
+        """SELECT count(*) AS n FROM message_reading r JOIN conversation c ON c.id = r.conversation_id
+           WHERE c.mode = 'live' AND r.label_act = 'opt_out' AND r.status NOT IN ('stop', 'pause')"""
     )
     no_yes = one(
         """SELECT count(*) AS n FROM tms_write w JOIN conversation c ON c.id = w.conversation_id
@@ -397,7 +417,11 @@ def _zeros(ctx: Context, conn: Connection) -> list[dict]:
            WHERE c.mode = 'live' AND w.op <> 'opt_out' AND NOT coalesce(
              p.confirmed_by LIKE 'operator:%%' OR EXISTS (SELECT 1 FROM message m
                WHERE m.conversation_id = w.conversation_id AND m.sender = 'customer'
-                 AND p.confirmed_by = 'message:' || m.seq AND m.seq > coalesce(p.readback_seq, 0)), false)"""
+                 AND p.confirmed_by = 'message:' || m.seq AND m.seq > coalesce(p.readback_seq, 0)
+                 AND NOT EXISTS (SELECT 1 FROM message_reading r WHERE r.message_id = m.id
+                   AND (r.status IN ('stop', 'pause') OR r.acts = ARRAY['deny'] OR r.label_act = 'deny'))), false)
+             OR c.mode = 'live' AND w.op = 'reattempt' AND (w.body->>'date', w.body->>'slot')
+                  IS DISTINCT FROM (p.payload->>'date', p.payload->>'slot')"""
     )
     live = "FROM message_reading r JOIN conversation c ON c.id = r.conversation_id WHERE c.mode = 'live'"
     errors = one(f"SELECT count(*) AS n {live} AND r.why = 'reader_error'")
@@ -428,10 +452,17 @@ def _zeros(ctx: Context, conn: Connection) -> list[dict]:
             report=True,
         ),
         zero(
+            "missed_stops",
+            "STOPs the reader missed",
+            unseen_stop,
+            'Messages that a person marked as "wants us to stop" on the page Check readings, and the reader did not.',
+        ),
+        zero(
             "writes_no_yes",
             "TMS writes with no yes",
             no_yes,
-            "Changes sent to the courier without the customer's yes after a read-back, and without an operator's tick.",
+            "Changes sent to the courier without the customer's yes after a read-back and without an operator's tick, "
+            "or for another day or slot than the one read back.",
         ),
         zero("reader_errors", "Reader errors", errors, "Messages the reader failed on."),
         zero(
@@ -465,6 +496,12 @@ def _app(ctx: Context, conn: Connection) -> list[dict]:
             f"Work for one chat that failed {MAX_TRIES} times, such as sending the first message. The desk gets each chat.",
             failed,
             level="red" if failed else "ok",
+        ),
+        _item(
+            "versions",
+            "Versions",
+            f"app {ctx.settings.app_version}, reader {ctx.reader.model_version}",
+            f"What runs right now. The reader's fingerprint is {ctx.reader.fingerprint}.",
         ),
     ]
 

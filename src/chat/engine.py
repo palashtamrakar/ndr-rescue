@@ -15,9 +15,9 @@ from core.types import ACT_TO_OP, SLOTS, PincodeResult, Question, QuestionOption
 
 REQUESTS = ("request_slot", "fix_address", "pay_online", "refuse_delivery")
 BOT_MAY_RESUME = ("no_reply", "unclear", "fixed_no_slot")  # desk reasons where the bot still answers
-# Here it still takes a clear new request, and is silent otherwise. "asked_human" would need the client's yes.
-# Never add "write_unknown": a second action could book the parcel twice.
-STILL_HELPS = ("write_rejected", "action_not_allowed")
+# Here it still takes a clear new request, and is silent otherwise. Who asked for a person keeps their place in the
+# desk's queue meanwhile. Never add "write_unknown": a second action could book the parcel twice.
+STILL_HELPS = ("write_rejected", "action_not_allowed", "asked_human")
 # Going in circles: how often the same answer may come, and how many messages may pass without a recorded change,
 # before a person takes over.
 SAME_ANSWER, MESSAGES = 3, 8
@@ -28,6 +28,12 @@ GIVE_UP = 3  # messages in a row that were not understood
 BAD_PIN = {"BAD_PINCODE": "pincode_unknown", "NOT_SERVICEABLE": "pincode_not_served"}
 BAD_SLOT = ("past", "too_late", "sunday", "slot_started", "bad_slot")
 SETTLED_ELSEWHERE = ("already_booked", "returned")  # someone else booked or returned it since the read-back
+# While a pincode waits to be checked, these messages have it checked first. What they ask for is kept for after it
+LOOK_AGAIN = (None, "confirm", "off_topic", "delivery_question", "request_slot", "pay_online")
+REASONS = {
+    "CUSTOMER_NOT_REACHABLE": "reason_not_reached", "FUTURE_DELIVERY_REQUESTED": "reason_later",
+    "ADDRESS_ISSUE": "reason_address", "COD_NOT_READY": "reason_cash", "CUSTOMER_REFUSED": "reason_refused",
+}  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +75,10 @@ class Heard:
     unit: str | None = None  # house, flat or plot, if the customer named just one of them
     report: str | None = None  # safety, fraud, legal, damage or money: chat/serious.py
     doubt: bool = False  # "is this a scam?"
+    bot: bool = False  # "are you a robot?"
+    stale: bool = False  # an older question was on the screen when this was sent
+    wants_link: bool = False  # asks for the payment link
+    why: bool = False  # asks why the parcel did not come
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,6 +233,8 @@ def _then_a_person(v: View, d: Decision) -> Decision:
     wish = v.draft.get("wants_person")
     if not wish or not d.say or d.phase in ("WRITING", "OPTED_OUT"):
         return d
+    if v.desk_reason == "asked_human" and d.question and not d.desk:  # the case is open, and the bot still helps
+        return replace(d, draft=d.draft | {"wants_person": wish})
     results = tuple(s for s in d.say if s.key.startswith(("done_", "tip_", "not_booked", "desk_", "recorded_")))
     return Decision(
         "NEEDS_DESK", results if d.desk else (*results, S("desk_human")), draft=_without(d.draft, "wants_person"),
@@ -244,10 +256,27 @@ def _heard(v: View, e: Heard, acts: list[str]) -> Decision:
     if v.phase == "NEEDS_DESK" and v.desk_reason not in BOT_MAY_RESUME and not helps:  # 2
         if act != "ask_human":
             return _hold(v)
-        told = _hold(v) if v.desk_reason not in STILL_HELPS else _d(v, v.phase, S("desk_human"))
+        first = v.desk_reason in STILL_HELPS and v.desk_reason != "asked_human"
+        told = _d(v, v.phase, S("desk_human")) if first else _hold(v)
         return replace(told, desk="asked_human", taken="handed_over")
+    if v.phase == "NEEDS_DESK" and v.desk_reason == "asked_human":  # it helps, and the desk keeps the case
+        v = replace(v, draft=v.draft | {"wants_person": {"reason": "asked_human", "about": None}})
+    if e.not_ordered:  # said once, it still counts when the parcel is sent back some messages later
+        v = replace(v, draft=v.draft | {"not_ordered": True})
+    if e.reading["why"] == "too_long":
+        return _give_up(v, None, S("desk_human"))
+    if e.wants_link and v.link_sent and act not in (*REQUESTS[:2], "refuse_delivery", "ask_human", "abuse"):
+        link = S("status_link", link=v.link)
+        if v.phase in ("BOOKED", "RETURNING") or v.draft.get("closed"):
+            return _d(v, v.phase, link)
+        return _repeat(v, link)
     if v.phase in ("BOOKED", "RETURNING") or v.draft.get("closed"):  # 3, 4
         return _settled(v, e, acts)
+    if e.stale and (e.reading["choice"] is not None or acts in (["confirm"], ["deny"])):
+        return _repeat(v)  # the answer belongs to an older question, so this one is asked again
+    if e.bot and act in (None, "ask_human", "off_topic", "delivery_question"):  # the truth, and a person if they like
+        d = _repeat(v, S("i_am_a_bot"))
+        return replace(d, question=_with_person(d.question))
     if e.doubt and act not in (*REQUESTS, "ask_human"):  # "is this a scam?" Who we are, and a person if they like
         d = _repeat(v, S("opener"), S("safety"))
         return replace(d, question=_with_person(d.question))
@@ -261,15 +290,16 @@ def _heard(v: View, e: Heard, acts: list[str]) -> Decision:
         return _d(v, "NEEDS_DESK", S("desk_human"), desk="asked_human", taken="handed_over")
     if act == "ask_concession":  # 7
         return _no_concession(v)
+    if unchecked and v.phase == "COLLECTING" and act in LOOK_AGAIN:  # "ok", "try again", "hello?", "tomorrow evening"
+        later = _keep_for_later(v, e, acts) | ({"also": "pay_online"} if act == "pay_online" and _can_pay(v) else {})
+        v = replace(v, draft=later | {"address": v.draft["address"] | {"pincode": unchecked}})
+        return _d(v, "COLLECTING", question=v.question, action=CheckPincode(unchecked))
     if act == "off_topic":  # 8
         return _repeat(v, S(SMALL_TALK.get(e.reading["why"], "off_topic")))
     if act == "delivery_question":  # 9
-        return _repeat(v, *_status(v))
+        return _repeat(v, *_status(v, e.why))
     if act == "confirm" and _valid_yes(v, e):  # 10
         return _yes(v)
-    if unchecked and v.phase == "COLLECTING" and act in (None, "confirm"):  # "ok", "try again", "hello?"
-        v = replace(v, draft=v.draft | {"address": v.draft["address"] | {"pincode": unchecked}})
-        return _d(v, "COLLECTING", question=v.question, action=CheckPincode(unchecked))
     if act == "deny" and v.phase == "AWAITING_CONFIRMATION":  # 11
         return _no(v)
     if act == "deny" and _asks_address(v) and (v.draft.get("address") or e.reading["why"] == "part_unknown"):
@@ -280,7 +310,7 @@ def _heard(v: View, e: Heard, acts: list[str]) -> Decision:
         if ACT_TO_OP[act] not in v.allowed:
             return _d(v, "NEEDS_DESK", S("desk_not_allowed"), desk="action_not_allowed", taken="handed_over")
         extra = (S("no_concession"),) if "ask_concession" in acts else ()
-        extra += _status(v) if "delivery_question" in acts else ()
+        extra += _status(v, e.why) if "delivery_question" in acts else ()
         handler = {
             "request_slot": _slot,
             "fix_address": _address,
@@ -326,6 +356,10 @@ def _settled(v: View, e: Heard, acts: list[str]) -> Decision:
             return _d(v, v.phase, S("hello" if e.reading["why"] == "greeting" else "welcome"))
         why = "asked_human" if "ask_human" in acts else "change_after_booking"
         return _d(v, "NEEDS_DESK", S("desk_human"), desk=why, taken="handed_over")
+    if e.doubt and not any(a in REQUESTS or a == "ask_human" for a in acts):
+        return _d(v, v.phase, S("opener"), S("safety"), *_recorded(v))
+    if e.bot:
+        return _d(v, v.phase, S("i_am_a_bot"), *_recorded(v))
     changed = [a for a in acts if a in REQUESTS and not _same_as_recorded(v, e, a)]
     if "ask_human" in acts:
         return _d(v, "NEEDS_DESK", *_recorded(v), S("desk_human"), desk="asked_human", taken="handed_over")
@@ -495,6 +529,11 @@ def _limit(v: View) -> dict:
 def _address(v: View, e: Heard, acts: list[str]) -> Decision:
     given, before = e.reading["address"] or {}, v.draft.get("address", {})
     known = before | {k: given[k] for k in PARTS if given.get(k)}
+    if given.get("street") and given["street"] not in f"{before.get('line1')} {before.get('street')}":
+        known["street"] = ", ".join(x for x in (before.get("street"), given["street"]) if x)
+    was = before.get("landmark")
+    if given.get("landmark") and was and house.is_street(was) and not house.is_street(given["landmark"]):
+        known["street"] = ", ".join(x for x in (known.get("street"), was) if x)  # they had sent the street as the landmark
     old, number = before.get("line1") or before.get("old"), house.only_number(given.get("line1"))
     line = house.swap(old, number, e.unit) if old and number else known.get("line1")
     unclear = bool(old and number and not line)
@@ -503,7 +542,9 @@ def _address(v: View, e: Heard, acts: list[str]) -> Decision:
     if unclear:  # "the number is 14", but which one? Ask for the whole line, and never lose the street
         known = _without(known, "line1") | {"old": old}
     elif line:
-        known = _without(known, "old") | {"line1": line}
+        street = known.get("street")  # sent in a message of its own, before or after the house number
+        line = f"{line}, {street}" if street and street not in line else line
+        known = _without(known, "old", "street") | {"line1": line}
     say = ()
     if given.get("rejected"):
         known.pop("pincode", None)
@@ -558,7 +599,7 @@ def _pay(v: View, e: Heard, acts: list[str]) -> Decision:
 
 
 def _refuse(v: View, e: Heard, acts: list[str]) -> Decision:
-    reason = "not_ordered" if e.not_ordered else "customer_refused"
+    reason = "not_ordered" if e.not_ordered or v.draft.get("not_ordered") else "customer_refused"
     return _propose(v, "rto", {"reason": reason})
 
 
@@ -703,11 +744,7 @@ def _with_numbers(v: View, d: Decision, by_customer: bool) -> Decision:
 def _opener(v: View) -> Decision:
     if v.recorded or v.draft.get("closed"):
         return _d(v, v.phase, *_recorded(v))
-    keys = {
-        "CUSTOMER_NOT_REACHABLE": "reason_not_reached", "FUTURE_DELIVERY_REQUESTED": "reason_later",
-        "ADDRESS_ISSUE": "reason_address", "COD_NOT_READY": "reason_cash", "CUSTOMER_REFUSED": "reason_refused",
-    }  # fmt: skip
-    say = (S("opener"), S(keys.get(v.reason_code, "reason_other")), S("safety"))
+    say = (S("opener"), _reason(v), S("safety"))
     slots = questions.slots(v.now, v.starts)
     if v.reason_code == "ADDRESS_ISSUE" and "address" in v.allowed:
         q = Question("address", missing=PARTS)
@@ -781,7 +818,7 @@ def _done(v: View, e: Written) -> Decision:
 def _refused(v: View, e: Written) -> Decision:
     """Our own check stopped the write, so nothing was sent."""
     code = e.result.code
-    if code in ("cancelled", "not_current"):  # a STOP, a takeover or a newer version does the talking
+    if code in ("cancelled", "taken_over", "not_current"):  # a STOP, a takeover or a newer version does the talking
         return _d(v, v.phase, question=v.question, taken="none")
     if e.op == "reattempt" and code in BAD_SLOT:
         return _offer(v, S(code, **_limit(v)))
@@ -791,10 +828,16 @@ def _refused(v: View, e: Written) -> Decision:
 
 
 # ---- Small helpers
-def _status(v: View) -> tuple[Say, ...]:
+def _reason(v: View) -> Say:
+    return S(REASONS.get(v.reason_code, "reason_other"))
+
+
+def _status(v: View, why: bool = False) -> tuple[Say, ...]:
+    """Where the parcel is, and why it did not come if they ask."""
+    say = (_reason(v),) if why else ()
     if v.link_sent:
-        return (S("status_waiting"), S("status_link", link=v.link))
-    return (S("status_waiting"), S("status_cash")) if v.cod else (S("status_waiting"),)
+        return (*say, S("status_waiting"), S("status_link", link=v.link))
+    return (*say, S("status_waiting"), S("status_cash")) if v.cod else (*say, S("status_waiting"))
 
 
 def _stay(v: View) -> str:

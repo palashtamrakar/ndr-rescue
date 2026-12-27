@@ -137,7 +137,8 @@ def test_stop_with_no_click_opts_out_after_ten_seconds(chat):
     r = c.say("stop")
     assert r.messages == [] and c.row["stop_requested_at"] and not c.row["suppressed"]
     assert human_says(c) is None and c.wait(seconds=9) == 0 and not c.row["suppressed"]
-    assert c.wait(seconds=1) == 1 and c.row["phase"] == "OPTED_OUT" and c.writes() == [("opt_out", {})]
+    # the pop-up, and the call to the courier as a job of its own, so that a slow courier delays no other pop-up
+    assert c.wait(seconds=1) == 2 and c.row["phase"] == "OPTED_OUT" and c.writes() == [("opt_out", {})]
     assert c.sent()[-1]["template_id"] == "opt_out_done" and human_says(c) is None
     assert c.rows("SELECT 1 FROM stop_override WHERE conversation_id = %s") == []
 
@@ -220,6 +221,7 @@ def test_hand_back_with_the_courier_down_or_silent_customer(chat, ctx):
     ctx.courier.down = True
     c.hand_back()
     assert c.row["phase"] == "AWAITING_CUSTOMER"
+    ctx.courier.down = False
     # like any other question: the one reminder, then the desk
     assert c.wait(minutes=44) == 0 and c.wait(minutes=1) == 1 and c.row["reminder_sent_at"]
     assert c.wait(minutes=45) == 1 and c.row["desk_reason"] == "no_reply"

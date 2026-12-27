@@ -12,7 +12,8 @@ PATTERNS = [
     ),
     (re.compile(r"(/c/|/api/chat/|/hooks/tms/)[^/\s\"?]+"), r"\1[hidden]"),
     (re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+"), "[email]"),
-    (re.compile(r"\d(?:[\s-]?\d){5,}"), "[digits]"),  # phones, pincodes, AWBs, in any script
+    # Phones, pincodes and shipment numbers, in any script. The short number of a chat stays
+    (re.compile(r"(chat=[0-9a-f]{8}\b)|\d(?:[\s-]?\d){5,}"), lambda m: m[1] or "[digits]"),
 ]
 
 

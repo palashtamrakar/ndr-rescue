@@ -11,6 +11,7 @@ from psycopg.types.json import Jsonb
 from core import calls, events, handoffs, jobs
 from core.clock import Clock
 from core.db import Database
+from core.private import hide_phones
 from core.secrets import Secrets, new_token
 from core.types import LANGS, Ndr, WriteResult
 
@@ -25,6 +26,13 @@ SETTLED = ("BOOKED", "RETURNING", "CLOSED_POLITELY", "OPTED_OUT")
 
 class Busy(Exception):
     """Another turn held the chat for too long."""
+
+
+def _person_turn(conn: Connection, phone_hash: str | None) -> None:
+    """A new parcel of a person and a STOP of the same person take turns, so the STOP never misses the new chat.
+    Always after the locks on chats."""
+    if phone_hash:
+        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 7264))", (phone_hash,))
 
 
 def scope_key(tenant_ref: str, awb: str, mode: str, phone_hash: str | None, scope: str) -> str:
@@ -50,6 +58,7 @@ def create_for_ndr(
     """Saves the NDR and its chat. Returns (chat id, True if new). A live NDR has one chat; test hooks may
     start several. `contact` schedules the first message for a live chat."""
     phone_hash = box.phone_hash(ndr.phone)
+    rupees = ndr.cod_amount if ndr.cod_amount == int(ndr.cod_amount) else 0  # paise come with the parcel itself
     lang = ndr.preferred_language if ndr.preferred_language in LANGS else None
     event_id = conn.execute(
         """INSERT INTO ndr_event (id, tenant_ref, ndr_id, awb, brand, reason_code, courier_remark, attempt_no,
@@ -58,8 +67,8 @@ def create_for_ndr(
            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT (tenant_ref, ndr_id) DO UPDATE SET ndr_id = excluded.ndr_id RETURNING id""",
         (
-            uuid4(), tenant_ref, ndr.ndr_id, ndr.awb, ndr.brand, ndr.reason_code, ndr.courier_remark, ndr.attempt_no,
-            ndr.attempted_at, ndr.payment_mode, ndr.cod_amount, ndr.item_name, ndr.customer_name, phone_hash,
+            uuid4(), tenant_ref, ndr.ndr_id, ndr.awb, ndr.brand, ndr.reason_code, hide_phones(ndr.courier_remark), ndr.attempt_no,
+            ndr.attempted_at, ndr.payment_mode, rupees, ndr.item_name, ndr.customer_name, phone_hash,
             ndr.phone[-4:] or None, lang, Jsonb(ndr.address), seen_via, now,
         ),
     ).fetchone()["id"]  # fmt: skip
@@ -69,6 +78,9 @@ def create_for_ndr(
         ).fetchone()
         if old:
             return old["id"], False
+    if mode == "live":
+        _calm_older(conn, tenant_ref, ndr.awb, now)
+        _person_turn(conn, phone_hash)
     key = scope_key(tenant_ref, ndr.awb, mode, phone_hash, opt_out_scope)
     stopped = conn.execute("SELECT 1 FROM opt_out WHERE scope_key = %s", (key,)).fetchone() is not None
     row = conn.execute(
@@ -84,14 +96,43 @@ def create_for_ndr(
         )
         return found.fetchone()["id"], False
     events.record(
-        conn, "ndr_received", now, row["id"], actor="tms", reason=ndr.reason_code, attempt=ndr.attempt_no
+        conn, "ndr_received", now, row["id"], actor="tms", reason=ndr.reason_code[:80], attempt=ndr.attempt_no
     )
     if mode == "live" and contact and not stopped and overridden_by(conn, row["id"]):
         _only_people_may_write(conn, row["id"], now)
     elif mode == "live" and contact and not stopped:
         fresh = now - ndr.attempted_at < timedelta(hours=24)
         jobs.schedule(conn, "first_contact", now, row["id"], priority=2 if fresh else 7)
+    elif mode == "live" and stopped:  # the courier has to hear it for each parcel of this person
+        jobs.schedule(conn, "opt_out_send", now, row["id"], priority=3)
     return row["id"], True
+
+
+def _calm_older(conn: Connection, tenant_ref: str, awb: str, now: datetime) -> None:
+    """The same parcel failed again, so its new chat goes on. The older one sends nothing by itself any more, and a
+    case there that waits for the customer ends. Who still writes in the old chat is still answered."""
+    for old in conn.execute(
+        """SELECT * FROM conversation WHERE tenant_ref = %s AND awb = %s AND mode = 'live' AND owner = 'bot'
+             AND NOT suppressed ORDER BY id FOR UPDATE""",
+        (tenant_ref, awb),
+    ).fetchall():
+        jobs.cancel(conn, old["id"], ("first_contact", "reminder", "silent_handoff"))
+        if old["phase"] == "NEEDS_DESK" and handoffs.reasons(conn, old["id"]) in (["no_reply"], ["fixed_no_slot"]):
+            handoffs.close(conn, old["id"], now)
+            update(conn, old["id"], phase="AWAITING_CUSTOMER", desk_reason=None)
+
+
+def said_stop(conn: Connection, conv: dict) -> bool:
+    """Is there a saved STOP for this parcel or this person? Looked up before every message, because a chat may have
+    been saved at the same moment as the STOP."""
+    return (
+        conn.execute(
+            """SELECT 1 FROM opt_out o WHERE o.scope_key = %s OR %s = 'live' AND o.scope_key =
+                 (SELECT 'person:' || e.phone_hash FROM ndr_event e WHERE e.id = %s)""",
+            (f"{conv['tenant_ref']}:{conv['awb']}", conv["mode"], conv["ndr_event_id"]),
+        ).fetchone()
+        is not None
+    )
 
 
 def get(conn: Connection, conversation_id: UUID) -> dict | None:
@@ -230,6 +271,8 @@ def suppress(conn: Connection, conversation_id: UUID, by: str, now: datetime, sc
     if conv["suppressed"]:
         return False
     phone = ndr_of(conn, conversation_id)["phone_hash"]
+    if conv["mode"] == "live":
+        _person_turn(conn, phone)
     key = scope_key(conv["tenant_ref"], conv["awb"], conv["mode"], phone, scope)
     conn.execute(
         "INSERT INTO opt_out (scope_key, conversation_id, created_at) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
@@ -272,6 +315,7 @@ def change_owner(
     now: datetime,
     closed: bool = False,
     happened: str | None = None,
+    by: str = "operator",
 ) -> bool:
     """Takeover (owner 'human:<name>') or hand-back ('bot'). `closed`: the desk is done with it, and `happened` is what
     the operator says about the case. Only works if the epoch is what the caller saw, so
@@ -286,15 +330,45 @@ def change_owner(
     call = calls.current(conn, conversation_id)
     if call and call["state"] == "live" and call["answered_by"] != owner:
         calls.end(conn, conversation_id, "handover", now)
+    _waiting_writes(conn, conversation_id, owner, expected_epoch + 1, now)
     if owner == "bot":
         handoffs.close(conn, conversation_id, now)
+        conn.execute("UPDATE conversation SET draft = draft - 'wants_person' WHERE id = %s", (conversation_id,))
         more = {"happened": happened} if happened else {}
-        events.record(conn, "closed" if closed else "handed_back", now, conversation_id, actor="operator", **more)
+        events.record(conn, "closed" if closed else "handed_back", now, conversation_id, actor=by, **more)
     else:
         jobs.cancel(conn, conversation_id, ("reminder", "silent_handoff"))
         handoffs.take(conn, conversation_id, owner, now)
         events.record(conn, "taken_over", now, conversation_id, actor=owner)
     return True
+
+
+def _waiting_writes(conn: Connection, conversation_id: UUID, owner: str, epoch: int, now: datetime) -> None:
+    """A change that is saved but was never sent. The bot goes on with one that an operator made. A person who takes
+    the chat decides again, so it is dropped at once: the desk's card says so, and a new booking is possible."""
+    if owner == "bot":
+        conn.execute(
+            "UPDATE tms_write SET owner_epoch = %s WHERE conversation_id = %s AND state = 'prepared' AND op <> 'opt_out'",
+            (epoch, conversation_id),
+        )
+        return
+    dropped = conn.execute(
+        """UPDATE tms_write SET state = 'cancelled', error_code = 'taken_over', settled_at = %s, lease_until = NULL
+           WHERE conversation_id = %s AND state = 'prepared' AND op <> 'opt_out' RETURNING op, proposal_id""",
+        (now, conversation_id),
+    ).fetchall()
+    for w in dropped:
+        conn.execute("UPDATE proposal SET status = 'void' WHERE id = %s", (w["proposal_id"],))
+        events.record(
+            conn, "write_result", now, conversation_id, actor=owner, op=w["op"], state="refused", code="taken_over"
+        )
+    if dropped:
+        jobs.cancel(conn, conversation_id, ("recover_write",))
+        phase = "NEEDS_DESK" if handoffs.reasons(conn, conversation_id) else "COLLECTING"
+        conn.execute(
+            "UPDATE conversation SET phase = %s, current_proposal_id = NULL WHERE id = %s AND phase = 'WRITING'",
+            (phase, conversation_id),
+        )
 
 
 def override_switch(conn: Connection) -> dict | None:
@@ -330,15 +404,18 @@ def request_stop(conn: Connection, conversation_id: UUID, now: datetime, popup_s
     return bool(changed)
 
 
-def override_stop(conn: Connection, conversation_id: UUID, by: str, now: datetime) -> bool:
+def override_stop(
+    conn: Connection, conversation_id: UUID, by: str, now: datetime, seen: int | None = None
+) -> bool:
     """The operator who runs the chat keeps chatting. False if the pop-up is gone, it is not their chat, or
-    managers do not allow it.
+    managers do not allow it. Also if the customer has written more than the operator has `seen`: a second STOP
+    must never go under in an answer to the first.
     Always adds a row to the managers' override report, in the same transaction. The bot may no longer write to
     this person at all, so their other open chats go to the desk."""
     conv = lock(conn, conversation_id, person=True)
     if conv["suppressed"] or conv["stop_requested_at"] is None or conv["owner"] != by:
         return False
-    if not override_allowed(conn):
+    if not override_allowed(conn) or wrote_after(conn, conversation_id, seen):
         return False
     conn.execute(
         """UPDATE conversation SET stop_requested_at = NULL, stop_override_by = %s, stop_override_at = %s
@@ -356,6 +433,14 @@ def override_stop(conn: Connection, conversation_id: UUID, by: str, now: datetim
         if other["owner"] == "bot" and other["phase"] not in SETTLED:
             _only_people_may_write(conn, other["id"], now)
     return True
+
+
+def wrote_after(conn: Connection, conversation_id: UUID, seen: int | None) -> bool:
+    """Has the customer written since message `seen`, the newest one on the operator's page?"""
+    return seen is not None and bool(conn.execute(
+        "SELECT 1 FROM message WHERE conversation_id = %s AND sender = 'customer' AND seq > %s",
+        (conversation_id, seen),
+    ).fetchone())  # fmt: skip
 
 
 def may_talk(conn: Connection, conv: dict) -> bool:
@@ -444,14 +529,16 @@ def apply_write(conn: Connection, conversation_id: UUID, op: str, result: WriteR
         op, ("SLOT_OFFERED", None)
     )
     conv = conn.execute(
-        """UPDATE conversation SET phase = CASE WHEN suppressed THEN phase ELSE %s END, desk_reason = NULL,
+        """UPDATE conversation SET phase = CASE WHEN suppressed THEN phase ELSE %s END,
+             desk_reason = CASE WHEN owner = 'bot' AND draft ? 'wants_person' THEN desk_reason END,
              outcome = coalesce(%s, outcome), resolved_at = CASE WHEN %s::text IS NULL THEN resolved_at ELSE %s END
-           WHERE id = %s RETURNING owner, outcome, suppressed""",
+           WHERE id = %s RETURNING owner, outcome, suppressed, draft""",
         (phase, outcome, outcome, now, conversation_id),
     ).fetchone()
     if outcome:
         jobs.cancel(conn, conversation_id, ("reminder", "silent_handoff"))
-        handoffs.close(conn, conversation_id, now)
+        if not (conv["owner"] == "bot" and conv["draft"].get("wants_person")):  # who asked for a person still waits
+            handoffs.close(conn, conversation_id, now)
     elif conv["owner"] != "bot" and not conv["outcome"] and not conv["suppressed"]:
         # The bot asks for a slot next. A person may forget, so the case stays open until one is booked
         handoffs.open(conn, conversation_id, "fixed_no_slot", now, solved="all")

@@ -3,7 +3,7 @@
 python scripts/check_public.py             what git tracks now, staged changes included
 python scripts/check_public.py --history   every file of every commit as well
 
-Looks for banned files, phone numbers, courier and API keys, changed training data and restricted text.
+Looks for banned files, phone numbers, keys, tokens and passwords, changed training data and restricted text.
 The restricted text is only on the team's laptop: where it is missing, that one check says so and is skipped.
 Point NDR_PRIVATE_DATA at the folder that holds extra_data/ if it is not found by itself.
 
@@ -28,7 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BANNED_PATHS = [
     "*classifier.json.gz", "*provided_data/*", "*extra_data/*", "*research_notes/*", "*ml-model/*",
     "*real_message_check*", "classifier/data/fetched/*", "*ndr_events*.jsonl", "*sample_conversations*.jsonl",
-    ".env", "*/.env", "*.env.local", "*.pem", "*tms_key*.json", "private/*", "*/private/*",
+    ".env", "*/.env", ".env.*", "*/.env.*", "*.env.local", "*.pem", "*.key", "*.p12", "*id_rsa*", "*id_ed25519*",
+    "*tms_key*.json", "private/*", "*/private/*", "*.sql.gz", "*backup*.sql", "*dump*.sql", "*.dump",
 ]  # fmt: skip
 ARCHIVES = (
     ".gz",
@@ -52,7 +53,19 @@ KEYS = {
     "courier key": re.compile(r"\btms_(?=[A-Za-z0-9\-]*\d)[A-Za-z0-9\-]{16,}"),
     "API key": re.compile(r"\bsk-(?:ant-)?[A-Za-z0-9_\-]{24,}"),
     "private key": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    "access token": re.compile(
+        r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}|A[KS]IA[0-9A-Z]{16}|rnd_[A-Za-z0-9]{20,}"
+        r"|xox[abprs]-[A-Za-z0-9-]{12,}|AIza[\w-]{30,})"
+    ),
+    "database address with a password": re.compile(
+        r"postgres(?:ql)?://[^:/@\s\"']+:[^@\s\"'<{$]{4,}@(?!localhost\b|127\.0\.0\.1\b)"
+    ),
+    "value of a secret setting": re.compile(
+        r"\b(?:APP_SECRET|ID_SECRET|HOOK_SECRET|OPS_PASSWORD|MANAGER_PASSWORD|TMS_API_KEY)\s*=\s*[\"']?"
+        r"(?=[^\s\"'#]*[0-9])(?![^\s\"'#]*(?:test|lab|demo|fake|try|example))[^\s\"'#$<{(\[]{8,}"
+    ),
 }
+ALLOWED = {".env.example"}  # a banned pattern fits it, but it holds no values
 # A shorter match is a common phrase that anyone might write.
 MIN_LETTERS = 22
 
@@ -152,7 +165,7 @@ def digits(text: str) -> str:
 
 def scan(path: str, blob: bytes, secret) -> list[str]:
     problems = []
-    if any(fnmatch(path, pattern) for pattern in BANNED_PATHS):
+    if path not in ALLOWED and any(fnmatch(path, pattern) for pattern in BANNED_PATHS):
         problems.append(f"{path}: banned file")
     if path.endswith(ARCHIVES):
         if path not in MODELS:  # check_models looks inside the two that are allowed

@@ -127,6 +127,8 @@ def _why(conv: dict, writes: list[dict], about: str | None, last: dict | None, w
         step = "Reply now." if taken else "Take over and reply."
     elif reason == "no_reply" and conv["reminder_sent_at"]:
         why = "No reply, even after the reminder."
+    elif reason == "no_reply":
+        why = "The customer did not go on."
     return why, step
 
 
@@ -184,16 +186,28 @@ def card(
         elif w["state"] == "needs_human":
             not_done.append(f"{name} is not confirmed. A person must check it with the courier.")
         elif w["state"] == "rejected":
-            not_done.append(f"{name} refused by the courier system ({w['error_code']}).")
+            not_done.append(f"{name} refused by the courier system: {words.refusal(w['error_code'])}.")
         elif w["state"] == "cancelled" and w["error_code"] == "gave_up":
             not_done.append(f"{name} was not sent.")
+        elif w["state"] == "cancelled" and w["error_code"] == "taken_over":
+            not_done.append(f"{name} was agreed, but it was not sent, because a person took the chat over. Book it again.")
     if read_back:
         not_done.append(f"{words.OP[read_back['op']]} read back to the customer, no yes yet.")
     if conv["suppressed"]:
         if not any(w["op"] == "opt_out" and w["state"] == "succeeded" for w in writes):
             not_done.append("The courier system has not confirmed the opt-out yet.")
+    elif conv["outcome"] is None and conv["phase"] == "BOOKED":  # by phone, or by the courier
+        slot = (conv["shipment"] or {}).get("next_attempt") or {}
+        when = ""
+        if slot.get("date") and slot.get("slot"):
+            when = f" for {dates.label_en(date.fromisoformat(slot['date']), slot['slot'])}"
+        done.append(f"The courier system shows a re-attempt{when}. It was not booked in this chat.")
+    elif conv["outcome"] is None and conv["phase"] == "RETURNING":
+        done.append("The courier system shows a return to the seller. It was not recorded in this chat.")
     elif conv["outcome"] is None:
         not_done.append("No re-attempt booked and no return recorded.")
+    if conv["first_contact_at"] is None and not conv["suppressed"] and last is None:
+        not_done.append("The customer has not been contacted yet.")
 
     warnings = []
     if open_write:

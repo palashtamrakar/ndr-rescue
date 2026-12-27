@@ -7,7 +7,7 @@ from uuid import UUID
 from psycopg import Connection
 
 from chat import readings, templates
-from core import conversations, events, handoffs, messages, proposals
+from core import conversations, events, handoffs, jobs, messages, proposals
 from core.types import Reading, TurnResult
 
 OPT_OUT_CALL_S = 15  # if the TMS does not answer in time, the courier part keeps trying in the background
@@ -78,15 +78,21 @@ def flag(conn: Connection, conversation_id: UUID, now: datetime) -> None:
     events.record(conn, "stop_check", now, conversation_id)
 
 
-def opt_out(chat, conversation_id: UUID, by: str, only_if_asked: bool = False) -> TurnResult:
+def opt_out(
+    chat, conversation_id: UUID, by: str, only_if_asked: bool = False, tell_now: bool = True
+) -> TurnResult:
     """STOP. One confirmation, once, then nothing. `only_if_asked` is for the pop-up timer: an operator who
-    clicked Override a moment earlier wins."""
+    clicked Override a moment earlier wins. The timer also leaves the call to the courier to a job, so that a slow
+    courier does not hold up the next pop-up."""
     with chat.ctx.db.tx() as conn:
         conv = conversations.lock(conn, conversation_id, person=True)
         if conv["suppressed"] or only_if_asked and conv["stop_requested_at"] is None:
             return TurnResult([], conv["phase"])
         result = _close(chat.ctx, conn, conversation_id, by)
-    _tell_the_tms(chat.ctx, conversation_id)
+        if not tell_now:
+            jobs.schedule(conn, "opt_out_send", chat.ctx.clock.now(), conversation_id, priority=0)
+    if tell_now:
+        _tell_the_tms(chat.ctx, conversation_id)
     return result
 
 
@@ -118,5 +124,5 @@ def popup_over(chat, job: dict) -> datetime | None:
     due = asked + timedelta(seconds=chat.ctx.settings.stop_popup_s)
     if chat.ctx.clock.now() < due:
         return due
-    opt_out(chat, job["conversation_id"], "timer", only_if_asked=True)
+    opt_out(chat, job["conversation_id"], "timer", only_if_asked=True, tell_now=False)
     return None

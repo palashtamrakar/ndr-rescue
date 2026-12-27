@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
-from core import conversations, events
+from core import conversations, events, private
 from core.types import BotMessage
 
 STOP_REPLY = "opt_out_done"  # the one message allowed after STOP
@@ -31,6 +31,7 @@ def save_customer(
     now: datetime,
     client_id: str | None = None,
     per_minute: int | None = None,
+    seen: int | None = None,
 ) -> tuple[dict, bool]:
     """Returns (message row, True if new). The same client_id twice gives the first row back, whatever the limit.
     Raises TooMany if there are already `per_minute` messages from the last minute."""
@@ -51,9 +52,9 @@ def save_customer(
         if lately >= per_minute:
             raise TooMany
     row = conn.execute(
-        """INSERT INTO message (id, conversation_id, seq, sender, body, client_id, created_at)
-           VALUES (%s, %s, %s, 'customer', %s, %s, %s) RETURNING *""",
-        (uuid4(), conversation_id, _next_seq(conn, conversation_id), text, client_id, now),
+        """INSERT INTO message (id, conversation_id, seq, sender, body, client_id, seen_seq, created_at)
+           VALUES (%s, %s, %s, 'customer', %s, %s, %s, %s) RETURNING *""",
+        (uuid4(), conversation_id, _next_seq(conn, conversation_id), private.hide(text), client_id, seen, now),
     ).fetchone()
     conn.execute(
         "UPDATE conversation SET last_customer_message_at = %s WHERE id = %s", (now, conversation_id)
@@ -92,7 +93,7 @@ def send(
         if done or not conv["suppressed"]:
             return None
     else:
-        if conv["suppressed"] or conv["stop_requested_at"]:
+        if conv["suppressed"] or conv["stop_requested_at"] or conversations.said_stop(conn, conv):
             return None
         if expected_epoch is not None and conv["owner_epoch"] != expected_epoch:
             return None

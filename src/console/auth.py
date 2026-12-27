@@ -6,8 +6,10 @@ that one function. The name is typed by the person and is not proof of who they 
 
 import base64
 import binascii
+import hashlib
 import ipaddress
 import json
+import secrets
 import threading
 import unicodedata
 from collections.abc import Callable
@@ -18,6 +20,7 @@ from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Request
 
+from core import notes
 from core.context import Context
 
 COOKIE = "ops_session"
@@ -63,9 +66,12 @@ class Throttle:
     after a pause that doubles each time, up to MAX_WAIT seconds. A right password clears that count.
 
     A whole office shares one address, so one person's mistakes must not stop the others. The address alone has
-    its own higher limit, against somebody who tries many names. A right password does not clear that one."""
+    its own higher limit, against somebody who tries many names. A right password does not clear that one.
 
-    FREE, FREE_ADDRESS, WINDOW, MAX_WAIT, KEEP = 5, 20, timedelta(minutes=15), 300, 10_000
+    The longest pause is short, so nobody can lock the desk out for minutes. It still allows only one guess in 30
+    seconds, which is hopeless against a long password."""
+
+    FREE, FREE_ADDRESS, WINDOW, MAX_WAIT, KEEP = 5, 20, timedelta(minutes=15), 30, 10_000
 
     def __init__(self) -> None:
         self.lock = threading.Lock()  # held by the caller while it checks, so parallel guesses cannot slip by
@@ -88,7 +94,10 @@ class Throttle:
     def failed(self, address: str, name: str, now: datetime) -> None:
         if len(self._failed) >= self.KEEP:
             self._failed = {k: v for k, v in self._failed.items() if now - v[-1] < self.WINDOW}
-        for key in (self._key(address, name), (address, "")):
+        own = self._key(address, name)
+        # Beyond FREE the name has its own pause, so one stubborn person does not use up the whole office's tries
+        keys = (own, (address, "")) if len(self._recent(own, now)) < self.FREE else (own,)
+        for key in keys:
             self._failed[key] = [*self._recent(key, now), now][-40:]  # enough to reach the longest pause
 
     def passed(self, address: str, name: str) -> None:
@@ -101,9 +110,19 @@ class Throttle:
         return [t for t in self._failed.get(key, []) if now - t < self.WINDOW]
 
 
+def known_as(ctx: Context, name: str) -> str:
+    """ "ritu" is "Ritu", if Ritu has worked here before: the same person must find their own chats again."""
+    with ctx.db.tx() as conn:
+        row = conn.execute(
+            "SELECT actor FROM event WHERE lower(actor) = lower(%s) ORDER BY id LIMIT 1", (f"human:{name}",)
+        ).fetchone()
+    return row["actor"].removeprefix("human:") if row else name
+
+
 def client_of(request: Request) -> str:
     """Who is trying. Behind a hosting proxy every request comes from the proxy, so the last forwarded address
-    is used, but only when the direct caller is a private address. A public caller cannot fake it."""
+    is used, but only when the direct caller is a private address. A public caller cannot fake it. The web server
+    must be started with --no-proxy-headers, or it puts the first forwarded address here, which the caller writes."""
     peer = request.client.host if request.client else "unknown"
     forwarded = request.headers.get("x-forwarded-for")
     try:
@@ -114,8 +133,14 @@ def client_of(request: Request) -> str:
 
 
 def is_local(request: Request) -> bool:
+    """Is this somebody's own computer? Only there the cookie may travel without https. The name alone does not
+    count, because the caller writes it: the connection must come from this computer too."""
     host = request.url.hostname or ""
-    return host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost")
+    try:
+        near = ipaddress.ip_address(request.client.host if request.client else "").is_loopback
+    except ValueError:
+        near = True  # no address at all: a test
+    return near and (host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost"))
 
 
 def _signature(ctx: Context, body: str, role: str) -> str:
@@ -125,9 +150,37 @@ def _signature(ctx: Context, body: str, role: str) -> str:
 
 
 def sign(ctx: Context, session: Session) -> str:
-    data = {"n": session.name, "r": session.role, "e": (ctx.clock.now() + LIFETIME).timestamp()}
+    data = {
+        "n": session.name,
+        "r": session.role,
+        "e": (ctx.clock.now() + LIFETIME).timestamp(),
+        "i": secrets.token_urlsafe(9),  # so that logging out ends this login and no other
+    }
     body = base64.urlsafe_b64encode(json.dumps(data).encode()).decode()
     return f"{body}.{_signature(ctx, body, session.role)}"
+
+
+def _note(cookie: str) -> str:
+    return "logged_out:" + hashlib.sha256(cookie.encode("utf-8", "replace")).hexdigest()[:32]
+
+
+def end(ctx: Context, cookie: str) -> None:
+    """Logs this login out for good, so that a copy of the cookie is worth nothing. Kept as long as it could live."""
+    now = ctx.clock.now()
+    with ctx.db.tx() as conn:
+        conn.execute("DELETE FROM note WHERE starts_with(name, 'logged_out:') AND at < %s", (now - LIFETIME,))
+        notes.save(conn, _note(cookie), "", now)
+
+
+def ended(ctx: Context, cookie: str) -> bool:
+    with ctx.db.tx() as conn:
+        return notes.read(conn, _note(cookie)) is not None
+
+
+def current(ctx: Context, request: Request) -> Session | None:
+    cookie = request.cookies.get(COOKIE)
+    session = read(ctx, cookie)
+    return session if session and not ended(ctx, cookie) else None
 
 
 def read(ctx: Context, cookie: str | None) -> Session | None:
@@ -157,7 +210,7 @@ def guards(ctx: Context) -> tuple[Callable[..., Session], Callable[..., Session]
     """The two dependencies for routes: logged in, and logged in as a manager."""
 
     def logged_in(request: Request) -> Session:
-        session = read(ctx, request.cookies.get(COOKIE))
+        session = current(ctx, request)
         if session is None:
             raise HTTPException(401, "Log in first.")
         if request.method != "GET" and not same_origin(request):

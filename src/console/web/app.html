@@ -11,6 +11,7 @@
   <script src="/ops/static/app.js" defer></script>
 </head>
 <body class="desk">
+  <noscript><p class="note red">This page needs JavaScript. Switch it on in the browser and load the page again.</p></noscript>
   <header class="top">
     <strong class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2 2h10.5a10 10 0 0 1 0 20H2zM6 10.4v3.2h6v3.1l5.4-4.7L12 7.3v3.1z"/></svg>NDR desk</strong>
     <nav aria-label="Pages">
@@ -59,7 +60,7 @@
       <div id="chat" class="chat" hidden>
         <div id="chat-head" class="chat-head"></div>
         <div id="banners"></div>
-        <ol id="messages" class="messages"></ol>
+        <ol id="messages" class="messages" role="log" aria-label="Messages" tabindex="0"></ol>
         <div id="untold" class="untold" role="status" hidden></div>
         <form id="composer" class="composer">
           <textarea id="reply" rows="3" maxlength="2000" placeholder="Write to the customer"></textarea>
@@ -133,7 +134,7 @@
   <main id="view-check" class="page" hidden></main>
   <main id="view-overrides" class="page" hidden></main>
 
-  <div id="popup" class="popup" role="alertdialog" aria-labelledby="popup-title" aria-describedby="popup-text" hidden>
+  <div id="popup" class="popup" role="alertdialog" aria-labelledby="popup-title" aria-describedby="popup-text" tabindex="-1" hidden>
     <div class="popup-head">
       <span id="popup-chat"></span>
       <span id="popup-count" class="popup-count" aria-live="off"></span>

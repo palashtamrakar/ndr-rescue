@@ -29,6 +29,9 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; fon
 .chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 main { flex: 1; overflow-y: auto; padding: 12px 12px 6px; overscroll-behavior: contain; }
 main:focus { outline: 0; }
+main:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#offline, #closed { flex: none; margin: 0; padding: 9px 12px; border-radius: 0; font-size: 14px; }
+.body a { display: inline-block; padding: 11px 0; overflow-wrap: anywhere; }
 ol { list-style: none; margin: 0; padding: 0; }
 .msg { max-width: min(88%, 60ch); margin-bottom: 10px; padding: 7px 12px 9px; }
 .msg.own { max-width: 80%; }
@@ -38,7 +41,8 @@ ol { list-style: none; margin: 0; padding: 0; }
 .msg.own .meta { justify-content: flex-end; margin: 1px 0 -3px; }
 .msg .meta .person { color: var(--accent); font-weight: 600; }
 .msg .body + .body { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); }
-.pending .body { opacity: .6; }
+.pending .body { opacity: .8; }
+.fresh button { opacity: .75; } /* for a moment a new button takes no tap: it may lie where the last one was */
 .retry { display: block; min-height: 44px; margin-left: auto; padding: 0; border: 0; background: none; color: var(--red); font-size: 14px; text-decoration: underline; }
 
 /* The choices are rows of the message itself, like the rows of the console's list */
@@ -89,7 +93,7 @@ noscript { padding: 16px; }
   .parcel-what, .parcel-cash, .parcel-state { padding-block: 5px; }
   .parcel-what p, .parcel-state { font-size: 13px; line-height: 1.35; }
   #slip-number { display: flex; gap: 5px; }
-  #slip-number span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #slip-number { flex-wrap: wrap; }
 }
 /* A phone with its keyboard open: keep the item and the cash, give the rest to the chat */
 @media (max-height: 520px) and (max-width: 859px) {
@@ -108,6 +112,15 @@ noscript { padding: 16px; }
   .chat { flex: 0 1 696px; border: 1px solid var(--line); border-width: 0 1px; }
   main { padding: 20px 18px 8px; }
   form, #safety { padding-inline: 18px; }
+}
+/* Very low, as with strong zoom: the page itself scrolls, so that nothing is squeezed away */
+@media (max-height: 330px) {
+  body { height: auto; min-height: 100dvh; }
+  main { overflow: visible; }
+}
+@media (max-width: 230px) {
+  .top { flex-wrap: wrap; }
+  #call { margin-left: 0; }
 }
 /* A very narrow phone: the call button needs the room, so the page's title is only read out */
 @media (max-width: 345px) {

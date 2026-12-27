@@ -39,6 +39,7 @@ def db(database):
         tables = conn.execute(
             "SELECT string_agg(quote_ident(tablename), ',') AS t FROM pg_tables WHERE schemaname = 'public'"
         )
+        conn.execute("SET LOCAL app.empty_all = 'on'")  # the override report is guarded against this
         conn.execute(f"TRUNCATE {tables.fetchone()['t']} RESTART IDENTITY CASCADE")
     return database
 
@@ -53,6 +54,16 @@ def overrides_on(db):
 @pytest.fixture
 def clock():
     return FakeClock()
+
+
+@pytest.fixture
+def good_env() -> dict[str, str]:
+    """The smallest set of settings with which the app starts."""
+    return {
+        "DATABASE_URL": "postgresql://localhost/x", "APP_SECRET": "a long random text for the tests",
+        "OPS_PASSWORD": "a good desk password", "MANAGER_PASSWORD": "a good manager password",
+        "HOOK_SECRET": "a good hook secret", "TMS_BASE_URL": "https://tms.example", "TMS_API_KEY": "tms-key-of-a-test",
+    }  # fmt: skip
 
 
 def make_settings(**kw) -> Settings:

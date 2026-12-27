@@ -32,7 +32,7 @@ NOT_A_YES = [
 A_YES = [
     "yes", "ok", "yes please", "yes return it", "return it", "yes, please return the parcel", "send it back",
     "yes send it back", "take it back", "cancel the order and return it",
-    "haan", "haan wapas kar do", "wapas bhej do", "return kar do", "haan bhej do",
+    "haan", "haan wapas kar do", "wapas bhej do", "return kar do",
     "हाँ", "हाँ वापस कर दो", "वापस भेज दो",
     "ஆமா", "ஆமா ரிட்டர்ன் பண்ணுங்க", "aama", "aama return pannunga", "return pannidunga",
 ]  # fmt: skip

@@ -260,9 +260,8 @@ class Writes:
                 found = kept[1]
             else:
                 try:
-                    found = self.client.read(
-                        tenant_ref, wire.pincode(pincode), None, wire.read_pincode, deadline, priority=1
-                    )
+                    parse = lambda d: wire.read_pincode(d, pincode)
+                    found = self.client.read(tenant_ref, wire.pincode(pincode), None, parse, deadline, priority=1)
                 except NotFound as e:
                     if e.args[0] == "key":
                         raise
@@ -318,10 +317,12 @@ class Writes:
                     if reply.code == wire.OPTED_OUT:
                         return self._settle(write, "succeeded", proof="response")
                     break
+                self._did_nothing(write)
                 if maybe_done:  # the no may be about the retry, while an earlier try worked
                     return self._after_a_late_no(write, reply, deadline)
                 return self._settle(write, "rejected", reply.code)
             elif reply.kind == "limited":
+                self._did_nothing(write)
                 limited += 1
                 self.limiter.hold(ref, reply.wait)  # the next take() waits, if there is time
                 continue
@@ -355,14 +356,20 @@ class Writes:
                         return rule
                 elif conv["suppressed"] or conv["stop_requested_at"] or rule:
                     return STOPPED  # already sent once: from now on we only look
+            write["unsure_at"] = row["unsure_at"]
             conn.execute(
-                """UPDATE tms_write SET state = 'sending', attempts = attempts + 1,
+                """UPDATE tms_write SET state = 'sending', attempts = attempts + 1, unsure_at = %s,
                      baseline = coalesce(baseline, %s) WHERE id = %s""",
-                (Jsonb(wire.keep_timeline(before)) if before else None, row["id"]),
+                (now, Jsonb(wire.keep_timeline(before)) if before else None, row["id"]),
             )
             events.record(conn, "write_attempt", now, conv["id"], op=row["op"], key=self._tail(row),
                           attempt=row["attempts"] + 1, after=why)  # fmt: skip
         return None
+
+    def _did_nothing(self, write: dict) -> None:
+        """The TMS refused this try, so only the one before it may still arrive."""
+        with self.ctx.db.tx() as conn:
+            conn.execute("UPDATE tms_write SET unsure_at = %s WHERE id = %s", (write["unsure_at"], write["id"]))
 
     # ---- step 4: when the reply does not settle it
     def _look(self, write: dict, deadline: float) -> tuple[str, Shipment | None]:
@@ -379,7 +386,10 @@ class Writes:
         seen, shipment = self._look(write, deadline)
         if seen == "yes":
             return self._settle(write, "succeeded", proof="read_back", reply=shipment)
-        if seen == "unread":
+        # This no is about the retry. An earlier try without an answer may still be on its way to the TMS, so "nothing
+        # was changed" would be a guess for as long as it can arrive
+        late = write["unsure_at"] and self.ctx.clock.now() - write["unsure_at"] < MAY_ARRIVE
+        if seen == "unread" or late and reply.code not in wire.ALWAYS_NO:
             return self._park(write, reply.code)
         return self._settle(write, "rejected", reply.code)
 

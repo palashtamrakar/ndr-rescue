@@ -11,6 +11,10 @@
 | **STOP gets one confirmation, then nothing, ever** | The client's sample chats confirm once. Without it, the customer cannot tell whether STOP worked | The client's legal team wants full silence |
 | **STOP also works while a person runs the chat** | The client allows no exceptions. If only the bot obeyed, a STOP could go unread | Never. A manager can allow operators to override a STOP that was misread. This is off, and Legal must agree first |
 | **Every booking gets a read-back**, even after one tap on a button | The reader can be wrong, and a wrong booking sends a driver for nothing | Never for typed text. For buttons, only if the client accepts a booking without a separate yes |
+| **No first message or reminder from 21:00 to 08:00.** Answers go out at once, day and night | A message at night annoys people and brings STOPs | The client names other hours. It is a setting |
+| **Who asked for a person can still book with the bot meanwhile** | They get help at once, and keep their place in the desk's queue | The desk wants these chats for itself |
+| **An operator may do what a brand forbids the bot**, after a warning. The timeline says so | The desk knows the agreement with the brand better than a setting | A brand wants it blocked for everybody |
+| **A STOP on a shared phone number covers every parcel of that number** | We cannot tell two people on one phone apart, and a message after a STOP is worse than a missed one | Legal says otherwise |
 | **The bot goes on in some chats that wait for the desk:** no reply, unclear, or an address fixed but no slot chosen | The customer gets help sooner. Nothing is booked without a yes, and the bot stops once a person takes the chat | The desk wants these chats for itself |
 | **Changes after a booking go to the desk** | The TMS has no way to move a booking, and we never book a parcel twice | The TMS adds a reschedule call |
 | **A return has two reasons:** not ordered, or refused | The reader cannot tell "I changed my mind" from the others | The reader learns to tell them apart |

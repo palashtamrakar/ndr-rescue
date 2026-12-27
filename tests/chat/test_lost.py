@@ -1,5 +1,7 @@
 """The app may stop at any moment. A message that was saved still gets its answer, once, and a STOP is obeyed."""
 
+from datetime import timedelta
+
 import pytest
 
 from chat import reminders, stop
@@ -161,3 +163,17 @@ def test_a_chat_without_a_timer_reaches_the_desk(chat, ctx):
     assert fine.row["desk_reason"] is None and owned.row["desk_reason"] is None
     lost.wait(minutes=11)
     assert len(lost.sent()) == 1, "it only tells the desk"
+
+
+@pytest.mark.parametrize("after", [False, True], ids=["before the booking", "after it"])
+def test_a_yes_sent_again_while_the_dead_turn_still_holds_the_chat(chat, ctx, dies, after):
+    """After a kill nobody gives the chat back, so the second copy only hears "one moment". The job answers it."""
+    c = chat()
+    c.say("tomorrow evening")
+    dies(c, "commit", "yes", after=after, client_id="same-id")
+    held = ctx.clock.now() + timedelta(seconds=40)
+    c.rows("UPDATE conversation SET lease_owner = 'dead', lease_until = %s WHERE id = %s RETURNING id", held, c.cid)
+    c.say("yes", client_id="same-id")
+    c.wait(minutes=5)
+    assert c.writes() == [("reattempt", THU_EVENING)] and c.row["phase"] == "BOOKED"
+    assert sum("Booked" in m["body"] for m in c.sent()) == 1

@@ -28,6 +28,7 @@ BAD_KEY_WAIT = timedelta(minutes=10)
 WAKE_GAP = timedelta(seconds=10)  # many webhooks at once cause one extra poll in this time
 RUN_S = 45  # start no new page after this. The job runner allows 90 s
 PAGE_S = 8
+MOST_PAGES = 20  # in one run of poll_latest
 
 
 class Poller:
@@ -36,6 +37,7 @@ class Poller:
         self._last: dict[str, int] = {}  # the last page number seen
         self._sweep: dict[str, tuple[int, datetime]] = {}  # the next page of a sweep under way, and its start
         self._polled: dict[str, datetime] = {}
+        self._odd: set[str] = set()  # the feed gives no usable total, so we go from page to page
 
     # ---- the jobs
     def poll_latest(self, job: dict) -> datetime | None:
@@ -44,13 +46,12 @@ class Poller:
             return None
         self._polled[ref] = began
         try:
-            known = self._last.get(ref)
-            last = self._page(ref, known or 1, priority=2)
-            done = {known or 1}
-            for page in (last, last - 1):
-                if page >= 1 and page not in done:
-                    self._page(ref, page, priority=2)
-                    done.add(page)
+            page, done = self._last.get(ref) or 1, set()
+            while page not in done and len(done) < MOST_PAGES:  # one or two, unless the total is odd
+                done.add(page)
+                page = self._page(ref, page, priority=2)
+            if page > 1 and page - 1 not in done:
+                self._page(ref, page - 1, priority=2, newest=False)
         except Limited as e:
             return self.ctx.clock.now() + min(LATEST_EVERY, timedelta(seconds=e.wait))
         except NotFound:
@@ -72,11 +73,15 @@ class Poller:
                 began = self.ctx.clock.now()
                 self._sweep[ref] = (self._last.get(ref) or self._page(ref, 1, priority=3), began)
             page, began = self._sweep[ref]
+            top = page
             while page >= 1:
                 if time.monotonic() > stop_at:
                     return self.ctx.clock.now()
                 last = self._page(ref, page, priority=3)
-                page = min(page - 1, last)  # the feed may have become shorter
+                if ref in self._odd and last > top:  # there is more: first to the end, then back
+                    page = top = last
+                else:
+                    page = min(page - 1, last)  # the feed may have become shorter
                 self._sweep[ref] = (page, began)
         except Limited as e:
             return self.ctx.clock.now() + timedelta(seconds=e.wait)
@@ -104,26 +109,41 @@ class Poller:
         return bool(t and t["poll"] and t["mode"] == "live")
 
     # ---- one page
-    def _page(self, ref: str, page: int, priority: int) -> int:
-        """Reads and saves one page. Returns the number of the last page now."""
+    def _page(self, ref: str, page: int, priority: int, newest: bool = True) -> int:
+        """Reads and saves one page. Returns the number of the last page now, as far as we know it."""
         path, params = wire.feed(page)
         # A short deadline: a job thread should not sleep until a call is free
-        rows, total = self.client.read(
+        rows, total, after = self.client.read(
             ref, path, params, wire.read_feed, time.monotonic() + PAGE_S, priority=priority
         )
-        self._last[ref] = wire.last_page(total)
+        last = self._last_page(ref, page, bool(rows), total, after)
+        if newest or total is not None:
+            self._last[ref] = last
         ndrs, unreadable = [], 0
         for row in rows:
             try:
                 ndrs.append(wire.read_ndr(row))
-            except KeyError, TypeError, ValueError, AttributeError:
+            except KeyError, TypeError, ValueError, AttributeError, OverflowError:
                 unreadable += 1
         if unreadable:
             log.error("ALERT %d unreadable rows on page %d of the NDR feed", unreadable, page)
         self._save(ref, [n for n in ndrs if n.status == "open"])
-        return self._last[ref]
+        return last
+
+    def _last_page(self, ref: str, page: int, rows: bool, total: int | None, after: int | None) -> int:
+        """From the total. If that makes no sense, or `next_page` knows of more, we go on from page to page."""
+        if total is not None and wire.last_page(total) >= (after or 1):
+            self._odd.discard(ref)
+            return wire.last_page(total)
+        if ref not in self._odd:
+            log.error("ALERT the NDR feed gives a wrong total, so it is read page by page")
+            self._odd.add(ref)
+        return after or (page if rows or page == 1 else page - 1)
 
     def _save(self, ref: str, ndrs: list[Ndr]) -> None:
+        # A chat this old is deleted by the clean-up, so its parcel must not look new again
+        oldest = self.ctx.clock.now() - timedelta(days=max(1, self.ctx.settings.keep_days))
+        ndrs = [n for n in ndrs if n.attempted_at > oldest]
         with self.ctx.db.tx() as conn:
             known = conn.execute(
                 """SELECT e.ndr_id, e.awb FROM ndr_event e JOIN conversation c ON c.ndr_event_id = e.id AND c.mode = 'live'
@@ -131,17 +151,17 @@ class Poller:
                 ([n.ndr_id for n in ndrs],),
             ).fetchall()  # also those found with an older key of ours, or a new key would message everybody again
             seen = {(r["ndr_id"], r["awb"]) for r in known}
-            for n in ndrs:
-                if (n.ndr_id, n.awb) in seen:
-                    continue
-                try:
-                    with conn.transaction():  # one bad row must not lose the page
-                        conversations.create_for_ndr(
-                            conn, self.ctx.box, n, ref, "live", "poll", self.ctx.clock.now(),
-                            self.ctx.settings.opt_out_scope,
-                        )  # fmt: skip
-                except Exception:
-                    log.exception("one NDR could not be saved")
+        for n in ndrs:
+            if (n.ndr_id, n.awb) in seen:
+                continue
+            try:
+                with self.ctx.db.tx() as conn:  # each by itself: a bad row must not lose the page, nor hold up a STOP
+                    conversations.create_for_ndr(
+                        conn, self.ctx.box, n, ref, "live", "poll", self.ctx.clock.now(),
+                        self.ctx.settings.opt_out_scope,
+                    )  # fmt: skip
+            except Exception:
+                log.exception("one NDR could not be saved")
 
     # ---- starting and waking
     def start(self, conn: Connection) -> None:

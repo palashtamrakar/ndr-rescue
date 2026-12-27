@@ -28,7 +28,7 @@ from chat import (
     words,
 )
 from chat.engine import CheckPincode, Commit, Decision, Heard, PincodeChecked, View, Written
-from core import calls, conversations, events, handoffs, jobs, messages, proposals
+from core import calls, conversations, events, handoffs, jobs, messages, private, proposals
 from core.clock import IST
 from core.types import BotMessage, CourierDown, NotFound, Question, Reading, TurnResult, WriteResult
 
@@ -66,7 +66,8 @@ class ChatService:
                 return TurnResult([], "OPTED_OUT")
             settled = reminders.settled_phase(conv["shipment"])
             if settled or conv["draft"].get("closed"):
-                conversations.update(conn, conversation_id, phase=settled or "CLOSED_POLITELY")
+                draft = conv["draft"] | reminders.over(settled)
+                conversations.update(conn, conversation_id, phase=settled or "CLOSED_POLITELY", draft=draft)
                 if conv["mode"] == "live":
                     return TurnResult([], settled or "CLOSED_POLITELY")
             conv = conversations.get(conn, conversation_id)
@@ -75,23 +76,37 @@ class ChatService:
         return self.apply(conversation_id, conv["owner_epoch"], d, only_in=view.phase)
 
     def handle_customer_message(
-        self, conversation_id: UUID, text: str, client_id: str | None = None, deadline: float | None = None
+        self,
+        conversation_id: UUID,
+        text: str,
+        client_id: str | None = None,
+        deadline: float | None = None,
+        seen: int | None = None,
     ) -> TurnResult:
+        """`seen` is the newest message of ours that the customer had on the screen, if their page says so."""
         deadline = deadline or time.monotonic() + self.ctx.settings.turn_deadline_s
-        row, new, conv = self._save(conversation_id, text, client_id)  # 1
+        row, new, conv = self._save(conversation_id, text, client_id, seen)  # 1
         if not new:
             return self._again(conv, row, deadline)
         return self._handle(conv, row, deadline)
 
-    def _handle(self, conv: dict, row: dict, deadline: float, patient: bool = False) -> TurnResult:
+    def _handle(
+        self, conv: dict, row: dict, deadline: float, patient: bool = False, again: bool = False
+    ) -> TurnResult:
         """Safe to repeat for the same message: it is answered once. If the chat stays busy, a `patient` caller
-        gets Busy, and the customer hears nothing."""
+        gets Busy, and the customer hears nothing. `again`: the page sent it once more, because its first turn died.
+        That turn may still hold the chat, so a busy chat must not count as the answer: `finish_message` gives it."""
         if conv["suppressed"]:
             return TurnResult([], conv["phase"])
         reading = self._read(conv, row)  # 2
         result = stop.gate(self, conv["id"], reading, row["id"])  # 3 to 6
         if result is None:
-            result = self._turn(conv, row, reading, deadline, patient)
+            try:
+                result = self._turn(conv, row, reading, deadline, patient or again)
+            except conversations.Busy:
+                if patient:
+                    raise
+                return self._busy(conv["id"], heard=(row, reading))
         else:
             self._note_report(conv["id"], row)
         with (
@@ -113,9 +128,9 @@ class ChatService:
     def opt_out(self, conversation_id: UUID, by: str) -> TurnResult:
         return stop.opt_out(self, conversation_id, by)
 
-    def override_stop(self, conversation_id: UUID, by: str) -> bool:
+    def override_stop(self, conversation_id: UUID, by: str, seen: int | None = None) -> bool:
         with self.ctx.db.tx() as conn:
-            return conversations.override_stop(conn, conversation_id, by, self.ctx.clock.now())
+            return conversations.override_stop(conn, conversation_id, by, self.ctx.clock.now(), seen)
 
     def resume(self, conversation_id: UUID) -> None:
         reminders.resume(self, conversation_id)
@@ -228,23 +243,32 @@ class ChatService:
         return now + calls.WATCH if state == "open" else None
 
     # ---- 1. Saving
-    def _save(self, cid: UUID, text: str, client_id: str | None) -> tuple[dict, bool, dict]:
+    def _save(
+        self, cid: UUID, text: str, client_id: str | None, seen: int | None = None
+    ) -> tuple[dict, bool, dict]:
         """Returns (message row, True if new, the chat). Over a limit only a STOP is saved."""
         if len(text) > limits.MAX_TEXT:
             refusal = limits.too_long()
         else:
             try:
-                return self._store(cid, text, client_id, limits.PER_MINUTE)
+                return self._store(cid, text, client_id, limits.PER_MINUTE, seen)
             except messages.TooMany:
                 refusal = limits.too_many()
         if not self.says_stop(cid, text):
             raise refusal
-        return self._store(cid, text, client_id)
+        return self._store(cid, text, client_id, seen=seen)
 
-    def _store(self, cid: UUID, text: str, client_id: str | None, per_minute: int | None = None):
+    def _store(
+        self,
+        cid: UUID,
+        text: str,
+        client_id: str | None,
+        per_minute: int | None = None,
+        seen: int | None = None,
+    ):
         with self.ctx.db.tx() as conn:
             now = self.ctx.clock.now()
-            row, new = messages.save_customer(conn, cid, clean(text), now, client_id, per_minute)
+            row, new = messages.save_customer(conn, cid, clean(text), now, client_id, per_minute, seen)
             conv = conversations.get(conn, cid)
             if new and not conv["suppressed"]:
                 readings.expect(conn, cid, self._answer_by(now))
@@ -269,14 +293,20 @@ class ChatService:
             p = proposals.current(conn, conv["id"])
             ndr = conversations.ndr_of(conn, conv["id"])
         brand = self.ctx.brands.get(ndr["brand"])
-        text, today = row["body"], india_date(row["created_at"])
+        if len(row["body"]) > limits.READ_MAX:
+            q = None
+        text, today = private.without(row["body"]), india_date(row["created_at"])
         picked = templates.option_number(text, q) or (spoken.option_number(text) if q and q.options else None)
         if picked:
             text = str(picked)
+        elif q and q.options and spoken.no_such_line(text, len(q.options)):
+            text = f"option {spoken.no_such_line(text, len(q.options))}"
         elif not (q and q.kind == "address"):
             text = spoken.with_weekdays(text, today, len(q.options) if q else 0)
         asked = questions.to_asked(q, today, p["op"] if p else None, text)
         reading = self.ctx.reader.read(text, asked, conv["language"])
+        if len(text) > limits.READ_MAX:
+            reading = self._read_long(text, conv["language"], reading)
         if reading["status"] == "pause" and words.is_thanks(
             text
         ):  # the reader takes a Tamil thank-you for a STOP
@@ -293,6 +323,18 @@ class ChatService:
             if switch:
                 conversations.update(conn, conv["id"], language=language)
         return reading
+
+    def _read_long(self, text: str, language: str, whole: Reading) -> Reading:
+        """More than the reader understands. It is read in parts, only to find a STOP. Without one a person reads it,
+        and the customer hears that."""
+        parts = limits.parts(text)
+        found = [self.ctx.reader.read(part, None, language) for part in parts]
+        for r in found:
+            if r["status"] == "stop":
+                return {**r, "status": "pause", "acts": [], "stop_hint": True, "why": "too_long"}
+        if any(r["stop_hint"] or r["status"] == "pause" for r in found):
+            return whole
+        return {**whole, "status": "unsure", "acts": [], "stop_hint": False, "why": "too_long"}
 
     def _new_language(self, conn: Connection, conv: dict, row: dict, ndr: dict, reading: Reading) -> bool:
         """Is this message enough to change the chat's language? Hindi or Tamil letters are. In our own letters one
@@ -350,7 +392,9 @@ class ChatService:
                         return mine.result
                 heard = Heard(
                     reading, row["seq"], india_date(row["created_at"]), self._not_ordered(cid, row, reading),
-                    house.unit(row["body"]), serious.kind(row["body"]), serious.is_it_real(row["body"]),
+                    house.unit(row["body"]), serious.kind(row["body"]),
+                    serious.is_it_real(row["body"]) or reading["why"] == "who_are_you",
+                    bot=serious.is_it_a_bot(row["body"]), stale=self._stale(row), wants_link=words.wants_link(row["body"]), why=words.asks_why(row["body"]),
                 )  # fmt: skip
                 self._look_after_the_slot(conv, deadline)
                 mine.result = self._run(cid, heard, deadline, answers=row["id"])
@@ -363,6 +407,18 @@ class ChatService:
                 self._running.pop(key, None)
             mine.done.set()
         return mine.result
+
+    def _stale(self, row: dict) -> bool:
+        """The page showed an older question when this was sent: a second tab, or a tap that crossed our answer."""
+        if row["seen_seq"] is None:
+            return False
+        with self.ctx.db.tx() as conn:
+            newer = conn.execute(
+                """SELECT 1 FROM message WHERE conversation_id = %s AND sender = 'bot' AND options IS NOT NULL
+                     AND seq > %s AND seq < %s LIMIT 1""",
+                (row["conversation_id"], row["seen_seq"], row["seq"]),
+            ).fetchone()
+        return newer is not None
 
     def lease(self, conversation_id: UUID, wait_s: float):
         """Waits up to `wait_s` for the chat, and holds it longer than one turn can take."""
@@ -400,7 +456,7 @@ class ChatService:
         """The page sent the same message twice. It gets the answer to the first one, now if there was none."""
         with self.ctx.db.tx() as conn:
             done = readings.finished(conn, row["id"])
-        return self._answer(conv["id"], row) if done else self._handle(conv, row, deadline)
+        return self._answer(conv["id"], row) if done else self._handle(conv, row, deadline, again=True)
 
     def _answer(self, conversation_id: UUID, row: dict) -> TurnResult:
         """What was said after this message, up to the customer's next one."""
@@ -482,9 +538,9 @@ class ChatService:
         except CourierDown, NotFound:
             return
         with self.ctx.db.tx() as conn:
-            phase = reminders.settled_phase(ship.to_json()) or conversations.lock(conn, cid)["phase"]
+            settled, now = reminders.settled_phase(ship.to_json()), conversations.lock(conn, cid)["phase"]
             reminders.save_shipment(conn, cid, ship, self.ctx.clock.now())
-            conversations.update(conn, cid, phase=phase)
+            conversations.update(conn, cid, phase=settled if settled in BY_COURIER else now)
 
     # ---- 9. Save the new state and send, in one transaction
     def apply(
@@ -513,6 +569,8 @@ class ChatService:
             return TurnResult([], "OPTED_OUT", d.taken)
         if conv["suppressed"] or conv["owner"] != "bot" or conv["owner_epoch"] != epoch:
             return TurnResult([], conv["phase"])  # the chat changed hands: drop the draft
+        if reminder and reminders.customer_was_last(conn, cid):  # they wrote just now: their turn answers them
+            return TurnResult([], conv["phase"])
         if conv[
             "stop_check"
         ]:  # a "maybe STOP" arrived meanwhile. A finished write may have closed its handoff
@@ -534,8 +592,9 @@ class ChatService:
             "draft": d.draft | ({"told": told} if told else {}), "unsure_count": d.unsure_count,
         }  # fmt: skip
         if d.phase not in (*BY_COURIER, "NEEDS_DESK"):
-            fields |= {"phase": d.phase, "desk_reason": None}
-            if conv["phase"] == "NEEDS_DESK":  # the bot carries on, so the desk need not
+            fields |= {"phase": d.phase}
+            if not d.draft.get("wants_person"):  # the bot carries on, so the desk need not
+                fields |= {"desk_reason": None}
                 handoffs.close(conn, cid, now)
         conversations.update(conn, cid, **fields)
         sent = self._say(conn, conv, epoch, replace(d, question=question))
@@ -623,7 +682,7 @@ class ChatService:
         ship, brand = conv["shipment"] or {}, self.ctx.brands.get(ndr["brand"])
         return templates.Facts(
             brand=ndr["brand"] or "", item=(ndr["item_name"] or "") if brand.show_item else "",
-            last4=conv["awb"][-4:], amount=ship.get("cod_amount") or ndr["cod_amount"] or 0,
+            last4=conv["awb"][-4:], amount=ship.get("cod_amount", ndr["cod_amount"]) or 0,
             cod=(ship.get("payment_mode") or ndr["payment_mode"] or "COD") == "COD", tone=brand.tone,
         )  # fmt: skip
 

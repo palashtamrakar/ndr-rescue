@@ -8,6 +8,9 @@ CREATE TABLE IF NOT EXISTS tenant (
   poll boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now());
 
+ALTER TABLE tenant ADD COLUMN IF NOT EXISTS held_until timestamptz;      -- the TMS said 429: no call before this
+ALTER TABLE tenant ADD COLUMN IF NOT EXISTS refused_at timestamptz;      -- the TMS refused this key, and since when
+
 CREATE TABLE IF NOT EXISTS ndr_event (
   id uuid PRIMARY KEY,
   tenant_ref text NOT NULL REFERENCES tenant,
@@ -56,6 +59,7 @@ CREATE TABLE IF NOT EXISTS message (
   client_id text, returned_at timestamptz,                   -- when a test hook returned it
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (conversation_id, seq), UNIQUE (conversation_id, client_id));
+ALTER TABLE message ADD COLUMN IF NOT EXISTS seen_seq int;   -- the newest of our messages that the customer's page showed
 CREATE UNIQUE INDEX IF NOT EXISTS one_stop_reply ON message (conversation_id) WHERE template_id = 'opt_out_done';
 
 CREATE TABLE IF NOT EXISTS proposal (
@@ -95,6 +99,8 @@ CREATE TABLE IF NOT EXISTS tms_write (
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_write ON tms_write (tenant_ref, awb)
   WHERE op <> 'opt_out' AND state IN ('prepared','sending','unknown','needs_human');
 CREATE INDEX IF NOT EXISTS tms_write_conversation ON tms_write (conversation_id);
+
+ALTER TABLE tms_write ADD COLUMN IF NOT EXISTS unsure_at timestamptz;   -- the last try that may still arrive
 
 CREATE TABLE IF NOT EXISTS job (
   id uuid PRIMARY KEY,
@@ -148,6 +154,39 @@ CREATE INDEX IF NOT EXISTS stop_override_time ON stop_override (override_at);
 CREATE TABLE IF NOT EXISTS override_switch (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   allowed boolean NOT NULL, changed_by text NOT NULL, changed_at timestamptz NOT NULL);
+
+-- Overrides are kept for good. The database itself refuses to change them: only the review may be filled in, once.
+CREATE OR REPLACE FUNCTION keep_forever() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND TG_TABLE_NAME = 'stop_override' THEN
+    IF OLD.reviewed_at IS NULL AND to_jsonb(NEW) - 'reviewed_at' - 'reviewed_by'
+         = to_jsonb(OLD) - 'reviewed_at' - 'reviewed_by' THEN
+      RETURN NEW;
+    END IF;
+  END IF;
+  IF TG_OP = 'TRUNCATE' AND current_setting('app.empty_all', true) = 'on' THEN  -- the demo data and the tests start anew
+    RETURN NULL;
+  END IF;
+  RAISE EXCEPTION 'rows of % are never changed or deleted', TG_TABLE_NAME;
+END $$;
+CREATE OR REPLACE TRIGGER stop_override_kept BEFORE UPDATE OR DELETE ON stop_override
+  FOR EACH ROW EXECUTE FUNCTION keep_forever();
+CREATE OR REPLACE TRIGGER override_switch_kept BEFORE UPDATE OR DELETE ON override_switch
+  FOR EACH ROW EXECUTE FUNCTION keep_forever();
+CREATE OR REPLACE TRIGGER stop_override_not_emptied BEFORE TRUNCATE ON stop_override
+  FOR EACH STATEMENT EXECUTE FUNCTION keep_forever();
+CREATE OR REPLACE TRIGGER override_switch_not_emptied BEFORE TRUNCATE ON override_switch
+  FOR EACH STATEMENT EXECUTE FUNCTION keep_forever();
+
+-- The daily clean-up deletes from the chat outwards. Without these it reads a whole table for each chat.
+CREATE INDEX IF NOT EXISTS job_conversation ON job (conversation_id);
+CREATE INDEX IF NOT EXISTS job_write ON job (write_id);
+CREATE INDEX IF NOT EXISTS proposal_conversation ON proposal (conversation_id);
+CREATE INDEX IF NOT EXISTS handoff_conversation ON handoff (conversation_id);
+CREATE INDEX IF NOT EXISTS stop_override_conversation ON stop_override (conversation_id);
+CREATE INDEX IF NOT EXISTS conversation_ndr ON conversation (ndr_event_id);
+-- At a login: has this name worked here before, in other capitals?
+CREATE INDEX IF NOT EXISTS event_actor ON event (lower(actor));
 
 -- Audio calls from the customer's page. No sound is ever stored. `offer` and `answer` hold network addresses, so
 -- they are emptied when the call ends.

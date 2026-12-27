@@ -12,7 +12,7 @@ def test_web_service_starts(ctx, database, monkeypatch):
     monkeypatch.setattr(database, "close", lambda: None)  # the test run still needs it
     with TestClient(create_app(ctx)) as web:
         health = web.get("/healthz")
-        assert health.status_code == 200 and health.json()["ok"] and health.json()["model_version"] == "fake"
+        assert health.status_code == 200 and health.json() == {"ok": True, "jobs": "off", "fakes": health.json()["fakes"]}
         assert "not built" in web.get("/ops").text and web.get("/nothing").status_code == 404
 
 

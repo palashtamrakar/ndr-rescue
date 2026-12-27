@@ -2,12 +2,12 @@
 
 import re
 import time
-from datetime import date
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import HTTPException
 
-from console import queries
+from console import queries, words
 from console.auth import Session
 from console.takeover import locked_chat, must_run
 from core import conversations, dates, events, messages, proposals
@@ -22,10 +22,7 @@ NO_SLOT = {
     "sunday": "There is no delivery on Sunday.",
     "slot_started": "That slot has already started.",
 }
-ADDRESS_NO = {
-    "BAD_PINCODE": "that pincode is not valid",
-    "NOT_SERVICEABLE": "the courier does not deliver to that pincode",
-}
+ADDRESS_NO = words.ADDRESS_NO
 # Words that may promise money. Not a refusal: "We cannot give a discount" is a good answer, with a second click.
 PROMISE = re.compile(
     r"\d\s*(%|per ?cent)|\d\s*(rs\.?|rupees|/-)?\s*off\b|\bdiscounts?\b|\bcoupons?\b|\brefund|\bcash ?back\b"
@@ -38,6 +35,7 @@ REFUSED = {
     **NO_SLOT,
     **ADDRESS_NO,
     "cancelled": "the chat changed hands or the customer opted out",
+    "taken_over": "the chat changed hands",
     "not_current": "a newer action replaced this one",
     "bad_payload": "something is missing from the form",
     "no_landmark": "the address needs a landmark",
@@ -79,10 +77,11 @@ def send(
 
 def _payload(ctx: Context, op: str, given: dict) -> dict:
     """The exact payload to save, or a plain reason why not."""
-    text = lambda key: " ".join(str(given.get(key) or "").split())
+    # Only texts: a list or a number is no address, and 20261224 is no date from the form
+    text = lambda key: " ".join(given[key].replace("\0", "").split()) if isinstance(given.get(key), str) else ""
     if op == "reattempt":
         try:
-            day = date.fromisoformat(text("date"))
+            day = datetime.strptime(text("date"), "%Y-%m-%d").date()
         except ValueError:
             raise HTTPException(422, "Pick a date and slot.") from None
         problem = dates.check(day, text("slot"), ctx.clock.now(), ctx.settings.slot_starts)
@@ -137,14 +136,16 @@ def book(
         if not (pin.valid and pin.serviceable):
             raise HTTPException(422, "The courier does not deliver to that pincode. Nothing was sent.")
     with ctx.db.tx() as conn:
-        _check(ctx, conn, conversation_id, session, epoch)
+        conv = _check(ctx, conn, conversation_id, session, epoch)
+        brand = conversations.ndr_of(conn, conversation_id)["brand"]
+        against = {} if op in ctx.brands.get(brand).allowed_actions else {"brand_rule": "does not allow this"}
         try:
             proposal = proposals.create(conn, conversation_id, op, payload, "operator", ctx.clock.now())
         except proposals.WriteInProgress:
             raise HTTPException(409, "A write is still being confirmed. Do not book again.") from None
         events.record(
             conn, "operator_action", ctx.clock.now(), conversation_id, actor=session.actor,
-            action="book", op=op,
+            action="book", op=op, **against,
         )  # fmt: skip
     result = ctx.courier.commit(proposal["id"], f"operator:{session.name}", epoch, deadline)
     if result.state == "refused":  # nothing was sent, so do not leave a read-back lying around
@@ -191,7 +192,7 @@ def _result_words(result) -> str:
     if result.state == "rejected":
         if result.code == "OPTED_OUT":
             return "The courier system says this customer opted out. Nothing changed, and the chat is closed."
-        why = ADDRESS_NO.get(result.code)
+        why = words.REFUSAL.get(result.code)
         said = f"said no: {why}" if why else f"said no ({result.code})"
         return f"The courier system {said}. Nothing changed."
     if result.state == "refused":
@@ -204,8 +205,9 @@ def _result_words(result) -> str:
     return "Sent, but not confirmed yet. Do not book again."
 
 
-def flag(ctx: Context, session: Session, conversation_id: UUID, seq: int | None) -> dict:
-    """ "The bot got this wrong." Puts the chat's message on the list to check."""
+def flag(ctx: Context, session: Session, conversation_id: UUID, seq: int | None, wrong: bool = True) -> dict:
+    """ "The bot got this wrong." Puts the chat's message on the list to check, once. `wrong` false takes it back:
+    the mark stays on the timeline, and says who took it back."""
     with ctx.db.tx() as conn:
         locked_chat(conn, conversation_id)
         if (
@@ -215,5 +217,13 @@ def flag(ctx: Context, session: Session, conversation_id: UUID, seq: int | None)
             ).fetchone()
         ):
             raise HTTPException(404, "No such message.")
-        events.record(conn, "flagged", ctx.clock.now(), conversation_id, actor=session.actor, seq=seq)
+        marks = """conversation_id = %s AND kind = 'flagged' AND (detail->>'seq')::int IS NOT DISTINCT FROM %s
+                   AND NOT detail ? 'undone'"""
+        if not wrong:
+            conn.execute(
+                f"UPDATE event SET detail = detail || jsonb_build_object('undone', %s::text) WHERE {marks}",
+                (session.name, conversation_id, seq),
+            )
+        elif not conn.execute(f"SELECT 1 FROM event WHERE {marks}", (conversation_id, seq)).fetchone():
+            events.record(conn, "flagged", ctx.clock.now(), conversation_id, actor=session.actor, seq=seq)
     return {"ok": True}

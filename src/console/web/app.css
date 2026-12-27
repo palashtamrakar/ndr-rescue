@@ -222,8 +222,17 @@ body:has(#calls:not([hidden])) .tab { padding-bottom: 280px; } /* so the booking
 }
 /* A finger needs more room than a mouse, and an iPhone zooms in on a box with small text */
 @media (pointer: coarse) {
-  .desk button:not(.link), .desk select, .desk input:not([type="checkbox"]) { min-height: 42px; }
-  .desk button.link { min-height: 32px; }
+  .desk button:not(.link), .desk select, .desk input:not([type="checkbox"]), .tabs button, .tab label > select,
+  .tab label > input:not([type="checkbox"]) { min-height: 44px; }
+  .desk button.link, .desk a.link { display: inline-block; min-height: 44px; padding-block: 12px; }
   .desk select, .desk input, .desk textarea { font-size: 16px; }
-  .tab label.tick input { width: 20px; height: 20px; }
+  .tab label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  .tab label.tick input { width: 24px; height: 24px; }
+}
+/* Very low, such as a page at 400% zoom: the page scrolls as a whole, or the messages would have no height left */
+@media (max-height: 420px) {
+  body.desk { height: auto; min-height: 100dvh; overflow: auto; }
+  .panes { flex: none; }
+  .list, .messages, .tab { max-height: none; overflow: visible; }
+  .popup { top: 4px; max-height: calc(100dvh - 8px); overflow: auto; }
 }

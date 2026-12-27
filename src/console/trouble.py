@@ -1,5 +1,6 @@
 """What is wrong with the app itself, for the people at the desk: work that failed for good, a STOP that the courier
-system does not have, and a poll that finds nothing new because it does not get through. Read from saved rows only."""
+system does not have, a refused key, and a poll that finds nothing new because it does not get through. Read from
+saved rows only."""
 
 from datetime import datetime, timedelta
 
@@ -43,6 +44,13 @@ def trouble(ctx: Context, conn: Connection) -> list[dict]:
     if poll and now - poll > POLL_LATE:
         text = f"No new failed deliveries were read from the courier system since {words.clock_time(poll)}."
         lines.append({"text": text, "chat": None})
+    refused = conn.execute(
+        "SELECT min(refused_at) AS at FROM tenant WHERE mode = 'live' AND refused_at IS NOT NULL AND (poll OR %s)",
+        (not ctx.settings.poll_enabled,),
+    ).fetchone()["at"]
+    if refused:
+        text = f"The courier system refuses our key since {words.clock_time(refused)}. Nothing can be booked. Tell the "
+        lines.insert(0, {"text": text + "person who runs this app.", "chat": None})
     late = conn.execute(
         """SELECT c.id, c.awb, w.created_at FROM tms_write w JOIN conversation c ON c.id = w.conversation_id
            WHERE w.op = 'opt_out' AND w.state IN ('prepared','sending','unknown') AND w.created_at < %s

@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from chat import reminders
 from core import conversations
 from core.secrets import ensure_tenant, forget_keys
-from core.types import CourierDown, Ndr, NotFound, TurnResult
+from core.types import CourierDown, Ndr, NotFound, TurnResult, WholeText
 
 HOOK_PLACES = (
     40  # requests at the same time. Each may wait a minute for the courier system, and all share the threads
@@ -27,7 +27,7 @@ class Start(BaseModel):
 
 
 class Say(BaseModel):
-    text: str
+    text: WholeText
 
 
 class Keys:
