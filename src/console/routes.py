@@ -30,6 +30,7 @@ from console import (
 from console.auth import (
     COOKIE,
     LIFETIME,
+    PERSONAS,
     Session,
     Throttle,
     check_password,
@@ -39,11 +40,11 @@ from console.auth import (
     end,
     guards,
     is_local,
-    same_origin,
     sign,
 )
 from core import calls, dates, events
 from core.context import Context
+from core.origin import same_origin
 from core.types import Op, WholeText
 
 WEB = Path(__file__).parent / "web"
@@ -128,12 +129,22 @@ class Label(BaseModel):
     slot: str | None = None
 
 
-def _page(page: str, status: int = 200, error: str = "", retry: int = 0, name: str = "") -> HTMLResponse:
-    html = (WEB / page).read_text(encoding="utf-8").replace("<!--error-->", error)  # only fixed words go in
+def _page(page: str, status: int = 200, error: str = "", retry: int = 0, name: str = "", skip: str = "") -> HTMLResponse:
+    html = (WEB / page).read_text(encoding="utf-8")
+    html = html.replace("<!--error-->", error).replace("<!--reviewer-->", skip)  # only fixed words go in
     if name:  # a person who mistyped the password need not type the address again
         html = html.replace('name="email"', f'name="email" value="{escape(name)}"', 1)
     headers = {**HEADERS, **({"Retry-After": str(retry)} if retry else {})}
     return HTMLResponse(html, status_code=status, headers=headers)
+
+
+async def _form(request: Request) -> dict[str, str]:
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > BODY_MAX:
+            raise HTTPException(413, "Too large")
+    return {k: v[0] for k, v in parse_qs(body.decode("utf-8", "replace")).items()}
 
 
 def router(ctx: Context) -> APIRouter:
@@ -143,6 +154,10 @@ def router(ctx: Context) -> APIRouter:
     Who = Annotated[Session, Depends(logged_in)]  # the person asking
     Boss = Annotated[Session, Depends(manager)]
     throttle = Throttle()
+    skip = (WEB / "reviewer.html").read_text(encoding="utf-8") if ctx.settings.reviewer_login else ""
+
+    def login_page(*args, **kw) -> HTMLResponse:
+        return _page("login.html", *args, skip=skip, **kw)
 
     @asynccontextmanager
     async def lifespan(_) -> AsyncIterator[None]:
@@ -160,9 +175,9 @@ def router(ctx: Context) -> APIRouter:
             return _page("app.html")
         safe = "https" in (request.url.scheme, request.headers.get("x-forwarded-proto"))
         if not safe and not is_local(request):  # the browser would throw the login away without a word
-            return _page("login.html", error="Open this page with https:// in front. Nobody can log in without it.")
+            return login_page(error="Open this page with https:// in front. Nobody can log in without it.")
         said = "You were logged out. Log in again, and you go on where you were."
-        return _page("login.html", error=said if "again" in request.query_params else "")
+        return login_page(error=said if "again" in request.query_params else "")
 
     @pages.get("/ops/login")
     @pages.get("/ops/logout")
@@ -197,31 +212,11 @@ def router(ctx: Context) -> APIRouter:
         people.seen(ctx, email)
         return True
 
-    @pages.post("/ops/login")
-    async def login(request: Request) -> Response:
-        if not same_origin(request):
-            raise HTTPException(403, "This request came from another site.")
-        body = b""
-        async for chunk in request.stream():
-            body += chunk
-            if len(body) > BODY_MAX:
-                raise HTTPException(413, "Too large")
-        form = parse_qs(body.decode("utf-8", "replace"))
-        email, password = (form.get(k, [""])[0] for k in ("email", "password"))
-        email = clean_email(email)
-        if not email:
-            return _page("login.html", 422, "Use your address that ends in @dellivery.com.")
-        role, wait = await run_in_threadpool(try_password, client_of(request), email, password)
-        if wait:
-            return _page("login.html", 429, f"Too many wrong passwords. Try again in {wait} seconds.", wait, email)
-        if not role:
-            return _page("login.html", 401, "That password is not right.", name=email)
-        if not await run_in_threadpool(may_enter, email):  # said only to somebody who knows the password
-            return _page("login.html", 403, "This address is blocked. Ask an admin of the desk.", name=email)
+    def enter(request: Request, session: Session) -> Response:
         response = RedirectResponse("/ops", status_code=303)
         response.set_cookie(
             COOKIE,
-            sign(ctx, Session(email, role)),
+            sign(ctx, session),
             max_age=int(LIFETIME.total_seconds()),
             path="/ops",
             httponly=True,
@@ -229,6 +224,40 @@ def router(ctx: Context) -> APIRouter:
             secure=not is_local(request),
         )
         return response
+
+    if ctx.settings.reviewer_login:
+
+        @pages.post("/ops/persona")
+        def persona(request: Request, form: Annotated[dict, Depends(_form)]) -> Response:
+            """Enters the desk as somebody invented, without a password. The customer is in chat/reviewer.py."""
+            if not same_origin(request):
+                raise HTTPException(403, "This request came from another site.")
+            role = form.get("persona", "")
+            if role not in PERSONAS:
+                raise HTTPException(422, "No such persona")
+            if not may_enter(PERSONAS[role]):
+                return login_page(403, "This persona is blocked. Ask an admin of the desk.")
+            if current(ctx, request):
+                end(ctx, request.cookies[COOKIE])
+            return enter(request, Session(PERSONAS[role], role))
+
+    @pages.post("/ops/login")
+    async def login(request: Request) -> Response:
+        if not same_origin(request):
+            raise HTTPException(403, "This request came from another site.")
+        form = await _form(request)
+        email, password = (form.get(k, "") for k in ("email", "password"))
+        email = clean_email(email)
+        if not email:
+            return login_page(422, "Use your address that ends in @dellivery.com.")
+        role, wait = await run_in_threadpool(try_password, client_of(request), email, password)
+        if wait:
+            return login_page(429, f"Too many wrong passwords. Try again in {wait} seconds.", wait, email)
+        if not role:
+            return login_page(401, "That password is not right.", name=email)
+        if not await run_in_threadpool(may_enter, email):  # said only to somebody who knows the password
+            return login_page(403, "This address is blocked. Ask an admin of the desk.", name=email)
+        return enter(request, Session(email, role))
 
     @pages.post("/ops/logout")
     def logout(request: Request) -> Response:
@@ -275,6 +304,7 @@ def router(ctx: Context) -> APIRouter:
                 "me": {
                     "name": session.name, "role": session.role, "email": session.email,
                     "admin": people.is_admin(ctx, conn, session),
+                    "reviewer": ctx.settings.reviewer_login,
                 },  # fmt: skip
                 "my_stops": queries.my_stops(conn, session),
                 "calls": queries.ringing(conn, session, ctx.clock.now()),

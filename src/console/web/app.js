@@ -248,7 +248,9 @@ async function loadList() {
 }
 
 function drawHeader(data) {
-  $('who').textContent = `${data.me.name}, ${data.me.role}`;
+  $('who').textContent = $('persona-who').textContent = `${data.me.name}, ${data.me.role}`;
+  $('who').hidden = data.me.reviewer; // reviewers change the persona here
+  $('persona').hidden = !data.me.reviewer;
   const manager = data.me.role === 'manager';
   document.querySelector('.manager-only').hidden = !manager;
   $('nav-people').hidden = !data.me.admin;
@@ -1510,6 +1512,7 @@ function shutMenu() {
   if (S.chat) drawHead(S.chat);
 }
 document.addEventListener('click', (event) => { if (!event.target.closest('.menu')) shutMenu(); });
+document.addEventListener('click', (event) => { if (!event.target.closest('#persona')) $('persona').open = false; });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && S.menu) {
     shutMenu();

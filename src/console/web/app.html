@@ -23,6 +23,15 @@
     </nav>
     <span id="offline" class="chip red" hidden>Not connected. Retrying…</span>
     <span id="who" class="who"></span>
+    <details id="persona" class="persona" hidden>
+      <summary id="persona-who"></summary>
+      <form method="post" action="/ops/persona">
+        <p>Change persona</p>
+        <button name="persona" value="operator">Ops worker</button>
+        <button name="persona" value="manager">Manager</button>
+        <button formaction="/reviewer/customer">Customer</button>
+      </form>
+    </details>
     <form method="post" action="/ops/logout"><button>Log out</button></form>
   </header>
   <div id="trouble" class="trouble" role="status" hidden></div>

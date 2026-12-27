@@ -15,6 +15,13 @@ body.login { display: grid; place-items: center; min-height: 100vh; padding: 16p
 .login .primary { width: 100%; min-height: 46px; font-size: var(--t-md); }
 .login .error { color: var(--red); font-weight: 600; }
 .login .error:empty { display: none; }
+.reviewer { margin-top: 12px; }
+.reviewer summary { display: grid; width: 100%; place-items: center; min-height: 46px; border: 1px solid var(--accent); border-radius: var(--r-m); padding: 4px 12px; color: var(--accent); font-weight: 650; text-align: center; cursor: pointer; list-style: none; }
+.reviewer summary::-webkit-details-marker { display: none; }
+.reviewer summary:hover { background: var(--accent-bg); }
+.reviewer p { margin: 12px 0 8px; }
+.reviewer button { display: block; width: 100%; margin-bottom: 8px; padding: 9px 12px; text-align: left; }
+.reviewer button span { display: block; color: var(--ink-2); font-size: var(--t-sm); }
 .login .hint { margin-block: 16px 0; color: var(--ink-2); font-size: var(--t-xs); }
 
 /* Frame: the page itself never scrolls, only its parts do */
@@ -28,6 +35,9 @@ body.desk { display: flex; flex-direction: column; height: 100vh; height: 100dvh
 .desk .top nav button:focus-visible { outline-offset: -4px; }
 .who { overflow: hidden; margin-left: auto; color: var(--on-black); text-overflow: ellipsis; white-space: nowrap; }
 .desk .top form button { border: 0; padding-inline: 4px; color: var(--on-black); white-space: nowrap; }
+.desk .top .persona { margin-left: auto; }
+.desk .top .persona summary { color: var(--on-black); }
+.desk .top .persona form button { color: var(--ink); padding-inline: 10px; }
 .count-badge { display: inline-block; min-width: 20px; border-radius: 10px; padding: 0 6px; background: var(--red-solid); color: var(--surface); font-size: var(--t-xs); font-weight: 700; text-align: center; }
 .trouble { flex: none; background: var(--amber-bg); color: var(--amber); padding: 8px 16px; }
 .trouble p { margin: 0; }
@@ -286,6 +296,8 @@ body:has(#calls:not([hidden])) .case { padding-bottom: 280px; } /* so the bookin
 /* A phone: one part at a time */
 @media (max-width: 719px) {
   .desk .top { flex-wrap: wrap; padding-top: 6px; }
+  .desk .top:has(.persona:not([hidden])) { column-gap: 6px; }
+  .desk .top .persona summary { padding-inline: 4px; font-size: var(--t-sm); }
   .desk .top nav { order: 1; flex-basis: 100%; overflow-x: auto; scrollbar-width: none; }
   .panes { grid-template-columns: minmax(0, 1fr); }
   .panes[data-pane="list"] .chat-pane, .panes:not([data-pane="list"]) .list-pane { display: none; }

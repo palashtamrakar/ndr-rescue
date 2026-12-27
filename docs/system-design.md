@@ -65,7 +65,7 @@ Each file says in its first lines what it does. A part imports from `core/`, nev
 src/core/       shared by all parts
                 types.py settings.py db.py clock.py dates.py brands.py proposals.py
                 messages.py conversations.py jobs.py events.py handoffs.py calls.py
-                secrets.py log.py context.py app.py web/{call.js,look.css}
+                secrets.py log.py context.py app.py origin.py web/{call.js,look.css}
 src/nlu/        the reader
                 reader.py harmless.py silence.py everyday.py validate.py details.py classifier.py language.py
                 rules/{base,checks}.py
@@ -73,13 +73,13 @@ src/courier/    the only code that calls the TMS
                 client.py wire.py limiter.py writes.py poller.py webhook.py
 src/chat/       the conversation, the customer's page and the test hooks
                 service.py engine.py questions.py house.py spoken.py words.py stop.py
-                limits.py reminders.py readings.py slip.py chat_routes.py eval_routes.py
-                templates/{en,hi,hinglish,ta,tanglish}.py web/{chat.html,chat.css,chat.js}
+                limits.py reminders.py readings.py slip.py chat_routes.py eval_routes.py reviewer.py
+                templates/{en,hi,hinglish,ta,tanglish}.py web/{chat.html,chat.css,chat.js,gone.html,no_parcel.html}
 src/console/    the ops console
                 routes.py auth.py queries.py card.py timeline.py metrics.py takeover.py
                 overrides.py actions.py teamwork.py people.py calling.py labels.py checked.py
                 purge.py words.py
-                web/{app.html,app.css,app.js,login.html,icon.svg}
+                web/{app.html,app.css,app.js,login.html,reviewer.html,icon.svg}
 src/fakes/      a stand-in for each part, for tests and local use
                 reader.py courier.py chat.py console.py seed.py
 ```
@@ -414,6 +414,7 @@ An override is meant for a misread STOP. It does not change the client's rule: i
 | `POST /api/chat/{token}/language` | Chat | The customer picks a language at the top of the page |
 | `POST /hooks/tms/{secret}` | Courier | Webhook: save, answer 200, wake the poller |
 | `GET /ops`, `POST /ops/login`, `POST /ops/logout` | Ops | Console. An address that ends in `@dellivery.com` plus one shared password for operators, another for managers. `GET /` leads here |
+| `POST /ops/persona`, `POST /reviewer/customer` | Ops, Chat | For reviewers of the demo, only when `REVIEWER_LOGIN=true`: enter the desk without a password, or open a test chat as the customer. That chat works like the test hooks below, on our own key. At most 6 new ones a minute |
 | `GET /ops/static/{name}` | Ops | The console's own files: `app.css`, `app.js`, `icon.svg` |
 | `GET /ops/api/conversations`, `/{id}`, `/{id}/timeline` | Ops | List, view, timeline |
 | `POST /ops/api/conversations/{id}/takeover`, `/handback`, `/messages`, `/actions`, `/recheck`, `/opt-out`, `/stop-override`, `/close`, `/flag` | Ops | Operator actions |
@@ -575,6 +576,7 @@ Tests run on Python 3.14 and a real Postgres. Each run creates its own database 
 - **The STOP override is a legal risk if it is switched on.** It is off by default, because the client's brief allows no exceptions. Switch it on only if the client's legal team agrees.
 - **Calls between two networks are untested.** They need https and `ICE_SERVERS`. Only Chrome was tested, not an iPhone.
 - **The login proves nobody's identity.** Any address that ends in `@dellivery.com` works with the shared password, and nobody checks that it belongs to the person. A blocked person who still knows the password can type another one. Real sign-on is needed before real customer data.
+- **`REVIEWER_LOGIN=true` opens the desk to everybody.** It is for a demo on invented or sandbox parcels. All reviewers share two names, so they see each other's chats as their own.
 - **Taking back an opt-out needs a yes from the client's legal team**, like the override. So does keeping checked messages.
 - **Accuracy on real customers is unknown.** No real reply has ever been tested.
 - **A changed pincode can leave the old city in the TMS.** The console shows a warning when the first three digits change.

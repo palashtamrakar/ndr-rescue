@@ -303,6 +303,7 @@ function dress(data) {
   $("send").textContent = words.send;
   $("safety").textContent = words.safety;
   $("closed").textContent = words.closed;
+  $("persona").hidden = !data.reviewer;
   $("closed").hidden = !data.closed;
   $("form").hidden = data.closed;
   slip(data.parcel);
@@ -534,6 +535,7 @@ async function follow(mine) {
 }
 
 $("call").addEventListener("click", ring);
+document.addEventListener("click", (event) => { if (!event.target.closest("#persona")) $("persona").open = false; });
 $("call-end").addEventListener("click", () => call && finish(words.call_over, "customer"));
 window.addEventListener("pagehide", () => call && finish(words.call_over, "customer"));
 

@@ -46,6 +46,9 @@ class Ended(BaseModel):
 
 def build(ctx) -> APIRouter:
     router = APIRouter()
+    headers = dict(HEADERS)
+    if ctx.settings.reviewer_login:  # the menu to change the persona is a form
+        headers["Content-Security-Policy"] = HEADERS["Content-Security-Policy"].replace("form-action 'none'", "form-action 'self'")
 
     def chat_of(token: str) -> dict:
         with ctx.db.tx() as conn:
@@ -65,7 +68,7 @@ def build(ctx) -> APIRouter:
             if whole != token:
                 return RedirectResponse(f"/c/{whole}", headers=HEADERS)
             return FileResponse(WEB / "gone.html", 404, media_type="text/html", headers=HEADERS)
-        return FileResponse(WEB / "chat.html", media_type="text/html", headers=HEADERS)
+        return FileResponse(WEB / "chat.html", media_type="text/html", headers=headers)
 
     @router.get("/chat-web/{name}")
     def file(name: str) -> FileResponse:
@@ -96,6 +99,7 @@ def build(ctx) -> APIRouter:
             "languages": slip.languages(ctx.chat, ndr),
             "text": {name.removeprefix("page_"): text[name] for name in PAGE_TEXT},
             "call": {"servers": ctx.settings.ice_servers} if may_call else None,
+            "reviewer": ctx.settings.reviewer_login and conv["mode"] == "eval",  # shows the menu of personas
             "closed": conv["suppressed"],  # after a STOP nobody answers, so the page says so
         }
         return JSONResponse(body, headers=NO_STORE)

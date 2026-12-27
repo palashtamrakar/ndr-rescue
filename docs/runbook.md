@@ -79,6 +79,7 @@ Both are covered by tests with invented parcels. Neither has been tried on a rea
 | `READER_MODE=ask_only` | The bot acts only on a choice from its list, by number or in the same words, not on free text. STOP still works. Use it if the reader misreads people |
 | `POLL_ENABLED=false` | No new failed deliveries are picked up. Open chats go on |
 | `EVAL_ENABLED=false` | Closes the two test routes. Do this before real customers |
+| `REVIEWER_LOGIN=false` | Closes the way into the desk without a password. Do this before real customers |
 | `CALLS_ENABLED=false` | Hides the call button. A call that is already on goes on |
 | `JOBS_ENABLED=false` | Stops first messages and reminders, **and also** the job that finishes unconfirmed changes. The jobs of a STOP still run. Use it only for a short time |
 

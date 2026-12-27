@@ -16,14 +16,15 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated
-from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Request
 
 from core import notes
 from core.context import Context
+from core.origin import same_origin
 
 COOKIE = "ops_session"
+PERSONAS = {"operator": "reviewer.ops@dellivery.com", "manager": "reviewer.manager@dellivery.com"}  # REVIEWER_LOGIN
 LIFETIME = timedelta(hours=12)
 # Plain letters only, so that a lookalike such as a Cyrillic "а" is refused. No "+": it would be a second address of the
 # same person, and blocking one would not block the other.
@@ -189,17 +190,6 @@ def read(ctx: Context, cookie: str | None) -> Session | None:
     if email is None or role not in ("operator", "manager") or not ctx.box.same(signature, _signature(ctx, body, role)):
         return None
     return Session(email, role) if ctx.clock.now().timestamp() < expires else None
-
-
-def same_origin(request: Request) -> bool:
-    """A second guard beside SameSite=Strict, which treats another port on the same machine as the same site.
-    Browsers say where a request came from in Sec-Fetch-Site. Origin cannot be relied on here: the app sends
-    `Referrer-Policy: no-referrer`, so our own pages post with `Origin: null`."""
-    site = request.headers.get("sec-fetch-site")
-    if site:
-        return site in ("same-origin", "none")
-    origin = request.headers.get("origin")
-    return origin in (None, "null") or urlsplit(origin).netloc == request.headers.get("host")
 
 
 def current(ctx: Context, request: Request) -> Session | None:

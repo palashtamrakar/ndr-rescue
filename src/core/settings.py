@@ -28,6 +28,7 @@ class Settings:
     tms_api_key: str = field(repr=False)
     id_secret: str | None = field(default=None, repr=False)  # makes the hashes that remember a STOP
     eval_enabled: bool = False
+    reviewer_login: bool = False  # anybody may enter the desk without a password. Only for a demo
     poll_enabled: bool = False
     jobs_enabled: bool = True
     fakes: frozenset[str] = frozenset()
@@ -149,7 +150,7 @@ def load(env: dict[str, str] | None = None) -> Settings:
     _check(env)
     kw: dict = {k.lower(): env[k] for k in REQUIRED}
     kw["database_url"] = kw["database_url"].replace("postgres://", "postgresql://", 1)
-    for name in ("eval_enabled", "poll_enabled", "jobs_enabled", "calls_enabled"):
+    for name in ("eval_enabled", "reviewer_login", "poll_enabled", "jobs_enabled", "calls_enabled"):
         if text := env.get(name.upper(), "").strip().lower():
             if text not in ON + OFF:
                 raise SystemExit(f"{name.upper()} must be true or false")

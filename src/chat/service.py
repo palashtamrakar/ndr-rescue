@@ -22,6 +22,7 @@ from chat import (
     questions,
     readings,
     reminders,
+    reviewer,
     serious,
     spoken,
     stop,
@@ -217,6 +218,8 @@ class ChatService:
         router.include_router(chat_routes.build(self.ctx))
         if self.ctx.settings.eval_enabled:
             router.include_router(eval_routes.build(self.ctx))
+        if self.ctx.settings.reviewer_login:
+            router.include_router(reviewer.build(self.ctx))
         return router
 
     def job_handlers(self) -> dict:

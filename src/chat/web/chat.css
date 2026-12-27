@@ -116,6 +116,11 @@ noscript { padding: 16px; }
   body { height: auto; min-height: 100dvh; }
   main { overflow: visible; }
 }
+@media (max-width: 520px) { /* a reviewer's page has one thing more at the top, so the name makes room */
+  .top:has(.persona:not([hidden])) { gap: 6px; }
+  .top:has(.persona:not([hidden])) .brand { font-size: 0; gap: 0; }
+  .top:has(.persona:not([hidden])) #call { white-space: nowrap; }
+}
 @media (max-width: 345px) {
   .top { flex-wrap: wrap; }
   #call svg { display: none; }
