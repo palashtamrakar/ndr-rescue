@@ -137,7 +137,7 @@ def test_brands_and_phrases_are_well_formed():
     b = Brands()
     assert b.get("boAt").tone == "friendly" and b.get("never heard of it").tone == "formal"
     assert not b.get("Bombay Shaving Co").show_item and set(b.get(None).languages) == set(LANGS)
-    assert len(reader.PHRASES) >= 30 and len(EVENT_KINDS) == 35
+    assert len(reader.PHRASES) >= 30 and len(EVENT_KINDS) == 36
 
 
 def test_ice_servers_are_checked_at_the_start(good_env):

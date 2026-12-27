@@ -9,7 +9,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from psycopg import Connection
 from starlette.concurrency import run_in_threadpool
 
@@ -125,6 +125,37 @@ class ChatService:
         with self.ctx.db.tx() as conn:
             if not conversations.lock(conn, cid)["suppressed"]:
                 handoffs.open(conn, cid, "serious", self.ctx.clock.now(), about=kind)
+
+    def choose_language(self, conversation_id: UUID, language: str) -> None:
+        """The button on the page. It is no message of the customer, so nothing is read. The page's own words change at
+        once, and the open question comes once more. After a STOP, or a maybe, the chat stays silent."""
+        now = self.ctx.clock.now()
+        with self.ctx.db.tx() as conn:
+            conv = conversations.lock(conn, conversation_id)
+            if language not in self.ctx.brands.get(conversations.ndr_of(conn, conversation_id)["brand"]).languages:
+                raise HTTPException(422, "not a language of this chat")
+            if language == conv["language"] and conv["draft"].get("language"):
+                return
+            lately = conn.execute(
+                "SELECT count(*) AS n FROM event WHERE conversation_id = %s AND kind = 'language_chosen' AND at > %s",
+                (conversation_id, now - timedelta(minutes=1)),
+            ).fetchone()
+            if lately["n"] >= limits.LANGUAGES_PER_MINUTE:
+                raise limits.too_many()
+            conversations.update(conn, conversation_id, language=language, draft=conv["draft"] | {"language": language})
+            events.record(conn, "language_chosen", now, conversation_id, actor="customer", language=language)
+        try:
+            with self.lease(conversation_id, 5):
+                with self.ctx.db.tx() as conn:
+                    conv = conversations.get(conn, conversation_id)
+                    view = self.view(conn, conv)
+                if conv["owner"] != "bot" or conv["suppressed"] or conv["stop_check"] or conv["language"] != language:
+                    return
+                d = engine.in_another_language(view)
+                if d:
+                    self.apply(conversation_id, conv["owner_epoch"], replace(d, unsure_count=view.unsure_count))
+        except conversations.Busy:
+            return  # an answer is on its way, and it comes in the new language or the customer writes again
 
     def opt_out(self, conversation_id: UUID, by: str) -> TurnResult:
         return stop.opt_out(self, conversation_id, by)
@@ -281,7 +312,7 @@ class ChatService:
             conv = conversations.get(conn, cid)
         n = limits.READ_MAX
         parts = (text,) if len(text) <= limits.MAX_TEXT else (text[:n], text[-n:])
-        found = [self.ctx.reader.read(clean(part), None, conv["language"]) for part in parts]
+        found = [self.ctx.reader.read(clean(part), None, conv["language"]) for part in parts if not words.named_language(part)]
         maybe = not conv["stop_check"] and any(r["stop_hint"] for r in found)
         return not conv["suppressed"] and (maybe or any(r["status"] == "stop" for r in found))
 
@@ -314,7 +345,13 @@ class ChatService:
             text
         ):  # the reader takes a Tamil thank-you for a STOP
             reading = {**reading, "status": "ok", "acts": ["off_topic"], "stop_hint": False, "why": "thanks"}
-        if reading["language"] == conv["language"] == "en" and not ndr["preferred_language"]:
+        named = words.named_language(row["body"])
+        if named:
+            reading = {
+                **reading, "status": "ok", "acts": ["off_topic"], "choice": None, "stop_hint": False, "why": "language",
+                "language": named,
+            }  # fmt: skip
+        if reading["language"] == conv["language"] == "en" and not named and not ndr["preferred_language"]:
             reading = {
                 **reading,
                 "language": words.roman_language(row["body"]) or "en",
@@ -352,7 +389,9 @@ class ChatService:
         message can mislead: an address is full of English words, and other languages look like Hinglish. So it takes
         an everyday word of the new language, or two messages in a row, or the first message of a customer whose
         language nobody told us."""
-        if reading["language"] in ("hi", "ta") or reading["status"] == "stop":  # after a STOP there is no second one
+        if reading["language"] in ("hi", "ta") or reading["why"] == "language":
+            return True
+        if reading["status"] == "stop":  # after a STOP there is no second one
             return True
         if words.roman_language(row["body"]) == reading["language"]:
             return True
@@ -639,7 +678,9 @@ class ChatService:
         ndr = conversations.ndr_of(conn, conv["id"])
         facts, langs = self._facts(conv, ndr), self._languages(conv, ndr)
         text, options = templates.render(langs, d.say, d.question, facts)
-        name = "read_back" if d.propose else d.say[0].key
+        # A line that promises a person gives the whole message its name: the desk owes an answer from then on
+        promise = next((s.key for s in d.say if s.key in conversations.PROMISES), None)
+        name = "read_back" if d.propose else promise or d.say[0].key
         now = self.ctx.clock.now()
         return messages.send(conn, conv["id"], text, now, expected_epoch=epoch, template_id=name,
                              language=langs[0], options=options)  # fmt: skip
@@ -707,7 +748,7 @@ class ChatService:
 
     def _languages(self, conv: dict, ndr: dict) -> tuple[str, ...]:
         """The chat's language. Until a customer with no known language has written, two of them."""
-        if ndr["preferred_language"] or conv["last_customer_message_at"]:
+        if ndr["preferred_language"] or conv["last_customer_message_at"] or conv["draft"].get("language"):
             return (conv["language"],)
         tamil = ((ndr["address"] or {}).get("city") or "").strip().lower() in TAMIL_CITIES
         allowed = self.ctx.brands.get(ndr["brand"]).languages

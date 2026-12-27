@@ -8,6 +8,7 @@ const $ = (id) => document.getElementById(id);
 const log = $("log"), box = $("box"), scroller = $("scroll");
 const pending = new Map(); // client_id -> list item, until the server has the message
 let last = 0, rest = 0, waiting = 0, polling = false, again = false, missed = 0, lastTap = 0;
+let form = {}; // what stands in the boxes for the address
 let words = { failed: "Not sent. Tap to try again.", offline: "No connection. We keep trying." };
 let lastRun = "";
 let asked = null; // the choices of the newest message from us, and where they are drawn
@@ -27,7 +28,7 @@ const store = "unsent:" + location.pathname;
 function keep() {
   const unsent = [...pending].map(([id, item]) => ({ id, text: item.said, seen: item.seen }));
   try {
-    sessionStorage.setItem(store, JSON.stringify({ unsent, draft: box.value }));
+    sessionStorage.setItem(store, JSON.stringify({ unsent, draft: box.value, form }));
   } catch { /* storage is off: the page works without it */ }
 }
 
@@ -38,6 +39,7 @@ function bring() {
   } catch { /* nothing kept */ }
   if (!box.value && kept.draft) box.value = kept.draft;
   grow();
+  for (const input of log.querySelectorAll(".address input")) input.value = form[input.name] = (kept.form || {})[input.name] || "";
   for (const { id, text, seen } of kept.unsent || []) {
     const item = draw(id, text, seen);
     failed(id, text, item);
@@ -55,10 +57,12 @@ function safe(address) {
 }
 
 // Web addresses in our own messages (the payment link) become links. Everything stays plain text.
-function fill(node, text, links) {
+// The one in a message of the bot is where to pay, so it looks like it, with the name of the site under it.
+function fill(node, text, links, pay) {
   for (const part of links ? text.split(/(https:\/\/[^\s]+)/) : [text]) {
     if (links && part.startsWith("https://") && safe(part)) {
-      const a = el("a", "", part);
+      const a = el("a", pay ? "pay" : "", pay ? words.opt_pay_online : part);
+      if (pay) a.append(el("small", "", new URL(part).hostname));
       a.href = part;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
@@ -87,14 +91,14 @@ function bubble(who, text, language, at) {
   for (const part of who === "bot" ? text.split("\n\n") : [text]) { // two languages: one part each
     const say = el("div", "body");
     if (!own) say.lang = speaks(part, language);
-    fill(say, part, !own);
+    fill(say, part, !own, who === "bot");
     item.append(say);
   }
   if (own) item.append(meta); // only a time, so it goes under the words
   return item;
 }
 
-function show(m) {
+function show(m, ask) {
   if (m.seq <= last) return;
   last = m.seq;
   const sent = m.client_id && pending.get(m.client_id), own = m.from === "customer";
@@ -108,47 +112,137 @@ function show(m) {
     keep();
   }
   log.insertBefore(item, log.querySelector(".pending"));
-  if (own) answered(m.text);
-  else offer(item, m.options);
+  if (own) answered();
+  else offer(item, m.options || [], ask && ask.seq === m.seq ? ask : {});
 }
 
-// ---- Choices. They belong to the newest message from us, and stay there afterwards as a small plain list.
-const numbered = (options) => options.every((o) => /^[1-9]$/.test(o.send));
-
-function lines(label) { // a label in two languages gets a line for each
-  const what = el("span", "what");
+// ---- Ways to answer. They belong to the newest message from us, and go once it is answered: the answer itself says what
+// was picked. Everything here only sends a text that a customer could type.
+function lines(node, label) { // a label in two languages gets a line for each
   for (const part of label.split(" / ")) {
     const line = el("span", "", part);
-    line.lang = speaks(part, "en");
-    what.append(line);
+    line.lang = speaks(part, document.documentElement.lang);
+    node.append(line);
   }
-  return what;
+  return node;
 }
 
-function offer(item, options) {
-  answered(null);
+function press(node, text) {
+  node.type = "button";
+  const drawnAt = Date.now();
+  node.addEventListener("click", () => tapped(drawnAt) && send(text));
+  return node;
+}
+
+// The second of two quick taps lands on a question that nobody has read yet
+function tapped(drawnAt) {
+  if (Date.now() - drawnAt < 1000 || Date.now() - lastTap < 1500) return false;
+  lastTap = Date.now();
+  return true;
+}
+
+function offer(item, options, way) {
+  answered();
   asked = null;
-  if (!options || !options.length) return;
-  const rows = numbered(options), place = el("div", rows ? "rows" : "answers"), drawnAt = Date.now();
-  place.classList.add("fresh");
+  form = {};
+  if (!options.length && !way.kind) return;
+  const place = el("div", "ways fresh"), yesNo = options.length > 0 && !/^[1-9]$/.test(options[0].send);
   setTimeout(() => place.classList.remove("fresh"), 1000);
-  place.append(...options.map((o, n) => {
-    // The first of two answers is the yes that books it
-    const button = el("button", rows ? "pick" : n === 0 ? "primary" : "");
-    button.type = "button";
-    if (rows) button.append(el("span", "nr", o.send), lines(o.label));
-    else button.textContent = o.label;
-    button.addEventListener("click", () => {
-      // The second of two quick taps lands on a question that nobody has read yet
-      if (Date.now() - drawnAt < 1000 || Date.now() - lastTap < 1500) return;
-      lastTap = Date.now();
-      send(o.send); // the same text a customer could type
-    });
-    return button;
-  }));
-  if (rows) item.classList.add("asks");
+  const table = [];
+  if (way.kind === "times") table.push(times(way));
+  if (way.kind === "times" && way.note) table.push(el("p", "", way.note));
+  if (way.kind === "address") place.append(address(way));
+  options.forEach((o, n) => {
+    if (way.kind === "times" && way.instead.includes(o.send)) {
+      place.append(...table.splice(0)); // the table stands where the first of its times stood
+      return;
+    }
+    const label = (yesNo && [way.yes, way.no][n]) || o.label; // the first of two answers is the yes that books it
+    place.append(press(lines(el("button", yesNo && n < 2 ? ["primary", "quiet"][n] : ""), label), o.send));
+  });
+  place.append(...table);
+  if (way.more && way.more.length) place.append(...more(way.more));
+  item.classList.add("asks");
   item.append(place);
-  asked = { options, place, rows };
+  asked = { options, place };
+}
+
+function times({ slots, rows, passed }) {
+  const table = el("table", "times"), head = el("tr");
+  head.append(el("td"));
+  for (const { day, date } of rows) {
+    const cell = el("th", "", day);
+    cell.scope = "col";
+    cell.append(el("small", "", date));
+    head.append(cell);
+  }
+  table.append(head, ...slots.map((slot, n) => {
+    const row = el("tr"), name = el("th", "", slot);
+    name.scope = "row";
+    row.append(name, ...rows.map((day) => {
+      const cell = el("td");
+      if (!day.times[n]) cell.append(el("div", "past", passed));
+      else {
+        const box = press(el("button"), day.times[n]);
+        box.setAttribute("aria-label", day.times[n]);
+        cell.append(box);
+      }
+      return cell;
+    }));
+    return row;
+  }));
+  return table;
+}
+
+// The parts are sent as one line in the form that the bot reads without a mistake: "14 MG Road, near Water tank, 411001"
+function address({ parts, button }) {
+  const boxes = el("form", "address"), go = el("button", "primary", button), drawnAt = Date.now();
+  boxes.noValidate = true;
+  for (const { part, label } of parts) {
+    const name = el("label", "", label), input = el("input");
+    Object.assign(input, { name: part, type: "text", maxLength: part === "pincode" ? 7 : 150 });
+    input.autocomplete = { line1: "street-address", pincode: "postal-code" }[part] || "off";
+    if (part === "pincode") input.inputMode = "numeric";
+    input.addEventListener("input", () => {
+      form[part] = input.value;
+      input.removeAttribute("aria-invalid");
+      keep();
+    });
+    name.append(input);
+    boxes.append(name);
+  }
+  boxes.append(go);
+  boxes.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const said = {};
+    for (const { part } of parts) said[part] = boxes.elements[part].value.trim().replace(/[\s,]+$/, "");
+    if (said.pincode) said.pincode = said.pincode.replace(/\s/g, "");
+    if (said.landmark) said.landmark = "near " + said.landmark.replace(/^near\s+/i, "");
+    // The landmark may stay empty beside other boxes: the bot asks for it, and says why it is needed
+    const empty = parts.find(({ part }) => part === "pincode" ? !/^\d{6}$/.test(said.pincode) : !said[part] && (part !== "landmark" || parts.length === 1));
+    if (empty) {
+      boxes.elements[empty.part].setAttribute("aria-invalid", "true");
+      boxes.elements[empty.part].focus();
+    } else if (tapped(drawnAt)) {
+      form = {};
+      send(["line1", "landmark", "pincode"].map((part) => said[part]).filter(Boolean).join(", "));
+    }
+  });
+  return boxes;
+}
+
+function more(wishes) { // "Something else", closed at first
+  const open = el("button", "quiet", words.else), list = el("div", "more");
+  open.type = "button";
+  open.setAttribute("aria-expanded", "false");
+  list.hidden = true;
+  open.addEventListener("click", () => {
+    list.hidden = !list.hidden;
+    open.setAttribute("aria-expanded", String(!list.hidden));
+    if (!list.hidden) list.scrollIntoView({ block: "nearest" });
+  });
+  list.append(...wishes.map((w) => press(el("button", "", w.label), w.send)));
+  return [open, list];
 }
 
 // A bare "2" says little a minute later, so the page shows the words that stood on the button.
@@ -157,21 +251,12 @@ function meant(text) {
   return picked ? picked.label.split(" / ")[0] : text;
 }
 
-function answered(text) {
+function answered() {
   if (!asked || asked.done) return;
-  const { options, place, rows } = asked;
   asked.done = true;
-  if (place.contains(document.activeElement)) scroller.focus({ preventScroll: true }); // Tab goes on from here
-  if (!rows) {
-    place.remove();
-    return;
-  }
-  place.className = "was";
-  place.replaceChildren(...options.map((o) => {
-    const row = el("div", text && o.send === text.trim() ? "chosen" : "");
-    row.append(el("span", "nr", o.send), lines(o.label));
-    return row;
-  }));
+  if (asked.place.contains(document.activeElement)) scroller.focus({ preventScroll: true }); // Tab goes on from here
+  asked.place.closest(".msg").classList.remove("asks");
+  asked.place.remove();
 }
 
 // Goes to the end, or to the start of the newest message if that is too tall for the screen.
@@ -194,7 +279,7 @@ async function poll() {
     if (answer.ok) {
       const data = await answer.json(), before = last;
       dress(data);
-      data.messages.forEach(show);
+      data.messages.forEach((m) => show(m, data.ask));
       if (last !== before && near) down();
     }
   } catch {
@@ -221,19 +306,25 @@ function dress(data) {
   $("closed").hidden = !data.closed;
   $("form").hidden = data.closed;
   slip(data.parcel);
+  tongues(data);
+  $("help").hidden = !data.help;
+  if (data.help) $("help").textContent = data.help.label;
+  help = data.help;
   servers = data.call && data.call.servers;
   $("call-label").textContent = words.call;
   $("call-end").textContent = words.call_end;
   $("call").hidden = !servers || Boolean(call) || !AudioCall.possible();
 }
 
-let drawn = "";
+let help = null, drawn = "", was = "";
+$("help").addEventListener("click", () => help && tapped(0) && send(help.send));
+
 function slip(parcel) {
   const now = JSON.stringify(parcel);
   if (now === drawn) return; // so a screen reader is told once
   drawn = now;
-  const [label, last4] = $("slip-number").children, state = parcel.state || {};
-  $("slip").hidden = false;
+  const [label, last4] = $("slip-number").children, state = parcel.state || {}, band = $("slip-state");
+  $("slip").classList.remove("empty");
   $("slip-goods").textContent = parcel.goods;
   const cut = (parcel.due || "").indexOf(", "), [cash, how] = $("slip-due").children; // "₹649, cash on delivery"
   $("slip-due").hidden = !parcel.due;
@@ -241,9 +332,41 @@ function slip(parcel) {
   how.textContent = cut < 0 ? "" : parcel.due.slice(cut + 2);
   label.textContent = parcel.number;
   last4.textContent = parcel.last4;
-  $("slip-state").className = "parcel-state " + (state.colour || "");
-  $("slip-state").textContent = state.text || "";
+  band.hidden = !parcel.state;
+  band.className = "parcel-state " + (state.colour || "") + (was && was !== "green" && state.colour === "green" ? " now" : "");
+  was = state.colour || "none";
+  band.children[0].textContent = state.headline || "";
+  band.children[1].textContent = state.text || "";
+  $("slip-steps").hidden = !state.steps;
+  $("slip-steps").replaceChildren(...(state.steps || []).map((step) => {
+    const row = el("li", step.kind);
+    row.append(el("strong", "", step.name), step.text);
+    return row;
+  }));
 }
+
+// ---- The language. It is chosen on the page and never sent as a message
+function tongues({ language, languages }) {
+  const list = $("language");
+  list.hidden = languages.length < 2;
+  list.setAttribute("aria-label", words.language);
+  if (list.children.length !== languages.length) {
+    list.replaceChildren(...languages.map(({ code, name }) => Object.assign(el("option", "", name), { value: code, lang: LANG[code] || code })));
+  }
+  if (!list.disabled && document.activeElement !== list) list.value = language;
+}
+
+$("language").addEventListener("change", async () => {
+  const list = $("language");
+  list.disabled = true;
+  try {
+    await ask(home + "/language", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language: list.value }),
+    }, 20);
+  } catch { /* the next answer of the server shows which language it is */ }
+  list.disabled = false;
+  await poll();
+});
 
 function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -260,8 +383,8 @@ function draw(id, text, seen) {
 
 function send(text) {
   const id = newId(), item = draw(id, text, last); // `last`: the question the customer sees while answering
+  answered();
   keep();
-  answered(text);
   deliver(id, text, item);
 }
 

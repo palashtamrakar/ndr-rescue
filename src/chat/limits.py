@@ -6,6 +6,7 @@ from fastapi import HTTPException
 MAX_TEXT = 4000
 READ_MAX = 500  # the reader understands no more than this, and leaves anything longer to a person
 PER_MINUTE = 20  # messages in one chat
+LANGUAGES_PER_MINUTE = 5  # each change may bring the open question once more
 
 
 def parts(text: str) -> list[str]:

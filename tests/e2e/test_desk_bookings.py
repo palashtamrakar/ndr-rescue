@@ -44,12 +44,12 @@ def test_an_address(after):
 
 def test_a_new_slot(after):
     c, page, _ = after("reattempt", {"date": "2026-12-24", "slot": "evening"})
-    assert page["state"]["colour"] == "green" and "Thursday 24 December, evening" in page["state"]["text"]
+    assert page["state"]["colour"] == "green" and "Thursday 24 December, evening" in page["state"]["headline"]
     assert "Thursday 24 December, evening" in c.say("when will it come?")
 
 
 def test_a_return(after):
     c, page, _ = after("rto", {"reason": "customer_refused"})
-    assert page["due"] is None and page["state"]["colour"] == "green" and "return" in page["state"]["text"]
+    assert page["due"] is None and page["state"]["colour"] == "green" and "return" in page["state"]["headline"]
     assert "return" in c.say("when will it come?")
     assert c.row["shipment"]["status"] == "RTO_CONFIRMED"

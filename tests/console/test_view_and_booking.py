@@ -61,7 +61,7 @@ def test_the_card_says_why_what_is_done_and_what_is_not(desk, ctx, make_chat, wo
     assert card["next"] == "Offer two slots, then book the one they pick."
     assert card["done"][0].startswith("First message sent 23 Dec 10:00")
     assert card["done"][1].startswith("New address saved. Confirmed by the courier system")
-    assert card["not_done"] == ["No re-attempt booked and no return recorded."] and card["warnings"] == []
+    assert card["not_done"] == ["No new delivery booked and no return recorded."] and card["warnings"] == []
     assert desk.view(cid)["shipment"]["address"]["line1"] == "9 New Road"
     assert desk.view(cid)["shipment"]["payment_mode"] == "COD"
     world.write(cid, "payment_mode")
@@ -82,7 +82,7 @@ def test_the_card_warns_about_a_write_that_is_not_confirmed(desk, ctx, make_chat
     cid = make_chat(ctx)
     world.write(cid, result=WriteResult("unknown"))
     card = desk.view(cid)["card"]
-    assert "Re-attempt sent, not confirmed yet." in card["not_done"]
+    assert "New delivery time sent, not confirmed yet." in card["not_done"]
     assert card["warnings"] == ["A write is still being confirmed. Do not book again."]
     assert card["next"] == "Wait for the courier's answer. Do not book again."
 

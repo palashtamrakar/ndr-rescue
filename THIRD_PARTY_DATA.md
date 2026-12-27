@@ -23,6 +23,11 @@ Powerplay11 test file, masked the same way. Both folders are Derivative Database
 
 `classifier/mix.csv` holds only the source, row number and our type of each training row. It has no text.
 
+## The font
+
+**Anek Latin**, by Ek Type: `src/core/web/anek-latin.woff2` and `anek-latin-ext.woff2`, under the SIL Open Font License 1.1.
+The licence text is beside them, in [OFL.txt](src/core/web/OFL.txt)..
+
 ## Fetched, not included
 
 `classifier/fetch_open.py` downloads these pinned versions into `classifier/data/fetched/`, which git ignores.

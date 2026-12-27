@@ -72,7 +72,7 @@ def test_the_card_knows_a_parcel_that_was_settled_by_phone(desk, ctx, make_chat,
     card = desk.view(cid)["card"]
     when = dates.label_en(dates.date.fromisoformat(day), "evening")
     assert any(when in line for line in card["done"])
-    assert not any("No re-attempt" in line for line in card["not_done"])
+    assert not any("No new delivery" in line for line in card["not_done"])
 
 
 def test_refusals_are_words_and_not_codes(desk, ctx, make_chat, world):

@@ -15,9 +15,12 @@ from core.context import Context
 from core.jobs import MAX_TRIES
 
 FEW = 50  # below this many messages a reader number is not judged
-DESK_MINUTES = 5  # assumed length of a handoff, which is how INR 12 becomes a price per minute
+DESK_MINUTES = 5  # assumed length of a handoff, which is how ₹12 becomes a price per minute
 MOST_MINUTES = 30  # assumed. A case costs no more than this, however long it stayed open
 FIRST_30 = timedelta(minutes=30)
+# What the client asked for. There is no goal for "rescued", so none is shown
+GOAL_RESOLVE_MINUTES = 120  # the client's brief: under 2 hours
+GOAL_COST_INR = 10  # the kick-off call: 10 rupees for each rescue
 
 
 def _percentile(values: list[float], q: float) -> float:
@@ -249,8 +252,8 @@ def _outcomes(ctx: Context, conn: Connection, chats: list[dict]) -> tuple[list[d
 
     def cost(key: str, label: str, total: float, definition: str) -> dict:
         value = total / len(rescued) if rescued else None
-        display = f"INR {value:,.2f}" if rescued else "n/a"
-        counts = f"INR {total:,.2f} ÷ {len(rescued)} rescued"
+        display = f"₹{value:,.2f}" if rescued else "n/a"
+        counts = f"₹{total:,.2f} ÷ {len(rescued)} rescued"
         return _item(key, label, display, definition, value, counts=counts)
 
     costs = [
@@ -258,15 +261,15 @@ def _outcomes(ctx: Context, conn: Connection, chats: list[dict]) -> tuple[list[d
             "cost_automated",
             "Cost per rescue, automated",
             automated,
-            f"All {n} eligible NDRs × INR {price_chat:g} a chat (assumed) ÷ rescued.",
+            f"All {n} eligible NDRs × ₹{price_chat:g} a chat (assumed) ÷ rescued.",
         ),
         cost(
             "cost_with_desk",
             "Cost per rescue, with desk time",
             automated + desk,
             f"The automated cost plus desk time ÷ rescued. A handoff taken and closed counts the "
-            f"minutes from the first to the last thing the person did, at most {MOST_MINUTES}, at INR {per_minute:g} a minute (assumed: INR {price_handoff:g} is {DESK_MINUTES} minutes); "
-            f"{len(measured)} of {len(handoffs)} do. The others count INR {price_handoff:g} each (assumed). "
+            f"minutes from the first to the last thing the person did, at most {MOST_MINUTES}, at ₹{per_minute:g} a minute (assumed: ₹{price_handoff:g} is {DESK_MINUTES} minutes); "
+            f"{len(measured)} of {len(handoffs)} do. The others count ₹{price_handoff:g} each (assumed). "
             "Jumping into a chat that was never handed over is not counted.",
         ),
     ]
@@ -474,7 +477,7 @@ def _zeros(ctx: Context, conn: Connection) -> list[dict]:
             "missed_stops",
             "STOPs the reader missed",
             unseen_stop,
-            'Messages that a person marked as "wants us to stop" on the page Check readings, and the reader did not.',
+            'Messages that a person marked as "wants us to stop" on the page Check the bot, and the reader did not.',
         ),
         zero(
             "writes_no_yes",
@@ -525,6 +528,41 @@ def _app(ctx: Context, conn: Connection) -> list[dict]:
     ]
 
 
+def _top(items: list[dict]) -> list[dict]:
+    """The four figures that answer "how many did we rescue, and what does one cost?", each with its goal if it has one.
+    A figure we cannot know yet has no verdict."""
+    known = {i["key"]: i for i in items}
+    met = {
+        "resolve_median": lambda v: v < GOAL_RESOLVE_MINUTES,
+        "cost_with_desk": lambda v: v <= GOAL_COST_INR,
+        "contacted_30": lambda v: v >= 100,
+    }
+    names = {
+        "rescued": ("Rescued", None),
+        "resolve_median": ("Time to resolve, median", f"Goal: under {GOAL_RESOLVE_MINUTES // 60} h"),
+        "cost_with_desk": ("Cost per rescue, with desk time", f"Goal: ₹{GOAL_COST_INR} or less"),
+        "contacted_30": ("Messaged within 30 minutes", "Goal: every customer"),
+    }
+    return [
+        {
+            "key": key, "label": label, "goal": goal, "display": known[key]["display"], "counts": known[key].get("counts"),
+            "met": met[key](known[key]["value"]) if key in met and known[key]["value"] is not None else None,
+        }
+        for key, (label, goal) in names.items()
+    ]  # fmt: skip
+
+
+def _flow(chats: list[dict]) -> list[tuple[str, int]]:
+    """Where failed deliveries end up, from all of them to the rescued ones. The same counts as in `_outcomes`."""
+    eligible = [c for c in chats if not (c["suppressed"] and c["first_contact_at"] is None)]
+    return [
+        ("Failed deliveries", len(eligible)),
+        ("Messaged", sum(c["first_contact_at"] is not None for c in eligible)),
+        ("Settled", sum(c["outcome"] in ("booked", "returned") for c in eligible)),
+        ("Rescued", sum(c["outcome"] == "booked" for c in eligible)),
+    ]
+
+
 def metrics(ctx: Context, conn: Connection) -> dict:
     chats = conn.execute(
         """SELECT c.id, c.suppressed, c.first_contact_at, c.outcome, c.resolved_at, e.attempted_at, e.seen_at
@@ -534,6 +572,8 @@ def metrics(ctx: Context, conn: Connection) -> dict:
     reader, by_reason = _reader(conn, chats)
     return {
         "at": ctx.clock.now().isoformat(),
+        "top": _top([*outcomes, *costs]),
+        "flow": _flow(chats),
         "outcomes": outcomes,
         "desk": _desk(ctx, conn),
         "costs": costs,

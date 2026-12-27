@@ -45,7 +45,7 @@ def test_writes_show_tries_the_key_and_the_proof(desk, ctx, make_chat, world):
     key = str(world.sql("SELECT idem_key FROM tms_write")[0]["idem_key"])
     response = desk.get(f"/conversations/{cid}/timeline")
     (write,) = [e for e in response.json()["entries"] if e["source"] == "ledger"]
-    assert (write["title"], write["state"], write["tries"]) == ("Write: Re-attempt", "succeeded", 1)
+    assert (write["title"], write["state"], write["tries"]) == ("Change: New delivery time", "succeeded", 1)
     assert write["key"] == key[-4:] and write["proof"] == "response" and key not in response.text
 
 

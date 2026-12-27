@@ -9,7 +9,7 @@ from psycopg.types.json import Jsonb
 from core import handoffs
 from core.types import WriteResult
 
-GROUP = "Customer is waiting for an answer"
+GROUP = "Waiting for our answer"
 
 
 def to_desk(ctx, cid, *reasons, **more):
@@ -88,11 +88,11 @@ def test_a_customer_who_waits_for_their_operator_is_not_in_everything_else(desk,
     cid = make_chat(ctx)
     desk.take(cid)
     world.write(cid, by="operator:Fatima")
-    assert only(desk)["group"] == "Everything else"
+    assert only(desk)["group"] == "Nothing to do"
     world.customer(cid, "please change it to friday morning")
     assert only(desk)["group"] == GROUP and only(desk)["waits"]
     desk.say(cid, "I will look.")
-    assert only(desk)["group"] == "Everything else"
+    assert only(desk)["group"] == "Nothing to do"
 
 
 @pytest.mark.parametrize("op", ["address", "payment_mode"])
@@ -101,7 +101,7 @@ def test_a_fix_by_the_desk_still_needs_a_slot(desk, ctx, make_chat, world, op):
     to_desk(ctx, cid, "asked_human")
     desk.take(cid)
     world.write(cid, op, by="operator:Fatima")
-    assert only(desk)["desk_reason"] == "fixed_no_slot" and only(desk)["group"] == "Fixed, no slot"
+    assert only(desk)["desk_reason"] == "fixed_no_slot" and only(desk)["group"] == "No delivery time yet"
     world.write(cid, by="operator:Fatima")
     assert only(desk)["desk_reason"] is None and world.conv(cid)["phase"] == "BOOKED"
 

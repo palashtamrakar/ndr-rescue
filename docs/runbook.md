@@ -92,7 +92,7 @@ Search the log for `ALERT`. To follow one chat, search for `chat=` and the first
 |---|---|---|
 | `ALERT the TMS refused our own key, so no new NDRs are found` | The courier system does not accept `TMS_API_KEY`. No new customers are contacted, and bookings fail too. The app tries again every 10 minutes | Ask the courier's team if the key was switched off. Read the warning above before you set a new one |
 | `ALERT 3 unreadable rows on page 40 of the NDR feed` | The courier sent failed deliveries in a shape we do not know. Those customers are **not** contacted. The rest of the page is | Tell the developer. Compare the feed with [tms-replies.md](tms-replies.md). The code to change is `src/courier/wire.py` |
-| `ALERT a reattempt write needs a person: gave_up, write ...` | We sent a change and do not know the result. `gave_up`: no clear answer for 10 minutes. `mismatch`: the courier shows something else than we sent. The first word can also be `address`, `payment_mode` or `rto` | In the console, filter by the desk reason "Write unknown" and follow [these steps](#a-chat-says-write-unknown) |
+| `ALERT a reattempt write needs a person: gave_up, write ...` | We sent a change and do not know the result. `gave_up`: no clear answer for 10 minutes. `mismatch`: the courier shows something else than we sent. The first word can also be `address`, `payment_mode` or `rto` | In the console, filter by the desk reason "Change not confirmed" and follow [these steps](#a-chat-says-change-not-confirmed) |
 | `ALERT job first_contact failed for good, chat ...` | A piece of work, here a first message, failed 6 times. The desk has the chat as "The bot failed" | Tell the developer, with the lines `job ... failed, try` above it. The desk writes to the customer |
 | `ALERT no first message in chat ...` | The parcel could not be read, so this customer was not written to. The desk has it as "The bot failed" | The desk writes to the customer |
 | `ALERT the NDR feed gives a wrong total` | The courier's list says a wrong number of rows. The app reads it page by page, so nobody is missed | Tell the courier's team |
@@ -106,18 +106,18 @@ Search the log for `ALERT`. To follow one chat, search for `chat=` and the first
 
 ### The courier system is down
 
-Customers are told that nothing is final. Unconfirmed changes are tried again for 10 minutes with the same key, then go to the desk as "Write unknown". Do not book by hand until the timeline shows the result.
+Customers are told that nothing is final. Unconfirmed changes are tried again for 10 minutes with the same key, then go to the desk as "Change not confirmed". Do not book by hand until the history shows the result.
 
-### A chat says "Write unknown"
+### A chat says "Change not confirmed"
 
-1. Take over the chat and open **Book**.
+1. Take over the chat.
 2. Press **Check with the courier**. This only looks, so it cannot book twice.
 3. If the change is there, it is saved as done. If not, it is dropped, and you can book again.
 
 ### A customer got the wrong slot
 
 1. Tell the client: "We booked the wrong slot for this customer. That is our error."
-2. Open the **Timeline**. It shows what the customer wrote, what the bot repeated, the yes, and what was sent.
+2. Open **Full history** beside the chat and tick **Show technical details**. It shows what the customer wrote, what the bot repeated, the yes, and what was sent.
 3. Have the desk call the customer today and correct it with the courier. The TMS has no reschedule call.
 4. Check the other bookings with the same kind of message, and give the client the count.
 5. Add the message to the tests, fix the cause, and say when the fix is live.

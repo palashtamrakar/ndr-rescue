@@ -62,7 +62,7 @@ The 300 samples are scripts with one clear wish. So we also wrote short chats of
 
 | Our chats | 24 December | Now |
 |---|---:|---:|
-| 36 short chats that go well from start to end | 4 | 26 |
+| 36 short chats that go well from start to end | 4 | 27 |
 | 148 chats in Hindi, Hinglish, Tamil and Tanglish: good replies, of 264 | 209 | 251 |
 | 221 English chats: good replies, of 334 | 190 | 233 |
 
@@ -87,7 +87,7 @@ More numbers are in [classifier/RESULTS.md](../classifier/RESULTS.md).
 
 ## Automatic tests
 
-2,690 tests on 27 December: reader 701, courier 204, chat 1,039, console 284, shared code and whole app 462. 2,681 pass. The other 9 are short chats that do not go well yet. They are marked as expected failures, and a fix has to remove the mark. Some of the reader's tests need private files and are skipped elsewhere.
+2,763 tests on 27 December: reader 701, courier 204, chat 1,073, console 312, shared code and whole app 473. 2,754 pass. The other 9 are short chats that do not go well yet. They are marked as expected failures, and a fix has to remove the mark. Some of the reader's tests need private files and are skipped elsewhere.
 
 ## Audio calls
 

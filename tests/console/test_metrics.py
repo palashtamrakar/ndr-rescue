@@ -71,14 +71,14 @@ def test_outcomes_and_cost_by_hand(desk, ctx, make_chat, world, clock):
         n["resolve_median"]["value"] == 125 and n["resolve_median"]["display"] == "2 h 5 min"
     )  # 70 125 2940
     assert n["resolve_p90"]["value"] == 2377 and n["resolve_p90"]["display"] == "39 h 37 min"
-    assert n["cost_automated"]["display"] == "INR 2.05"  # 5 × 0.82 ÷ 2
-    assert n["cost_with_desk"]["display"] == "INR 17.65"  # (4.10 + 8 × 2.40 + 12) ÷ 2
+    assert n["cost_automated"]["display"] == "₹2.05"  # 5 × 0.82 ÷ 2
+    assert n["cost_with_desk"]["display"] == "₹17.65"  # (4.10 + 8 × 2.40 + 12) ÷ 2
     assert (
         "1 of 2 do" in n["cost_with_desk"]["definition"] and "(assumed)" in n["cost_automated"]["definition"]
     )
     assert n["handoffs"]["value"] == 50 and n["handoffs"]["display"] == "too few to judge"  # B, C of A B C F
     assert n["by_reason"] == [
-        {"reason": "Fixed, no slot", "chats": 1},
+        {"reason": "No delivery time yet", "chats": 1},
         {"reason": "Change after booking", "chats": 1},
     ]
 

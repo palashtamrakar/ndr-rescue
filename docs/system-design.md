@@ -224,7 +224,7 @@ class Console(Protocol):
 1. Save the message with the next number. If already opted out, stop here and send nothing. In the same transaction, plan the job `finish_message`, which answers the message if the app stops half way. A text over 4,000 characters is refused, and so are more than 20 messages a minute in one chat. A STOP always gets through. A text between 500 and 4,000 characters is searched piece by piece for a STOP, and then goes to a person. The page also sends the number of the newest message it shows (`seen_seq`), so that a "1" or "yes" given to an older question is asked again and never acted on.
 2. Rebuild `asked`, call the reader, and save one `message_reading` row. Two small word lists in `chat/words.py` correct it: a plain thank-you is never a possible STOP, and a short first reply such as "kal shaam" sets the language to Hinglish. Before the reader, `chat/spoken.py` turns a date of the next days ("25th", "25/12") into its weekday and a number word ("five") into the number, because only the chat knows today's date and the list it showed. The message is saved as typed. Letters of India change the reply language at once. In our own letters it takes an everyday word of the new language ("kal", "naalai") or two messages in a row, and an address does not count. `chat/serious.py` looks for reports of danger, fraud, the law, damage or lost money.
 3. **`stop`:** if the bot owns the chat, opt out at once. If a person owns it, start the 10-second pop-up (section 11). Neither waits for the lease.
-4. **A person owns the chat:** send nothing. On `pause` or `stop_hint`, show a "maybe STOP" banner, with no timer. A test hook gets one holding line the first time, then an empty list. A serious report is added to the case, here and in step 5.
+4. **A person owns the chat:** send nothing. On `pause` or `stop_hint`, show the band "This customer may have said STOP", with no timer. A test hook gets one holding line the first time, then an empty list. After a possible STOP it gets nothing. A serious report is added to the case, here and in step 5.
 5. **`stop_check` is set:** send nothing.
 6. **`pause`:** set `stop_check`, hand to the desk, send nothing.
 7. Take the lease. If we had to wait, reload the chat and read the message again, because the question may have changed. If the same text is already being handled, return that turn's result.
@@ -358,7 +358,7 @@ An operator's booking uses the same function, with `confirmed_by="operator:<name
 | `opt_out_retry` | Courier | The same start, then every 5 minutes until it works |
 | `poll_latest`, `poll_sweep` | Courier | 1 minute, 10 minutes. Live key only |
 | `call_watch` | Chat | Every 5 seconds while a call is open. Ends one that nobody answered or that lost a page |
-| `free_quiet` | Ops | Every minute. A chat whose customer has waited 15 minutes of desk time while its operator did nothing is free again |
+| `free_quiet` | Ops | Every minute. A chat whose customer has waited 15 minutes of desk time while its operator did nothing is free again. Since when a customer waits is one rule, `WAITS_SINCE` in `core/conversations.py`. The list and the overdue mark use it too. A line of the bot that promises a person is no answer |
 | `find_lost` | Chat | Every 5 minutes. A live chat that waits for the customer but has no reminder planned goes to the desk as `bot_failed` |
 | `purge` | Ops | Daily. Chats after `KEEP_DAYS`, and testers' keys that no chat uses |
 
@@ -410,7 +410,8 @@ An override is meant for a misread STOP. It does not change the client's rule: i
 | `GET /chat-web/{name}` | Chat | The two files of that page: `chat.css` and `chat.js` |
 | `GET /api/chat/{token}/messages?after={seq}`, `POST /api/chat/{token}/messages` | Chat | The page asks for new messages every 2 seconds |
 | `POST /api/chat/{token}/call`, `/call/{id}/beat`, `/call/{id}/end` | Chat | The customer rings, stays on the call, hangs up |
-| `GET /look.css`, `GET /call.js` | Core | The style and the audio call code that the customer's page and the console share |
+| `GET /look.css`, `GET /call.js`, `GET /anek-latin.woff2`, `GET /anek-latin-ext.woff2` | Core | The style, the audio call code and the font that the customer's page and the console share |
+| `POST /api/chat/{token}/language` | Chat | The customer picks a language at the top of the page |
 | `POST /hooks/tms/{secret}` | Courier | Webhook: save, answer 200, wake the poller |
 | `GET /ops`, `POST /ops/login`, `POST /ops/logout` | Ops | Console. An address that ends in `@dellivery.com` plus one shared password for operators, another for managers. `GET /` leads here |
 | `GET /ops/static/{name}` | Ops | The console's own files: `app.css`, `app.js`, `icon.svg` |
@@ -450,21 +451,21 @@ POST /api/eval/conversations/{id}/messages
 
 ## 13. Ops console
 
-- **Live list.** Refreshes every 3 seconds, 50 a page. A search box finds part of a shipment number or of a name. Behind the Filters button: free, mine or customer waits, state, desk reason, failure reason, brand, language, live or test. Order: STOP check, serious report, write unknown, customer is waiting for an answer, fixed but no slot, asked for a person or a change, other desk cases, no reply, everything else. In each group: free cases first, then overdue ones (`DESK_OVERDUE_MIN`), then the oldest. A new STOP check, serious report or overdue case makes a sound, and the page title counts the overdue ones.
-- **Conversation view.** Refreshes every second, so the STOP pop-up appears in time. The chat, a card (why it is here, what is done, what is not, next step, the customer's words and the bot's guess), takeover, hand-back, reply box, booking form, opt-out, "bot got this wrong". Codes are shown in plain words, and once a person has the chat the next step no longer says "Take over". After a change by the desk, the bot's own words for it are put in the reply box. Nothing is sent by itself. A message that may promise money needs a second click.
+- **Live list.** Refreshes every 3 seconds, 50 a page. Four views with their counts: free, mine, unanswered, all. Operators start with the free cases, managers with all, and a STOP that waits for an answer is in every view. A search box finds part of a shipment number or of a name, in all chats. Behind the Filters button: state, desk reason, failure reason, brand, language, live or test. The groups, in order: may have said STOP, serious report, change not confirmed, waiting for our answer (they wrote again after somebody took the chat), no delivery time yet, wants a person or a change, other desk cases, no reply, nothing to do. In each group: free cases first, then overdue ones (`DESK_OVERDUE_MIN`), then the oldest. A new possible STOP, serious report or overdue case makes a sound, and the page title counts the overdue ones.
+- **Conversation view.** Refreshes every second, so the STOP pop-up appears in time. The chat, and beside it one panel: what to do, why, the button that does it (`action` in `card.py`), the parcel's label, the box for a change, the facts, notes and the history. The label's band says how the delivery stands and is green only after the courier has confirmed. The box for a new time is the same table as on the customer's page. The operator's tick for the customer's yes is cleared whenever the choice changes. A number that a customer tapped is shown as the words of its button. Opt-out is under "More", except when a STOP is possible, after an override and during a call. Codes are shown in plain words, and once a person has the chat the next step no longer says "Take over". After a change by the desk, the bot's own words for it are put in the reply box. Nothing is sent by itself. A message that may promise money needs a second click.
 - **Small screens.** From 1,100 pixels there are three columns. Below that the chat and its case take turns beside the list, and on a phone one part shows at a time. The STOP pop-up is always on top and never covers the customer's last message.
 - **Trouble.** A yellow band on every page names what is wrong with the app itself: work that failed for good in the last day, a STOP that the courier system still does not have after a day, and no new failed deliveries read for 10 minutes. "Numbers" shows the count of failed work and the last read.
-- **Timeline.** One list per AWB, oldest first: our `event` rows and the TMS's own entries, each marked with its source. Every write shows its tries, the key's last 4 characters and the proof.
+- **History.** One list per AWB, oldest first. At first it has one line for each thing the chat does not show: who had the case, what was changed, what the courier did. "Show technical details" gives all of it: our `event` rows and the TMS's own entries, each marked with its source. Every write shows its tries, the key's last 4 characters and the proof.
 - **Privacy.** Phones show the last 4 digits only. **Show number** asks the TMS for the full one, for whoever has the case. It is not saved, and each look is an event. Customer text is inserted as text, never as HTML.
 - **Login.** An address in other capitals is the same person. Logging out ends that login for good, also for a copy of the cookie. Too many wrong passwords slow the next try down, by 30 seconds at most.
-- **Place.** The open page, chat and tab are in the address, so the back button and a reload keep them. A half-written message stays in that browser tab.
+- **Place.** The open page, view, chat and history are in the address, so the back button and a reload keep them. A half-written message stays in that browser tab.
 
 | Event kinds | Written by |
 |---|---|
 | `ndr_received`, `customer_message`, `bot_message`, `operator_message`, `handed_to_desk`, `opted_out`, `stop_requested`, `stop_overridden`, `stop_undone`, `taken_over`, `handed_back`, `closed`, `freed` | Core, inside its own functions |
 | `call_started`, `call_answered`, `call_ended` | Core, inside its own functions |
 | `write_prepared`, `write_attempt`, `write_result`, `pincode_checked` | Courier |
-| `first_contact`, `read_back`, `customer_yes`, `reminder_sent`, `stop_check` | Chat |
+| `first_contact`, `read_back`, `customer_yes`, `reminder_sent`, `stop_check`, `language_chosen` | Chat |
 | `operator_action`, `flagged`, `labelled`, `chat_opened`, `note_added`, `passed_on`, `reopened`, `phone_seen`, `person_blocked`, `person_admin` | Ops |
 
 | Metric | Formula (live chats only) |
@@ -476,7 +477,9 @@ POST /api/eval/conversations/{id}/messages
 | Waiting for a person | Open desk cases, and the median time until a case was taken and until it was closed |
 | Cost per rescue | Cost of **all** eligible NDRs ÷ rescued. Two lines: automated, and with desk time. No rescues: "n/a" |
 
-Prices are settings, shown as assumed: INR 0.82 a chat, INR 12 a handoff. For a closed case that somebody took, real minutes replace the second: from the first to the last thing the person did, at most 30. The six reader numbers and four zero-counts are in [reader.md](reader.md#watching-the-reader). "Messages after a stop" is shown as two numbers: **with no override**, which must be zero because it would be a fault in our app, and **after an override**, which is red above zero and links to the override report.
+**The page starts with four figures:** rescued, time to resolve, cost per rescue with desk time, and messaged within 30 minutes. The last three say if they reach the client's goal: under 2 hours, ₹10 or less, and every customer. There is no goal for "rescued". Below them: where failed deliveries end up, and what must stay at zero. All the other figures, with their definitions, are one click away.
+
+Prices are settings, shown as assumed: ₹0.82 a chat, ₹12 a handoff. For a closed case that somebody took, real minutes replace the second: from the first to the last thing the person did, at most 30. The six reader numbers and four zero-counts are in [reader.md](reader.md#watching-the-reader). "Messages after a stop" is shown as two numbers: **with no override**, which must be zero because it would be a fault in our app, and **after an override**, which is red above zero and links to the override report.
 
 ### Audio calls
 
@@ -488,7 +491,7 @@ The customer taps **Call us** on the chat page and somebody at the desk answers 
 4. **Nobody answers:** the chat goes to the desk as "Asked for a person", and the customer is told that the team will reply in the chat.
 5. **STOP ends the call at once**, and the call button disappears. A spoken STOP needs the operator to press **Opt out**; the call panel says so. Handing the chat back or closing it also ends the call.
 
-What was said is not recorded or read. The operator books on the "Book" tab, as in any chat they run. One chat can start 10 calls an hour.
+What was said is not recorded or read. The operator books beside the chat, as in any chat they run. One chat can start 10 calls an hour.
 
 **The desk cannot ring the customer.** The page would have to be open, and an unasked call is a contact that the client's rules limit. Real phone calls need a provider and are not part of this.
 
@@ -496,13 +499,19 @@ What was said is not recorded or read. The operator books on the "Book" tab, as 
 
 ### One look for both pages
 
-The customer's page and the console take their colours, buttons, message boxes and the parcel label from one file, `src/core/web/look.css`. A test checks that both pages load this file and add no colour names of their own. A colour means the same on both: blue is something to press or a person from the team, amber is not settled, green is settled, red is stop or a fault.
+The customer's page and the console take their colours, sizes, buttons, message boxes, the parcel label and the table of times from one file, `src/core/web/look.css`. The idea is the card a courier leaves at the door: black and white like a printed label, one solid colour that says how things stand, and boxes to tick. A test checks that both pages load this file and add no colour names of their own.
+
+The font is Anek Latin, served by the app itself, for Latin letters and numbers only. Hindi and Tamil use the phone's own font, because a font file for each would be too large for a slow connection. A colour means the same on both: blue is something to press or a person from the team, amber is not settled, green is settled, red is stop or a fault.
 
 The customer's page is always light, like the console. Its text is larger, and everything to press is at least 44 pixels high. From top to bottom it shows:
 
-1. **The parcel slip** (`src/chat/slip.py`), drawn like the label on the parcel: the item, the last four characters of the shipment number, the cash due in a black box, and under them one line on how the delivery stands. The desk's card shows the same label. All of it comes from our own records. The line turns green only when the courier system has confirmed. After a STOP there is no line.
-2. **The chat.** The choices are numbered rows inside the message. Once answered they shrink to a small grey list with a tick at the one that was picked. The page leaves out the typed list ("1. ...") because the rows show the same thing. The saved message, and what the test hook returns, still have it.
-3. **"We never ask for your card, PIN or OTP."**, always in view under the message box.
+1. **A black bar** with the language (the page offers all five) and the button to call us.
+2. **The parcel's label** (`src/chat/slip.py`): the item, the last four characters of the shipment number, the cash due in a black box, and under them a band that says how the delivery stands. The desk sees the same label. All of it comes from our own records. The band is green only when the courier system has confirmed. A booked parcel also shows its way: the day it failed, the day we come again, and "Delivered", which stays open because nobody tells us about it.
+3. **The chat.** Under our newest question stands the quickest way to answer it (`ask()` in `slip.py`): a table of every time that can be booked, a form for the address, or two buttons for a read-back. Each sends an ordinary message in words the reader knows, so typing works as before. Once answered they go away. The page leaves out what the label or the buttons already say. The saved message, and what the test hook returns, still have it.
+4. **After a booking,** a button to a person: "Something is wrong?"
+5. **"We never ask for your card, PIN or OTP."**, always in view under the message box.
+
+**A tap on a language** is no message of the customer: it is the event `language_chosen`, and our open question comes again in that language.
 
 ## 14. Brand settings
 

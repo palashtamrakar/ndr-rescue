@@ -24,7 +24,12 @@ HEADERS_MAX = 32 * 1024
 JOBS_LATE = timedelta(minutes=5)
 BODY_MAX = 64 * 1024  # bytes. The longest message we accept, in any script, is about half of this
 WEB = Path(__file__).parent / "web"
-SHARED = {"call.js": "text/javascript", "look.css": "text/css"}  # for the customer's page and the console
+SHARED = {  # for the customer's page and the console
+    "call.js": "text/javascript",
+    "look.css": "text/css",
+    "anek-latin.woff2": "font/woff2",
+    "anek-latin-ext.woff2": "font/woff2",
+}
 
 
 class BodyLimit:
@@ -145,8 +150,10 @@ def create_app(ctx: context.Context | None = None) -> FastAPI:
 
     def shared(name: str) -> None:
         def file() -> FileResponse:
-            return FileResponse(WEB / name, media_type=SHARED[name], headers={"Cache-Control": "no-cache"})
+            return FileResponse(WEB / name, media_type=SHARED[name], headers={"Cache-Control": keep})
 
+        # A font never changes under its name, and a phone on a slow line should fetch it once
+        keep = "public, max-age=2592000" if SHARED[name] == "font/woff2" else "no-cache"
         app.add_api_route(f"/{name}", file, methods=["GET"])
 
     for name in SHARED:

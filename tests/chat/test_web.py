@@ -71,9 +71,18 @@ def test_the_page_uses_no_outside_files_and_never_inserts_html():
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(", js)
     assert (
         "//" not in re.sub(r"<svg.*?</svg>", "", page, flags=re.S)
-        and "url(" not in css
+        and set(re.findall(r"url\((.*?)\)", css)) == {'"/anek-latin.woff2"', '"/anek-latin-ext.woff2"'}  # our own font
         and "@import" not in css
     )
+
+
+def test_the_font_is_ours_and_the_page_may_use_it(web, chat):
+    page = web.get(f"/c/{chat().row['public_token']}")
+    assert "font-src 'self'" in page.headers["content-security-policy"]
+    for name in ("anek-latin.woff2", "anek-latin-ext.woff2"):
+        r = web.get(f"/{name}")
+        assert r.status_code == 200 and r.headers["content-type"] == "font/woff2" and len(r.content) < 50_000
+    assert (LOOK.parent / "OFL.txt").exists()
 
 
 # ---- The look both pages share, and the parcel slip
@@ -99,13 +108,15 @@ def test_the_slip_says_which_parcel_and_how_it_stands(web, chat):
     c.say("1")
     assert parcel(web, c)["state"]["colour"] == "amber"  # picked, but nobody has said yes
     c.say("Yes, correct")
-    assert parcel(web, c)["state"]["colour"] == "green" and "booked for" in parcel(web, c)["state"]["text"]
+    assert parcel(web, c)["state"]["colour"] == "green" and "booked" in parcel(web, c)["state"]["text"]
+    assert [s["kind"] for s in parcel(web, c)["state"]["steps"]] == ["was", "next", ""]  # never "delivered": nobody tells us
 
 
 def test_the_slip_when_a_person_has_the_chat_and_after_a_stop(web, chat):
     c = chat()
     c.take()
-    assert parcel(web, c)["state"] == {"colour": "blue", "text": "Our team will reply to you here."}
+    state = parcel(web, c)["state"]
+    assert state["colour"] == "blue" and state["headline"] == "Our team will reply to you here"
     c = chat()
     c.say("STOP")
     assert c.row["suppressed"] and parcel(web, c)["state"] is None
@@ -116,7 +127,8 @@ def test_the_slip_for_a_return_asks_for_no_money(web, ctx, chat):
     with ctx.db.tx() as conn:
         conversations.update(conn, c.cid, phase="RETURNING")
     r = parcel(web, c)
-    assert r["due"] is None and r["state"] == {"colour": "green", "text": "Your return is recorded."}
+    assert r["due"] is None and r["state"]["headline"] == "Your return is recorded"
+    assert r["state"]["colour"] == "green" and "steps" not in r["state"]
 
 
 def test_the_slip_promises_no_answer_that_nobody_promised(web, ctx, chat):
@@ -133,7 +145,7 @@ def test_choices_are_buttons_so_the_text_does_not_list_them_again(web, ctx, chat
     sent = c.sent()[0]["body"]  # what was sent stays as it was
     assert "1. " in sent and "Reply with a number." in sent
     assert "1. " not in shown["text"] and "Reply with a number." not in shown["text"]
-    assert shown["text"].endswith("suits you?") and len(shown["options"]) == 3
+    assert shown["text"] == "Which delivery time suits you?" and len(shown["options"]) == 3
 
 
 def test_only_the_choices_themselves_are_left_out():

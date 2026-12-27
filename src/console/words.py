@@ -13,15 +13,15 @@ PHASE = {
     "BOOKED": "Booked",
     "RETURNING": "Return recorded",
     "CLOSED_POLITELY": "Closed politely",
-    "NEEDS_DESK": "Needs desk",
+    "NEEDS_DESK": "With the desk",
     "OPTED_OUT": "Opted out",
 }
 DESK = {
-    "stop_check": "Maybe STOP",
+    "stop_check": "May have said STOP",
     "serious": "Serious report",
-    "write_unknown": "Write unknown",
-    "write_rejected": "Write refused",
-    "fixed_no_slot": "Fixed, no slot",
+    "write_unknown": "Change not confirmed",
+    "write_rejected": "Courier refused the change",
+    "fixed_no_slot": "No delivery time yet",
     "asked_human": "Asked for a person",
     "change_after_booking": "Change after booking",
     "action_not_allowed": "Brand does not allow it",
@@ -56,13 +56,12 @@ REASON = {
 }
 LANGUAGE = {"en": "English", "hi": "Hindi", "hinglish": "Hinglish", "ta": "Tamil", "tanglish": "Tanglish"}
 OP = {
-    "reattempt": "Re-attempt",
+    "reattempt": "New delivery time",
     "address": "Address change",
     "payment_mode": "Payment link",
     "rto": "Return",
     "opt_out": "Opt-out",
 }
-
 
 
 def failure(code: str | None) -> str:
@@ -86,6 +85,11 @@ REFUSAL = ADDRESS_NO | {
 def refusal(code: str | None) -> str:
     """Why the courier system said no. A code we do not know is shown without its underscores."""
     return REFUSAL.get(code or "") or (code or "no reason given").replace("_", " ").lower()
+
+
+def ordinal(n: int) -> str:
+    """2nd, 3rd, 4th: which delivery attempt it was."""
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
 def person(owner: str) -> str:

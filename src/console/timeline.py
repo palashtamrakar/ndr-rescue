@@ -6,23 +6,24 @@ from uuid import UUID
 
 from fastapi import HTTPException
 
-from console import queries, words
+from console import card, queries, words
 from core import conversations
 from core.context import Context
 from core.types import CourierDown, NotFound
 
 EVENT = {
     "ndr_received": "Failed delivery received",
-    "write_prepared": "Write prepared",
-    "write_attempt": "Write sent",
-    "write_result": "Write result",
+    "write_prepared": "Change prepared",
+    "write_attempt": "Change sent",
+    "write_result": "Answer to the change",
     "pincode_checked": "Pincode checked",
     "first_contact": "First contact",
     "read_back": "Read back to the customer",
     "customer_yes": "Customer said yes",
+    "language_chosen": "Customer changed the language",
     "reminder_sent": "Reminder sent",
     "opted_out": "Opted out",
-    "stop_check": "Maybe STOP: waiting for a person",
+    "stop_check": "May have said STOP: waiting for a person",
     "stop_requested": "STOP while a person runs the chat",
     "stop_overridden": "STOP overridden",
     "stop_undone": "Opt-out taken back",
@@ -50,14 +51,36 @@ EVENT = {
 }
 COURIER = {
     "DELIVERY_FAILED": "Delivery failed",
-    "REATTEMPT_SCHEDULED": "Re-attempt scheduled",
+    "REATTEMPT_SCHEDULED": "New delivery time booked",
     "ADDRESS_UPDATED": "Address updated",
     "PAYMENT_LINK_SENT": "Payment link sent",
     "RTO_CONFIRMED": "Return confirmed",
     "CUSTOMER_OPTED_OUT": "Customer opted out",
 }
+OURS = {  # what the courier writes down when one of our own changes went through
+    "REATTEMPT_SCHEDULED": "reattempt", "ADDRESS_UPDATED": "address", "PAYMENT_LINK_SENT": "payment_mode",
+    "RTO_CONFIRMED": "rto", "CUSTOMER_OPTED_OUT": "opt_out",
+}  # fmt: skip
+# The history shows only what the chat beside it does not: who had the chat, what was changed, and what the courier did.
+# The rest is the proof in a dispute, and stands behind "Show technical details".
+TOLD = {
+    "opted_out", "stop_requested", "stop_overridden", "stop_undone", "handed_to_desk", "taken_over", "handed_back",
+    "closed", "freed", "passed_on", "reopened", "call_started", "call_answered", "call_ended", "language_chosen",
+}  # fmt: skip
 # Details shown as they are. ADDRESS_UPDATED carries the address, and an unknown code might, so both are hidden.
 SHOWN = set(COURIER) - {"ADDRESS_UPDATED"}
+
+
+def _told(event: dict) -> str | None:
+    """One of our own steps as a sentence, or None if only the technical details show it."""
+    detail = event["detail"]
+    if event["kind"] not in TOLD or detail.get("solved"):
+        return None
+    title, reason = EVENT[event["kind"]], detail.get("reason")
+    if event["kind"] == "handed_to_desk" and reason in words.DESK:
+        return f"Came to the desk: {words.DESK[reason]}"
+    who = event["actor"] or ""
+    return f"{title} by {words.person(who)}" if who.startswith("human:") else title
 
 
 def timeline(ctx: Context, conversation_id: UUID) -> dict:
@@ -80,6 +103,7 @@ def timeline(ctx: Context, conversation_id: UUID) -> dict:
                 "source": "app",
                 "kind": e["kind"],
                 "title": EVENT.get(e["kind"], e["kind"]),
+                "told": _told(e),
                 "by": words.person(e["actor"]) if e["actor"] else None,
                 "detail": ", ".join(
                     f"{k} {words.OP.get(v, v) if k == 'op' else v}"
@@ -97,7 +121,8 @@ def timeline(ctx: Context, conversation_id: UUID) -> dict:
                 {
                     "source": "ledger",
                     "kind": w["op"],
-                    "title": f"Write: {words.OP[w['op']]}",
+                    "title": f"Change: {words.OP[w['op']]}",
+                    "told": f"{card.done(w)}, confirmed" if w["state"] == "succeeded" else card.refused(w),
                     "state": w["state"],
                     "tries": w["attempts"],
                     "key": str(w["idem_key"])[-4:],
@@ -115,12 +140,16 @@ def timeline(ctx: Context, conversation_id: UUID) -> dict:
         shipment, problem = None, "The courier system is not answering. Only our own records are shown."
     except NotFound:
         shipment, problem = None, "The courier system has no such shipment. Only our own records are shown."
+    known = {w["op"] for w in writes if w["state"] == "succeeded"}
     for n, t in enumerate(shipment.timeline if shipment else []):
         detail = words.hide_phones(t.detail) if t.code in SHOWN else ("hidden" if t.detail else "")
         entries.append(
             (
                 (t.at, 2, n),
-                {"source": "courier", "kind": t.code, "title": COURIER.get(t.code, t.code), "detail": detail},
+                {
+                    "source": "courier", "kind": t.code, "title": COURIER.get(t.code, t.code), "detail": detail,
+                    "told": None if OURS.get(t.code) in known else COURIER.get(t.code, words.failure(t.code)),
+                },  # fmt: skip
             )
         )
 

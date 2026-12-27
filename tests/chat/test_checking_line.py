@@ -22,7 +22,7 @@ def test_a_pause_shows_on_the_page_and_sends_nothing(web, ctx, chat, lang):
     before = len(c.sent())
     assert c.say("hm").action_taken == "paused"
     state = web.get(f"/api/chat/{c.row['public_token']}/messages").json()["parcel"]["state"]
-    assert state == {"colour": "amber", "text": FILES[lang].TEXT["status_checking"]}
+    assert state["colour"] == "amber" and state["text"] == FILES[lang].TEXT["status_checking"]
     assert len(c.sent()) == before
 
 
@@ -32,4 +32,4 @@ def test_the_line_goes_when_a_person_has_the_chat(web, ctx, chat):
     c.say("hm")
     c.take()
     state = web.get(f"/api/chat/{c.row['public_token']}/messages").json()["parcel"]["state"]
-    assert state == {"colour": "blue", "text": "Our team will reply to you here."}
+    assert state["colour"] == "blue" and state["headline"] == "Our team will reply to you here"

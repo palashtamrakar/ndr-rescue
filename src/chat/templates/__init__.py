@@ -9,6 +9,7 @@ from functools import partial
 from typing import Any
 
 from chat.templates import en, hi, hinglish, ta, tanglish
+from core.conversations import PROMISES
 from core.types import Question, QuestionOption
 
 FILES = {"en": en, "hi": hi, "hinglish": hinglish, "ta": ta, "tanglish": tanglish}
@@ -16,8 +17,7 @@ OPTIONS = {"fix_address": "opt_fix_address", "pay_online": "opt_pay_online", "re
            "ask_human": "opt_human", "confirm": "opt_yes", "deny": "opt_no"}  # fmt: skip
 
 # Lines that promise an answer from a person. The desk's hours follow them, so nobody waits for one all night
-HANDOVER = {"holding", "desk_human", "desk_change", "desk_not_allowed", "desk_return", "desk_unclear", "desk_no_slot",
-            "desk_unconfirmed", "desk_rejected", "closed_politely"}  # fmt: skip
+HANDOVER = {*PROMISES, "closed_politely"} - {"call_missed"}  # that one has a text of the page
 
 
 @dataclass(frozen=True, slots=True)

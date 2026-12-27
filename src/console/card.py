@@ -42,7 +42,7 @@ WHY = {
 NEXT = {
     "stop_check": "Read the last message. If they meant stop, choose Opt out. If not, take over.",
     "serious": "Take over now, reply, and tell your manager.",
-    "write_unknown": "Take over, open Book and choose Check with the courier. Do not book again before that.",
+    "write_unknown": "Take over, then check the change with the courier. Do not book again before that.",
     "write_rejected": "Ask the customer for a correction, then book again.",
     "fixed_no_slot": "Offer two slots, then book the one they pick.",
     "asked_human": "Take over and reply.",
@@ -59,7 +59,7 @@ NEXT = {
 TAKEN = {  # the same steps once a person has the chat, so the card never says "Take over" to the one who did
     "stop_check": "Read the last message. If they meant stop, choose Opt out. If not, reply.",
     "serious": "Reply now, and tell your manager.",
-    "write_unknown": "Open Book and choose Check with the courier. Do not book again before that.",
+    "write_unknown": "Check the change with the courier. Do not book again before that.",
     "asked_human": "Reply, then book what they want.",
     "action_not_allowed": "Decide with the brand, then reply.",
     "reopened": "Read the notes, then do what is still open.",
@@ -72,11 +72,11 @@ TAKEN = {  # the same steps once a person has the chat, so the card never says "
 }
 
 
-def _done(write: dict) -> str:
-    when = words.clock_time(write["settled_at"] or write["created_at"])
+def done(write: dict) -> str:
+    """What a confirmed change did."""
     body, op = write["body"], write["op"]
     if op == "reattempt":
-        what = f"Re-attempt booked for {dates.label_en(date.fromisoformat(body['date']), body['slot'])}"
+        what = f"Delivery booked for {dates.label_en(date.fromisoformat(body['date']), body['slot'])}"
     else:
         what = {
             "address": "New address saved",
@@ -84,7 +84,21 @@ def _done(write: dict) -> str:
             "rto": "Return recorded",
             "opt_out": "Opt-out recorded",
         }[op]
-    return f"{what}. Confirmed by the courier system, {when}."
+    return what
+
+
+def refused(write: dict) -> str:
+    """What became of a change that was not confirmed."""
+    name, state, code = words.OP[write["op"]], write["state"], write["error_code"]
+    if state == "rejected":
+        return f"{name} refused by the courier system: {words.refusal(code)}."
+    if state == "cancelled":
+        return f"{name} was not sent."
+    return f"{name} is not confirmed{'' if state == 'needs_human' else ' yet'}."
+
+
+def _done(write: dict) -> str:
+    return f"{done(write)}. Confirmed by the courier system, {words.clock_time(write['settled_at'] or write['created_at'])}."
 
 
 def guesses(row: dict) -> list[str]:
@@ -129,6 +143,8 @@ def _why(conv: dict, writes: list[dict], about: str | None, last: dict | None, w
     elif reason == "write_rejected" and code in PARCEL_GONE:
         why = PARCEL_GONE[code]
         step = "Do not book. Ask the courier about this parcel, and tell the customer."
+    elif reason == "write_rejected" and changes and changes[-1]["state"] == "rejected":
+        why = refused(changes[-1])
     elif reason == "unclear" and last and last["why"] == "unreadable":
         why = STOPPED["unreadable"]
     elif reason == "no_reply" and waits:
@@ -139,6 +155,40 @@ def _why(conv: dict, writes: list[dict], about: str | None, last: dict | None, w
     elif reason == "no_reply":
         why = "The customer did not go on."
     return why, step
+
+
+def _action(conv: dict, stuck: bool, waits: bool) -> str | None:
+    """The one button beside the next step. None: there is nothing to press, or the booking form is the next step."""
+    reason = conv["desk_reason"]
+    if not reason:
+        return None
+    if conv["owner"] == "bot":
+        return "take_over"
+    if stuck:
+        return "recheck"
+    if reason == "no_reply" and not waits:
+        return "phone"
+    return "close" if reason == "call_first" else None
+
+
+def _state(conv: dict, writes: list[dict], stuck: bool) -> dict:
+    """The band of the parcel's label: how the delivery stands, and nothing about the desk. Green only when the courier
+    system has confirmed."""
+    if conv["suppressed"]:
+        return {"colour": "red", "headline": "Opted out"}
+    if stuck:
+        return {"colour": "amber", "headline": "Change not confirmed"}
+    if conv["phase"] == "WRITING" or any(w["state"] in UNSETTLED and w["op"] != "opt_out" for w in writes):
+        return {"colour": "amber", "headline": "Change sent, not confirmed yet"}
+    if conv["outcome"] == "returned" or conv["phase"] == "RETURNING":
+        return {"colour": "green", "headline": "Return recorded"}
+    if conv["outcome"] == "booked" or conv["phase"] == "BOOKED":
+        ours = [w["body"] for w in writes if w["op"] == "reattempt" and w["state"] == "succeeded"]
+        slot = ours[-1] if ours else (conv["shipment"] or {}).get("next_attempt") or {}
+        if slot.get("date") and slot.get("slot"):
+            return {"colour": "green", "headline": dates.label_en(date.fromisoformat(slot["date"]), slot["slot"]), "booked": True}
+        return {"colour": "green", "headline": "Delivery booked"}
+    return {"colour": "amber", "headline": "No new delivery booked"}
 
 
 def card(
@@ -169,6 +219,8 @@ def card(
     elif owner != "bot":
         why = f"{words.person(owner)} took this chat over."
         step = "Reply or book, then hand it back or close it."
+        if conv["phase"] in ("BOOKED", "RETURNING"):
+            step = "Tell the customer if they do not know yet, then close the case."
     elif conv["phase"] in ("BOOKED", "RETURNING", "CLOSED_POLITELY"):
         why = f"Not with the desk. {words.PHASE[conv['phase']]}."
         step = "Nothing to do."
@@ -192,7 +244,7 @@ def card(
         done.append(f"Reminder sent {words.clock_time(conv['reminder_sent_at'])}.")
     done += [_done(w) for w in writes if w["state"] == "succeeded"]
 
-    not_done = []
+    not_done, mind = [], []  # `mind` is what nothing else on the page says
     for w in writes:
         name = words.OP[w["op"]]
         if w["state"] in UNSETTLED:
@@ -204,22 +256,22 @@ def card(
         elif w["state"] == "cancelled" and w["error_code"] == "gave_up":
             not_done.append(f"{name} was not sent.")
         elif w["state"] == "cancelled" and w["error_code"] == "taken_over":
-            not_done.append(f"{name} was agreed, but it was not sent, because a person took the chat over. Book it again.")
+            mind.append(f"{name} was agreed, but it was not sent, because a person took the chat over. Book it again.")
     if read_back:
-        not_done.append(f"{words.OP[read_back['op']]} read back to the customer, no yes yet.")
+        mind.append(f"{words.OP[read_back['op']]} read back to the customer, no yes yet.")
     if conv["suppressed"]:
         if not any(w["op"] == "opt_out" and w["state"] == "succeeded" for w in writes):
-            not_done.append("The courier system has not confirmed the opt-out yet.")
+            mind.append("The courier system has not confirmed the opt-out yet.")
     elif conv["outcome"] is None and conv["phase"] == "BOOKED":  # by phone, or by the courier
         slot = (conv["shipment"] or {}).get("next_attempt") or {}
         when = ""
         if slot.get("date") and slot.get("slot"):
             when = f" for {dates.label_en(date.fromisoformat(slot['date']), slot['slot'])}"
-        done.append(f"The courier system shows a re-attempt{when}. It was not booked in this chat.")
+        done.append(f"The courier system shows a new delivery{when}. It was not booked in this chat.")
     elif conv["outcome"] is None and conv["phase"] == "RETURNING":
         done.append("The courier system shows a return to the seller. It was not recorded in this chat.")
     elif conv["outcome"] is None:
-        not_done.append("No re-attempt booked and no return recorded.")
+        not_done.append("No new delivery booked and no return recorded.")
     if conv["first_contact_at"] is None and not conv["suppressed"] and last is None:
         not_done.append("The customer has not been contacted yet.")
 
@@ -231,8 +283,11 @@ def card(
     return {
         "why": why,
         "done": done,
-        "not_done": not_done,
+        "not_done": [*not_done, *mind],
+        "mind": mind,
         "next": step,
+        "action": None if conv["suppressed"] or conv["stop_requested_at"] or open_write else _action(conv, stuck_write, waits),
+        "state": _state(conv, writes, stuck_write),
         "warnings": warnings,
         "also": list(also),
         "heard": heard(last),

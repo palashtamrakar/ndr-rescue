@@ -61,8 +61,8 @@ def test_the_queue_order_and_oldest_first_in_each_group(desk, ctx, make_chat, wo
         "PLAIN_NEW",
     ]
     assert [data["groups"][c["group"]] for c in data["chats"]][::3] == [
-        "STOP check",
-        "Fixed, no slot",
+        "May have said STOP",
+        "No delivery time yet",
         "Other desk cases",
         "No reply",
     ]

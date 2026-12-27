@@ -54,7 +54,7 @@ def _while_a_person_runs_it(ctx, conn: Connection, conv: dict, reading: Reading,
         if not conv["stop_check"]:
             flag(conn, conv["id"], now)
         return TurnResult([], conv["phase"], "paused")
-    if conv["mode"] != "eval" or held(conn, conv["id"]):
+    if conv["mode"] != "eval" or held(conn, conv["id"]) or conversations.maybe_stop(conn, conv):
         return TurnResult([], conv["phase"])
     text = templates.handover(conv["language"], messages.HOLDING, ctx.settings.desk_hours)
     sent = messages.send(conn, conv["id"], text, now, template_id=messages.HOLDING, language=conv["language"])

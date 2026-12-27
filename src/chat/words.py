@@ -7,6 +7,18 @@ THANKS = {
     "nandri", "mikka nandri", "romba nandri", "धन्यवाद", "शुक्रिया", "बहुत धन्यवाद", "बहुत शुक्रिया", "நன்றி", "மிக்க நன்றி",
     "ரொம்ப நன்றி",
 }  # fmt: skip
+LANGUAGE_NAMES = {
+    "en": {"english", "inglish", "angrezi", "अंग्रेजी", "अंग्रेज़ी", "इंग्लिश", "ஆங்கிலம்", "ஆங்கிலத்தில்", "இங்கிலீஷ்"},
+    "hi": {"hindi", "हिंदी", "हिन्दी", "ஹிந்தி", "இந்தி"},
+    "ta": {"tamil", "tamizh", "तमिल", "தமிழ்", "தமிழில்"},
+    "hinglish": {"hinglish"},
+    "tanglish": {"tanglish"},
+}
+LANGUAGE_WORDS = {
+    "in", "only", "please", "pls", "plz", "language", "me", "mein", "main", "la", "bhasha", "speak", "talk", "write",
+    "reply", "bolo", "boliye", "likho", "likhiye", "pesunga", "sollunga", "में", "भाषा", "बोलो", "बोलिए", "लिखो", "लिखिए", "कृपया",
+    "மொழி", "பேசுங்கள்", "எழுதுங்கள்",
+}  # fmt: skip
 # Everyday words that mean nothing in English. One is enough, but only while the language is not known.
 ROMAN = {
     "hinglish": {
@@ -102,6 +114,15 @@ def wants_link(text: str) -> bool:
 def asks_why(text: str) -> bool:
     """ "Why was it not delivered?" We know the reason, so the answer says it."""
     return bool(WHY.search(text.replace("’", "'")))
+
+
+def named_language(text: str) -> str | None:
+    """A message that only names a language, like "Hindi please", is a wish for it. The reader is not made for that, and
+    takes "हिंदी" for a possible STOP. One word more that we do not know, and the reader decides."""
+    said = re.sub(r"[^\w\s\u0900-\u097f\u0b80-\u0bff]+", " ", text.casefold()).split()
+    found = {language for language, names in LANGUAGE_NAMES.items() if names & set(said)}
+    known = LANGUAGE_WORDS.union(*LANGUAGE_NAMES.values())
+    return found.pop() if len(found) == 1 and len(said) <= 5 and set(said) <= known else None
 
 
 def is_thanks(text: str) -> bool:

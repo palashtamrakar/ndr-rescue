@@ -47,7 +47,7 @@ OP_TO_ACT = {v: k for k, v in ACT_TO_OP.items()}
 EVENT_KINDS = {
     "ndr_received", "write_prepared", "write_attempt", "write_result", "pincode_checked",       # courier
     "first_contact", "read_back", "customer_yes", "reminder_sent", "opted_out", "stop_check",   # chat
-    "stop_requested", "stop_overridden", "stop_undone",
+    "stop_requested", "stop_overridden", "stop_undone", "language_chosen",
     "customer_message", "bot_message", "operator_message", "handed_to_desk",                    # core
     "taken_over", "handed_back", "closed", "freed", "operator_action", "flagged", "labelled", "chat_opened",       # ops
     "call_started", "call_answered", "call_ended",                                              # core

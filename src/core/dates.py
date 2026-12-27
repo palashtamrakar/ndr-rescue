@@ -51,6 +51,14 @@ def next_slots(now: datetime, n: int = 2, starts: dict[str, time] = SLOT_STARTS)
     return sorted(legal, key=lambda x: (x[0], SLOTS.index(x[1])))
 
 
+def table(now: datetime, starts: dict[str, time] = SLOT_STARTS) -> list[tuple[date, dict[str, bool]]]:
+    """Every day in the window on which something can be booked, and which of its slots can be."""
+    today = now.astimezone(IST).date()
+    days = [today + timedelta(days=n) for n in range(WINDOW_DAYS + 1)]
+    found = [(day, {slot: check(day, slot, now, starts) is None for slot in SLOTS}) for day in days]
+    return [(day, slots) for day, slots in found if any(slots.values())]
+
+
 def quiet_until(now: datetime, hours: tuple[time, time] | None) -> datetime | None:
     """At night the app writes to nobody first. The end of these quiet hours in India, or None if it is not night."""
     if hours is None:

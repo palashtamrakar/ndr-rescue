@@ -22,6 +22,20 @@ FIELDS = {
 CHAT_JOBS = ("first_contact", "reminder", "silent_handoff", "stop_popup")
 OPT_OUT_BACKUP = timedelta(minutes=1)  # the caller of suppress() tells the TMS well before this
 SETTLED = ("BOOKED", "RETURNING", "CLOSED_POLITELY", "OPTED_OUT")
+# Lines of the bot that promise an answer from a person. The desk owes that answer from then on.
+PROMISES = ("holding", "desk_human", "desk_change", "desk_not_allowed", "desk_return", "desk_unclear", "desk_no_slot",
+            "desk_unconfirmed", "desk_rejected", "call_missed")  # fmt: skip
+# Since when the customer of chat `c` waits, or NULL. They wait if nobody has answered their last messages. During a
+# desk case they also wait if the bot has promised a person and no person has written since: a promise is no answer.
+# The list, the overdue mark and the job that frees a chat all ask this one question.
+WAITS_SINCE = f"""least(
+  (SELECT min(m.created_at) FROM message m WHERE m.conversation_id = c.id AND m.seq > coalesce(
+     (SELECT max(a.seq) FROM message a WHERE a.conversation_id = c.id AND a.sender <> 'customer'), 0)),
+  (SELECT min(p.created_at) FROM message p WHERE p.conversation_id = c.id AND p.sender = 'bot'
+     AND p.template_id IN {PROMISES}
+     AND p.seq > coalesce((SELECT max(a.seq) FROM message a WHERE a.conversation_id = c.id AND a.sender LIKE 'human:%%'), 0)
+     AND p.created_at > coalesce((SELECT max(o.closed_at) FROM handoff o WHERE o.conversation_id = c.id), '-infinity')
+     AND EXISTS (SELECT 1 FROM handoff o WHERE o.conversation_id = c.id AND o.closed_at IS NULL)))"""
 
 
 class Busy(Exception):
@@ -428,15 +442,35 @@ def _free(conn: Connection, conv: dict, now: datetime, by: str) -> None:
     events.record(conn, "freed", now, conversation_id, actor=by, had=was[:80])
 
 
-def _operator_is_quiet(conn: Connection, conv: dict, since: datetime) -> bool:
-    """Has the first unanswered message waited since then, with nothing done by the operator in between? That they
-    opened the chat is not enough."""
+def maybe_stop(conn: Connection, conv: dict) -> bool:
+    """A possible STOP that nobody has answered yet: the chat is marked, or since the last message from a person
+    the reader paused, hinted at a STOP, or the chat part logged a stop check."""
+    if conv["suppressed"]:
+        return False
+    if conv["stop_check"]:
+        return True
+    if conv["owner"] == "bot":
+        return False
     row = conn.execute(
-        """SELECT (SELECT min(m.created_at) FROM message m WHERE m.conversation_id = %(id)s
-                     AND m.seq > coalesce((SELECT max(a.seq) FROM message a
-                       WHERE a.conversation_id = %(id)s AND a.sender <> 'customer'), 0)) AS asked,
-                  (SELECT max(e.at) FROM event e WHERE e.conversation_id = %(id)s AND e.actor = %(who)s
-                     AND e.kind <> 'chat_opened') AS did""",
+        """WITH said AS (SELECT coalesce(max(created_at), '-infinity') AS at FROM message
+                         WHERE conversation_id = %(id)s AND sender LIKE 'human:%%')
+           SELECT EXISTS (SELECT 1 FROM message_reading r, said WHERE r.conversation_id = %(id)s
+                    AND r.created_at > said.at AND (r.status = 'pause' OR r.signals->>'stop_hint' = 'true'))
+               OR EXISTS (SELECT 1 FROM event e, said WHERE e.conversation_id = %(id)s
+                    AND e.kind = 'stop_check' AND e.at > said.at) AS yes""",
+        {"id": conv["id"]},
+    ).fetchone()
+    return row["yes"]
+
+
+def _operator_is_quiet(conn: Connection, conv: dict, since: datetime) -> bool:
+    """Has the customer waited since then, with nothing done by the operator in between? That they opened the chat is
+    not enough."""
+    row = conn.execute(
+        f"""SELECT {WAITS_SINCE} AS asked,
+                  (SELECT max(e.at) FROM event e WHERE e.conversation_id = c.id AND e.actor = %(who)s
+                     AND e.kind <> 'chat_opened') AS did
+            FROM conversation c WHERE c.id = %(id)s""",
         {"id": conv["id"], "who": conv["owner"]},
     ).fetchone()
     return row["asked"] is not None and row["asked"] <= since and (row["did"] is None or row["did"] <= since)

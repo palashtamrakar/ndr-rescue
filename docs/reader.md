@@ -104,7 +104,7 @@ The first red level is the point where a rescue costs more than INR 10, at INR 0
 
 **These must stay at zero:** messages after a STOP, changes sent to the courier with no yes, reader errors, and answers from an unexpected model version. Messages after a STOP are shown as two numbers, with and without an override.
 
-**What people check** on the "Check readings" page:
+**What people check** on the "Check the bot" page:
 
 | Messages | Share |
 |---|---:|
@@ -114,7 +114,7 @@ The first red level is the point where a rescue costs more than INR 10, at INR 0
 | `unsure`, and those the classifier decided alone | 25% |
 | All others | 10% |
 
-Anything an operator marked "Bot got this wrong" comes first. These were picked because they looked wrong, so they are not part of the numbers above. The page shows what the bot understood only after the person has answered.
+Anything an operator marked "Bot got this wrong" comes first. These were picked because they looked wrong, so they are not part of the numbers above. The page shows our question and its choices above the answer, and what the bot understood only after the person has answered.
 
 **Checked messages as tests.** `tools/export_checked.py` saves the messages that a person has checked to `private/checked_messages.jsonl`, with what they mean, so the reader can be tested on them. Git ignores that folder.
 

@@ -2,6 +2,7 @@
 
 import re
 from pathlib import Path
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
@@ -17,17 +18,22 @@ FILES = {"chat.css": "text/css", "chat.js": "text/javascript"}
 HEADERS = {
     "Cache-Control": "no-store",
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
-    "img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+    "img-src data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
 }
 NO_STORE = {"Cache-Control": "no-store"}
 PAGE_TEXT = ("page_title", "page_type", "page_send", "page_failed", "page_offline", "page_closed", "page_call", "page_call_wait", "page_call_on",
-             "page_call_end", "page_call_missed", "page_call_over", "page_call_mic", "page_call_failed", "page_team", "safety")  # fmt: skip
+             "page_call_end", "page_call_missed", "page_call_over", "page_call_mic", "page_call_failed", "page_team", "page_else",
+             "page_language", "safety", "opt_pay_online")  # fmt: skip
 
 
 class Say(BaseModel):
     text: WholeText = Field(min_length=1)
     client_id: str | None = Field(default=None, max_length=64, pattern=r"^[\w-]+$")
     seen: int | None = Field(default=None, ge=0, le=2**31 - 1)  # the newest message the page showed
+
+
+class Choose(BaseModel):
+    language: Literal["en", "hi", "hinglish", "ta", "tanglish"]
 
 
 class Offer(BaseModel):
@@ -72,17 +78,22 @@ def build(ctx) -> APIRouter:
         conv = chat_of(token)
         with ctx.db.tx() as conn:
             rows = conn.execute(
-                """SELECT seq, sender, body, language, options, client_id, created_at FROM message
+                """SELECT seq, sender, body, template_id, language, options, client_id, created_at FROM message
                    WHERE conversation_id = %s AND seq > %s ORDER BY seq LIMIT 200""",
                 (conv["id"], max(0, min(after, 2**31 - 1))),
             ).fetchall()
-            parcel = slip.slip(ctx.chat, conn, conv, conversations.ndr_of(conn, conv["id"]))
+            ndr = conversations.ndr_of(conn, conv["id"])
+            facts = ctx.chat._facts(conv, ndr)
+            parcel, ask = slip.slip(ctx.chat, conn, conv, ndr), slip.ask(ctx.chat, conn, conv, ndr, facts)
             may_call = ctx.settings.calls_enabled and conversations.may_talk(conn, conv)
         text = templates.FILES[conv["language"]].TEXT
         body = {
-            "messages": [_shown(r) for r in rows],
+            "messages": [_shown(r, facts, ndr) for r in rows],
             "parcel": parcel,
+            "ask": ask,  # how the newest message can be answered, besides by typing
+            "help": slip.help_after(conv),
             "language": conv["language"],
+            "languages": slip.languages(ctx.chat, ndr),
             "text": {name.removeprefix("page_"): text[name] for name in PAGE_TEXT},
             "call": {"servers": ctx.settings.ice_servers} if may_call else None,
             "closed": conv["suppressed"],  # after a STOP nobody answers, so the page says so
@@ -95,6 +106,11 @@ def build(ctx) -> APIRouter:
         if not say.text.strip():
             raise HTTPException(422, "empty message")
         ctx.chat.handle_customer_message(conv["id"], say.text, say.client_id, seen=say.seen)
+        return JSONResponse({"ok": True}, headers=NO_STORE)
+
+    @router.post("/api/chat/{token}/language")
+    def language(token: str, choose: Choose) -> JSONResponse:
+        ctx.chat.choose_language(chat_of(token)["id"], choose.language)
         return JSONResponse({"ok": True}, headers=NO_STORE)
 
     @router.post("/api/chat/{token}/call")
@@ -136,11 +152,14 @@ def build(ctx) -> APIRouter:
     return router
 
 
-def _shown(row: dict) -> dict:
+def _shown(row: dict, facts: templates.Facts, ndr: dict) -> dict:
     """Operators are shown as the team, without their name."""
     who = {"customer": "customer", "bot": "bot"}.get(row["sender"], "team")
+    text = slip.without_list(row["body"], row["options"])
+    if row["template_id"] == "opener":
+        text = slip.without_label(text, facts, ndr)
     return {
-        "seq": row["seq"], "from": who, "text": slip.without_list(row["body"], row["options"]),
+        "seq": row["seq"], "from": who, "text": text,
         "language": row["language"], "options": row["options"], "client_id": row["client_id"],
         "at": row["created_at"].isoformat(),
     }  # fmt: skip

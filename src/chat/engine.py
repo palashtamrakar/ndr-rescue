@@ -317,6 +317,8 @@ def _heard(v: View, e: Heard, acts: list[str]) -> Decision:
         later = _keep_for_later(v, e, acts) | ({"also": "pay_online"} if act == "pay_online" and _can_pay(v) else {})
         v = replace(v, draft=later | {"address": v.draft["address"] | {"pincode": unchecked}})
         return _d(v, "COLLECTING", question=v.question, action=CheckPincode(unchecked))
+    if e.reading["why"] == "language":  # the same question, in the language they asked for
+        return _repeat(v)
     if act == "off_topic":  # 8
         return _repeat(v, S(SMALL_TALK.get(e.reading["why"], "off_topic")))
     if act == "delivery_question":  # 9
@@ -360,8 +362,8 @@ def _offer_again(v: View) -> Decision:
 
 
 def _small(e: Heard, acts: list[str]) -> bool:
-    """Thanks, a greeting or a plain ok: nobody has to do anything."""
-    return e.reading["why"] in ("greeting", "thanks") or acts == ["confirm"]
+    """Thanks, a greeting, the name of a language or a plain ok: nobody has to do anything."""
+    return e.reading["why"] in ("greeting", "thanks", "language") or acts == ["confirm"]
 
 
 def slot_over(v: View) -> bool:
@@ -376,7 +378,7 @@ def slot_over(v: View) -> bool:
 def _settled(v: View, e: Heard, acts: list[str]) -> Decision:
     if slot_over(v):
         if _small(e, acts):
-            return _d(v, v.phase, S("hello" if e.reading["why"] == "greeting" else "welcome"))
+            return _d(v, v.phase, S("hello" if e.reading["why"] in ("greeting", "language") else "welcome"))
         why = "asked_human" if "ask_human" in acts else "change_after_booking"
         return _d(v, "NEEDS_DESK", S("desk_human"), desk=why, taken="handed_over")
     if e.doubt and not any(a in REQUESTS or a == "ask_human" for a in acts):
@@ -785,6 +787,12 @@ def _opener(v: View) -> Decision:
 def back(v: View) -> Decision:
     """A person gave the chat back. The customer sees where things stand and a fresh list: the old numbers are dead."""
     return _repeat(v, S("status_waiting"))
+
+
+def in_another_language(v: View) -> Decision | None:
+    """The customer chose a language on the page. What is open is asked once more in it. Nothing is open: nothing to say."""
+    open_ = v.question is not None and (v.phase in WAITING or v.phase == "NEEDS_DESK" and v.desk_reason in BOT_MAY_RESUME)
+    return _repeat(v) if open_ and not v.stuck else None
 
 
 def remind(v: View) -> Decision:

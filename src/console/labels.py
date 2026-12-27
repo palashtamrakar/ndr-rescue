@@ -34,6 +34,24 @@ PICKED = """('x' || left(encode(sha256(message_id::text::bytea), 'hex'), 8))::bi
             < sample_prob * 4294967296"""
 
 
+def _questions(conn: Connection, asked: list[tuple[UUID, int]]) -> dict:
+    """Our message before each of these, with its choices. A bare "1" means nothing without it."""
+    if not asked:
+        return {}
+    rows = conn.execute(
+        """SELECT a.id, a.seq, q.body, q.options, m.body AS said FROM unnest(%s::uuid[], %s::int[]) AS a(id, seq)
+           JOIN message m ON m.conversation_id = a.id AND m.seq = a.seq
+           JOIN LATERAL (SELECT body, options FROM message WHERE conversation_id = a.id AND seq < a.seq
+                         AND sender <> 'customer' ORDER BY seq DESC LIMIT 1) q ON true""",
+        ([a[0] for a in asked], [a[1] for a in asked]),
+    )
+    found = {}
+    for r in rows:
+        options = [{"label": o["label"].split(" / ")[0], "picked": o["send"] == r["said"].strip()} for o in r["options"] or []]
+        found[r["id"], r["seq"]] = {"text": words.hide_phones(r["body"]), "options": options}
+    return found
+
+
 def queue(conn: Connection) -> dict:
     """The next messages to check: flagged ones first, then all that must be checked, then the draw. The database
     looks at every unchecked message, so newer ones never push a STOP off the list. What the reader made of it is not
@@ -43,6 +61,7 @@ def queue(conn: Connection) -> dict:
             WHERE flagged OR must OR {PICKED}
             ORDER BY flagged DESC, must DESC, created_at DESC, message_id LIMIT {SHOW}"""
     ).fetchall()
+    questions = _questions(conn, [(r["conversation_id"], r["seq"]) for r in due])
     return {
         "waiting": due[0]["waiting"] if due else 0,
         "acts": [*ACTS, "unsure"],
@@ -54,8 +73,9 @@ def queue(conn: Connection) -> dict:
                 "conversation_id": str(r["conversation_id"]),
                 "awb": r["awb"],
                 "text": words.hide_phones(r["body"]),
-                "language": r["language"],
+                "language": words.LANGUAGE.get(r["language"], r["language"]),
                 "flagged": r["flagged"],
+                "question": questions.get((r["conversation_id"], r["seq"])),
             }
             for r in due
         ],

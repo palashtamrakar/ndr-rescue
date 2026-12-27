@@ -254,6 +254,8 @@ def router(ctx: Context) -> APIRouter:
         who: str = "",
         page: int = 1,
     ) -> dict:
+        if who == "start":  # a page that has just opened: an operator takes cases, a manager looks at all of them
+            who = "all" if session.manager else "free"
         filters = {
             "state": state,
             "desk_reason": desk_reason,
@@ -268,6 +270,7 @@ def router(ctx: Context) -> APIRouter:
         with ctx.db.tx() as conn:
             return {
                 **queries.chat_list(ctx, conn, filters, page, session.actor, late),
+                "who": filters["who"] or "all",
                 "options": queries.options(conn),
                 "me": {
                     "name": session.name, "role": session.role, "email": session.email,

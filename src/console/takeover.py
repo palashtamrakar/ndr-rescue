@@ -74,8 +74,7 @@ def free_quiet(ctx: Context) -> datetime:
     since = dates.desk_minutes_ago(now, s.operator_quiet_min, s.desk_hours)
     with ctx.db.tx() as conn:
         taken = conn.execute(
-            """SELECT id FROM conversation WHERE owner <> 'bot' AND NOT suppressed AND last_customer_message_at IS NOT NULL
-               ORDER BY id"""
+            "SELECT id FROM conversation WHERE owner <> 'bot' AND NOT suppressed ORDER BY id"
         ).fetchall()
     for row in taken:
         with ctx.db.tx() as conn:

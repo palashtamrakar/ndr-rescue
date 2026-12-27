@@ -11,10 +11,10 @@ It was built for the Dellivery pilot in the India AI Open hackathon. *NDR* means
 | Check | Result |
 |---|---|
 | 300 sample chats, whole app | 300 right, 130 of 130 different ones |
-| 36 short, normal chats of our own | **Only 25 go well from start to end** |
+| 36 short, normal chats of our own | **Only 27 go well from start to end** |
 | The same with about 15% of courier calls failing, ten times | 3,000 of 3,000 right, **no parcel booked twice** |
 | Five whole chats on the real sandbox | 5 right |
-| Automatic tests | All pass, except 11 of those short chats, which are marked as known failures |
+| Automatic tests | All pass, except 9 of those short chats, which are marked as known failures |
 | A real call between two Chrome windows | Sound measured both ways |
 
 **Accuracy with real customers is unknown.** The rules were built from the sample chats, and no real reply has been tested. Exact counts and dates are in [docs/eval-results.md](docs/eval-results.md).
@@ -150,7 +150,7 @@ Each of these was checked in the code on 27 December 2026 and is still open.
 - **No native speaker has checked the wording** in any of the five languages.
 - **Overriding a STOP is off by default.** The client's brief allows no exceptions. A manager can switch it on as a safety net for a misread STOP, and each use is reported. Their legal team should agree first.
 - **"Rescued" means booked, not delivered.** The courier system has not shown us a delivered status.
-- **Costs use assumed prices:** INR 0.82 a chat and INR 12 a handoff.
+- **Costs use assumed prices:** ₹0.82 a chat and ₹12 a handoff.
 - **Customers do not get the link by themselves.** Real sending needs an approved WhatsApp account. So "Contacted" on the numbers page counts messages that nobody may have seen.
 - **Audio calls were tested on one computer only.** Between two networks they need https and a relay service (see the [runbook](docs/runbook.md)). They are not phone calls: the customer must have the chat page open.
 - **All operators share one password.** The name in a report is the name they typed.

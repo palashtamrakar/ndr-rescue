@@ -1,76 +1,67 @@
-/* The customer's page. Colours, buttons, messages and the parcel label are in core/web/look.css, shared with the desk's console.
-   Here the text is larger and everything to press is at least 44 pixels high, because this is read on a phone. */
-body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; font-size: 16px; }
-.top {
-  display: flex; gap: 10px; align-items: center; flex: none; min-height: 52px; background: var(--surface);
-  padding: calc(4px + env(safe-area-inset-top)) 12px 4px; border-bottom: 1px solid var(--line);
-}
-.top .brand { font-size: 17px; }
-.top h1 { flex: 1; min-width: 0; margin: 0; font-size: 14px; font-weight: 400; color: var(--ink-2); }
-#call { display: flex; gap: 7px; align-items: center; min-height: 44px; margin-left: auto; padding: 6px 13px; color: var(--accent); font-weight: 600; }
+/* The customer's page. Colours, buttons, messages, the parcel's label and the table of times are in core/web/look.css,
+   shared with the desk's console. Here everything to press is at least 44 pixels high, because this is read on a phone. */
+body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; font-size: var(--t-md); }
+.top { display: flex; gap: 8px; align-items: center; flex: none; min-height: 60px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; }
+.top h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* only read out */
+.top .brand { flex: 1; padding-left: 4px; }
+#call { display: flex; gap: 7px; align-items: center; min-height: 44px; font-weight: 600; }
 #call svg { fill: currentColor; }
-#callbar {
-  display: flex; gap: 12px; align-items: center; flex: none; min-height: 58px; padding: 7px 12px; border-radius: 0;
-  border-bottom: 1px solid var(--line); background: var(--surface); font-size: 15px;
+#language {
+  min-width: 0; height: 44px; padding: 0 30px 0 12px; border-color: var(--field); background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 16px center / 6px 6px no-repeat, linear-gradient(-45deg, transparent 50%, currentColor 50%) right 11px center / 6px 6px no-repeat, var(--black);
+  color: var(--surface); font-weight: 600; appearance: none;
 }
+#callbar { display: flex; gap: 12px; align-items: center; flex: none; min-height: 60px; padding: 8px 12px; border-radius: 0; background: var(--surface); color: var(--ink); font-size: var(--t-md); }
 #callbar.blue { background: var(--accent-bg); }
 #callbar.green { background: var(--green-bg); }
 #call-text { flex: 1; }
 #call-time { font-variant-numeric: tabular-nums; }
-#call-end { min-height: 44px; padding: 6px 13px; font-weight: 600; }
+#call-end { min-height: 44px; font-weight: 600; }
 
 /* The parcel's label */
 .panes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.slip { flex: none; padding: 10px 12px; border-bottom: 1px solid var(--line); }
-.parcel h2 { display: -webkit-box; overflow: hidden; font-size: 17px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.parcel-what p, .parcel-state { font-size: 14px; }
-.parcel-cash strong { font-size: 20px; }
+.slip { flex: none; padding: 12px 12px 4px; }
+.parcel h2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.parcel.empty > * { min-height: 66px; } /* until the first answer: its shape, without a word */
+.parcel.empty .parcel-cash { width: 110px; }
 
 .chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-main { flex: 1; overflow-y: auto; padding: 12px 12px 6px; overscroll-behavior: contain; }
+main { flex: 1; overflow-y: auto; padding: 8px 12px; overscroll-behavior: contain; }
 main:focus { outline: 0; }
 main:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-#offline, #closed { flex: none; margin: 0; padding: 9px 12px; border-radius: 0; font-size: 14px; }
-.body a { display: inline-block; padding: 11px 0; overflow-wrap: anywhere; }
-ol { list-style: none; margin: 0; padding: 0; }
-.msg { max-width: min(88%, 60ch); margin-bottom: 10px; padding: 7px 12px 9px; }
+#offline, #closed { flex: none; margin: 0; padding: 12px; border-radius: 0; font-size: var(--t-sm); }
+#closed { background: var(--surface); }
+#log { list-style: none; margin: 0; padding: 0; }
+.msg { max-width: min(88%, 60ch); }
 .msg.own { max-width: 80%; }
 .msg.on { margin-top: -4px; } /* goes on from the message above it, so the name and the time are not said again */
 .msg.on .meta { display: none; }
-.msg .meta { gap: 8px; margin-bottom: 1px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.msg .meta { gap: 8px; margin-bottom: 1px; font-variant-numeric: tabular-nums; }
 .msg.own .meta { justify-content: flex-end; margin: 1px 0 -3px; }
 .msg .meta .person { color: var(--accent); font-weight: 600; }
-.msg .body + .body { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); }
-.pending .body { opacity: .8; }
-.fresh button { opacity: .75; } /* for a moment a new button takes no tap: it may lie where the last one was */
-.retry { display: block; min-height: 44px; margin-left: auto; padding: 0; border: 0; background: none; color: var(--red); font-size: 14px; text-decoration: underline; }
-
-/* The choices are rows of the message itself, like the rows of the console's list */
+.msg .body + .body { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .msg.asks { width: 100%; max-width: 480px; }
-.rows { margin: 9px -12px -9px; border-top: 1px solid var(--line); }
-.pick {
-  display: flex; gap: 11px; align-items: baseline; width: 100%; min-height: 48px; padding: 11px 12px; border: 0;
-  border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--accent); font-weight: 600;
-  text-align: left; overflow-wrap: anywhere;
-}
-.pick:last-child { border-bottom: 0; border-radius: 0 0 7px 7px; }
-.pick:hover, .pick:active { background: var(--accent-bg); }
-.pick .nr { flex: none; min-width: 24px; padding: 1px 0; border-radius: 4px; background: var(--accent-bg); font-size: 14px; text-align: center; }
-.pick:hover .nr, .pick:active .nr { background: var(--surface); }
-.what { flex: 1; }
-.what span { display: block; }
-.what span + span { font-size: 15px; font-weight: 400; color: var(--ink-2); }
-/* Once answered, they shrink to a plain list, so nobody taps an old one. The one that was picked keeps a tick */
-.was { margin-top: 6px; color: var(--ink-2); font-size: 14px; }
-.was div { display: flex; gap: 8px; padding: 1px 0; }
-.was .nr { flex: none; min-width: 14px; font-variant-numeric: tabular-nums; }
-.was .what span + span { font-size: 14px; }
-.was .chosen { color: var(--ink); font-weight: 600; }
-.was .chosen::after { content: "✓"; color: var(--accent); }
-.was .chosen .what { flex: none; max-width: 90%; }
-.answers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-bottom: 3px; }
-.answers button { flex: 1 1 28%; min-height: 48px; padding: 6px 12px; font-weight: 600; }
-.answers button:not(.primary) { color: var(--accent); }
+.body a { display: inline-block; padding: 11px 0; overflow-wrap: anywhere; }
+.body a.pay { display: block; width: fit-content; min-height: 48px; margin: 8px 0 4px; border-radius: var(--r-m); padding: 7px 16px; background: var(--accent); color: var(--surface); font-weight: 650; text-align: center; text-decoration: none; }
+.body a.pay small { display: block; font-size: var(--t-xs); font-weight: 400; }
+.retry { display: block; min-height: 44px; margin-left: auto; padding: 0; border: 0; background: none; color: var(--surface); font-size: var(--t-sm); text-decoration: underline; }
+
+/* The ways to answer. They stand in the message that asks, and go once it is answered */
+.ways { display: grid; gap: 8px; margin-top: 8px; }
+.ways > button, .ways .more button { width: 100%; min-height: 48px; padding: 8px 12px; color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
+.ways > button.primary { color: var(--surface); }
+.ways button span { display: block; }
+.ways button span + span { color: var(--ink-2); font-weight: 400; }
+.ways .more { display: grid; gap: 8px; }
+.ways .times { width: calc(100% + 12px); margin: 0 -6px; }
+.ways p { margin: 0; color: var(--ink-2); font-size: var(--t-xs); text-align: center; }
+.fresh button { opacity: .75; } /* for a moment a new button takes no tap: it may lie where the last one was */
+.address { display: grid; gap: 8px; }
+.address label { font-size: var(--t-sm); font-weight: 650; }
+.address input { display: block; width: 100%; min-height: 46px; margin-top: 3px; font-size: var(--t-md); font-weight: 400; }
+.address input[name="pincode"] { width: 9em; font-variant-numeric: tabular-nums; letter-spacing: .06em; }
+.address input[aria-invalid="true"] { border-color: var(--red); outline: 1px solid var(--red); }
+.address button { min-height: 48px; }
+#help { display: block; min-height: 44px; margin: 4px auto 8px; }
 
 #typing { display: inline-flex; gap: 5px; padding: 13px; }
 #typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-2); animation: blink 1.2s infinite both; }
@@ -78,51 +69,54 @@ ol { list-style: none; margin: 0; padding: 0; }
 #typing i:nth-child(3) { animation-delay: .4s; }
 @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 
-form { display: flex; gap: 8px; align-items: flex-end; flex: none; padding: 10px 12px 0; background: var(--surface); border-top: 1px solid var(--line); }
-textarea { flex: 1; min-width: 0; min-height: 46px; max-height: 120px; padding: 10px 12px; resize: none; }
-textarea::placeholder { overflow: hidden; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
-#send { flex: none; min-height: 46px; padding: 6px 16px; font-weight: 600; }
-#safety { flex: none; margin: 0; padding: 7px 12px calc(9px + env(safe-area-inset-bottom)); background: var(--surface); color: var(--ink-2); font-size: 13px; }
+#form { display: flex; gap: 8px; align-items: flex-end; flex: none; padding: 10px 12px 0; background: var(--surface); }
+#box { flex: 1; min-width: 0; min-height: 48px; max-height: 120px; padding: 11px 12px; resize: none; }
+#box::placeholder { overflow: hidden; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
+#send { flex: none; min-height: 48px; padding: 6px 16px; }
+#safety { flex: none; margin: 0; padding: 7px 12px calc(9px + env(safe-area-inset-bottom)); background: var(--surface); color: var(--ink-2); font-size: var(--t-xs); }
 #safety:empty { min-height: 34px; }
 noscript { padding: 16px; }
 
+/* A link that leads nowhere */
+.gone { flex: none; width: min(100% - 24px, 520px); margin: 24px auto; border: 2px solid var(--black); border-radius: var(--r-m); padding: 0; background: var(--surface); overflow: hidden; }
+.gone h1 { margin: 0; padding: 12px 16px; border-bottom: 2px solid var(--black); background: var(--amber-solid); font-size: var(--t-xl); font-weight: 750; }
+.gone p { margin: 12px 16px; }
+
 /* A small phone: the label gives way so that a question and its choices fit under it */
-@media (max-height: 680px) and (max-width: 859px) {
-  .slip { padding-block: 7px; }
-  .parcel h2 { -webkit-line-clamp: 1; }
+@media (max-height: 700px) and (max-width: 859px) {
+  .top { min-height: 52px; padding-block: 4px; }
+  .slip { padding-top: 8px; }
   .parcel-what, .parcel-cash, .parcel-state { padding-block: 5px; }
-  .parcel-what p, .parcel-state { font-size: 13px; line-height: 1.35; }
-  #slip-number { display: flex; gap: 5px; }
-  #slip-number { flex-wrap: wrap; }
+  .parcel-state { font-size: var(--t-sm); line-height: 1.3; }
+  .parcel-state strong { font-size: var(--t-lg); }
+  .track { display: none; }
+  .times button, .times .past { height: 44px; }
 }
 /* A phone with its keyboard open: keep the item and the cash, give the rest to the chat */
 @media (max-height: 520px) and (max-width: 859px) {
-  .slip { padding-block: 6px; }
+  .slip { padding-block: 4px; }
   .parcel h2 { -webkit-line-clamp: 1; }
   .parcel-what, .parcel-cash { padding-block: 4px; }
   #slip-number, #slip-state, #safety, .parcel-cash span { display: none; }
-  form { padding-bottom: 10px; }
+  #form { padding-block: 6px; }
 }
-/* A computer: the label lies beside the chat, and the header lines up with both */
+/* A computer: the label lies beside the chat, and the bar lines up with both */
 @media (min-width: 860px) {
-  .top { padding-inline: max(20px, calc((100% - 1040px) / 2)); min-height: 60px; }
+  .top { padding-inline: max(20px, calc((100% - 1040px) / 2)); }
+  .top .brand { padding-left: 0; }
   .panes { flex-direction: row; justify-content: center; gap: 24px; padding: 0 20px; }
-  .slip { flex: 0 0 320px; padding: 20px 0 0; border: 0; }
-  .parcel h2 { font-size: 18px; -webkit-line-clamp: 4; }
-  .chat { flex: 0 1 696px; border: 1px solid var(--line); border-width: 0 1px; }
-  main { padding: 20px 18px 8px; }
-  form, #safety { padding-inline: 18px; }
+  .slip { flex: 0 0 344px; padding: 24px 0 0; }
+  .parcel h2 { -webkit-line-clamp: 4; }
+  .chat { flex: 0 1 672px; }
+  main { padding: 24px 0 8px; }
+  #form { border-radius: var(--r-m) var(--r-m) 0 0; }
 }
 /* Very low, as with strong zoom: the page itself scrolls, so that nothing is squeezed away */
 @media (max-height: 330px) {
   body { height: auto; min-height: 100dvh; }
   main { overflow: visible; }
 }
-@media (max-width: 230px) {
-  .top { flex-wrap: wrap; }
-  #call { margin-left: 0; }
-}
-/* A very narrow phone: the call button needs the room, so the page's title is only read out */
 @media (max-width: 345px) {
-  .top h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .top { flex-wrap: wrap; }
+  #call svg { display: none; }
 }

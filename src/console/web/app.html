@@ -17,24 +17,28 @@
     <nav aria-label="Pages">
       <button type="button" data-view="chats" aria-current="page">Chats</button>
       <button type="button" data-view="numbers">Numbers</button>
-      <button type="button" data-view="check">Check readings</button>
-      <button type="button" data-view="overrides" class="manager-only" hidden>Override report <span id="unseen" class="count-badge" hidden></span></button>
+      <button type="button" data-view="check">Check the bot</button>
+      <button type="button" data-view="overrides" class="manager-only" hidden>Overrides <span id="unseen" class="count-badge" hidden></span></button>
       <button type="button" data-view="people" id="nav-people" hidden>People</button>
     </nav>
     <span id="offline" class="chip red" hidden>Not connected. Retrying…</span>
     <span id="who" class="who"></span>
     <form method="post" action="/ops/logout"><button>Log out</button></form>
   </header>
-  <button type="button" id="override-alert" class="override-alert" hidden></button>
   <div id="trouble" class="trouble" role="status" hidden></div>
 
   <main id="view-chats" class="panes" data-pane="list">
     <section class="list-pane" aria-label="All chats">
+      <div id="views" class="views" role="group" aria-label="Which chats">
+        <button type="button" data-who="free">Free <b></b></button>
+        <button type="button" data-who="mine">Mine <b></b></button>
+        <button type="button" data-who="waits" title="The customer wrote last and has no answer yet">Unanswered <b></b></button>
+        <button type="button" data-who="all">All <b></b></button>
+      </div>
       <form id="filters" class="filters" role="search">
         <input type="search" name="find" maxlength="60" autocomplete="off" placeholder="Shipment number or name" aria-label="Find a shipment number or a name">
         <button type="button" id="filters-open" aria-expanded="false" aria-controls="filters-more">Filters</button>
         <div id="filters-more" class="filters-more" hidden>
-          <select name="who" aria-label="Free, mine or waiting"></select>
           <select name="state" aria-label="State"></select>
           <select name="desk_reason" aria-label="Desk reason"></select>
           <select name="failure_reason" aria-label="Failure reason"></select>
@@ -57,14 +61,15 @@
     </section>
 
     <section class="chat-pane" aria-label="Chat">
-      <p id="chat-empty" class="empty">Pick a chat from the list.</p>
+      <div id="chat-empty" class="empty"><p id="empty-text">Pick a chat from the list.</p>
+        <button type="button" id="first-free" class="primary" hidden>Open the first free case</button></div>
       <div id="chat" class="chat" hidden>
         <div id="chat-head" class="chat-head"></div>
         <div id="banners"></div>
         <ol id="messages" class="messages" role="log" aria-label="Messages" tabindex="0"></ol>
         <div id="untold" class="untold" role="status" hidden></div>
         <form id="composer" class="composer">
-          <textarea id="reply" rows="3" maxlength="2000" placeholder="Write to the customer"></textarea>
+          <textarea id="reply" rows="2" maxlength="2000" aria-label="Write to the customer" placeholder="Write to the customer"></textarea>
           <div class="composer-bar">
             <span id="reply-note"></span>
             <button id="send" class="primary">Send</button>
@@ -75,68 +80,65 @@
 
     <aside class="side-pane" aria-label="Case" hidden id="side">
       <button type="button" id="side-back" class="back">‹ Back to the chat</button>
-      <div class="tabs" role="tablist">
-        <button type="button" role="tab" data-tab="card" aria-selected="true">Card</button>
-        <button type="button" role="tab" data-tab="book" aria-selected="false">Book</button>
-        <button type="button" role="tab" data-tab="timeline" aria-selected="false">Timeline</button>
-      </div>
-      <div id="tab-card" class="tab">
+      <div class="case">
+        <div id="todo"></div>
         <div id="card"></div>
-        <section class="block notes" aria-label="Notes">
+        <section id="book" class="book" aria-label="Change the delivery">
+          <p id="book-locked" class="note amber" hidden></p>
+          <button type="button" id="recheck" hidden>Check the change with the courier</button>
+          <button type="button" id="book-again" class="link" hidden>Send another change to the courier</button>
+          <form id="booking">
+            <fieldset class="kinds">
+              <legend>What to change</legend>
+              <label><input type="radio" name="op" value="reattempt" checked><span>New time</span></label>
+              <label><input type="radio" name="op" value="address"><span>Address</span></label>
+              <label><input type="radio" name="op" value="payment_mode"><span>Pay online</span></label>
+              <label><input type="radio" name="op" value="rto"><span>Return</span></label>
+            </fieldset>
+            <p id="brand-note" class="note amber" hidden>This brand does not let the bot do this. Check before you book.</p>
+            <div data-op="reattempt" id="picker"></div>
+            <div data-op="address" hidden>
+              <label>House number and street <input name="line1" maxlength="200" autocomplete="off"></label>
+              <label>Landmark <input name="landmark" maxlength="100" autocomplete="off"></label>
+              <label>Pincode <input name="pincode" maxlength="6" inputmode="numeric" autocomplete="off"></label>
+              <p id="pin-note" class="note amber" hidden></p>
+            </div>
+            <div data-op="payment_mode" hidden>
+              <p class="note">The courier makes a payment link, and the parcel becomes prepaid.</p>
+            </div>
+            <div data-op="rto" hidden>
+              <label>Why
+                <select name="reason">
+                  <option value="">Pick one</option>
+                  <option value="not_ordered">They did not order it</option>
+                  <option value="customer_refused">They refuse the delivery</option>
+                </select>
+              </label>
+            </div>
+            <label class="tick"><input type="checkbox" name="agreed"> <span>The customer agreed to exactly this</span></label>
+            <button class="primary" id="book-button">Pick a time</button>
+          </form>
+          <div id="book-result" role="status"></div>
+        </section>
+        <div id="facts"></div>
+        <section class="notes" aria-label="Notes">
           <h3>Notes for colleagues</h3>
           <ol id="notes"></ol>
           <form id="note-form">
-            <textarea name="text" rows="2" maxlength="1000" required aria-label="A note for colleagues" placeholder="Only the desk sees this"></textarea>
-            <button>Save the note</button>
+            <textarea name="text" rows="1" maxlength="1000" required aria-label="A note for colleagues" placeholder="Only the desk sees this"></textarea>
+            <button>Save</button>
           </form>
         </section>
-      </div>
-      <div id="tab-book" class="tab" hidden>
-        <p id="book-locked" class="note"></p>
-        <button type="button" id="recheck" hidden>Check with the courier</button>
-        <form id="booking">
-          <label>What to change
-            <select name="op">
-              <option value="reattempt">Book a re-attempt</option>
-              <option value="address">Change the address</option>
-              <option value="payment_mode">Switch to online payment</option>
-              <option value="rto">Return to the seller</option>
-            </select>
-          </label>
-          <p id="brand-note" class="note amber" hidden>This brand does not let the bot do this. Check before you book.</p>
-          <div data-op="reattempt">
-            <label>Date and slot <select name="slot"></select></label>
+        <details id="history">
+          <summary>Full history</summary>
+          <p id="timeline-of" class="note"></p>
+          <p id="timeline-problem" class="note amber" hidden></p>
+          <ol id="timeline" class="timeline"></ol>
+          <div class="actions">
+            <label class="tick"><input type="checkbox" id="technical"> Show technical details</label>
+            <button type="button" id="timeline-refresh" class="link">Refresh</button>
           </div>
-          <div data-op="address" hidden>
-            <label>House number and street <input name="line1" maxlength="200" autocomplete="off"></label>
-            <label>Landmark <input name="landmark" maxlength="100" autocomplete="off"></label>
-            <label>Pincode <input name="pincode" maxlength="6" inputmode="numeric" autocomplete="off"></label>
-            <p id="pin-note" class="note amber" hidden></p>
-          </div>
-          <div data-op="payment_mode" hidden>
-            <p class="note">The courier makes a payment link and the parcel becomes prepaid.</p>
-          </div>
-          <div data-op="rto" hidden>
-            <label>Why
-              <select name="reason">
-                <option value="">Pick one</option>
-                <option value="not_ordered">They did not order it</option>
-                <option value="customer_refused">They refuse the delivery</option>
-              </select>
-            </label>
-          </div>
-          <label class="tick"><input type="checkbox" name="agreed"> The customer agreed to exactly this</label>
-          <button class="primary" id="book-button">Send to the courier</button>
-        </form>
-        <div id="book-result" role="status"></div>
-      </div>
-      <div id="tab-timeline" class="tab" hidden>
-        <div class="tab-bar">
-          <span id="timeline-of"></span>
-          <button type="button" id="timeline-refresh">Refresh</button>
-        </div>
-        <p id="timeline-problem" class="note amber" hidden></p>
-        <ol id="timeline" class="timeline"></ol>
+        </details>
       </div>
     </aside>
   </main>
