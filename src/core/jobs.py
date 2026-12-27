@@ -6,7 +6,9 @@ from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from psycopg import Connection
+from psycopg.errors import UniqueViolation
 
+from core import conversations, handoffs
 from core.clock import Clock
 from core.db import Database
 from core.types import JobHandler
@@ -14,6 +16,7 @@ from core.types import JobHandler
 log = logging.getLogger("jobs")
 LEASE = timedelta(seconds=90)  # a job must finish, or save its progress, within this time
 MAX_TRIES = 6
+STOP_JOBS = ("stop_popup", "opt_out_send", "opt_out_retry")  # a STOP is never given up
 
 
 def schedule(
@@ -113,12 +116,46 @@ class Runner:
         except Exception:
             log.exception("job %s failed, try %d", job["kind"], job["tries"])
             wait = timedelta(seconds=min(300, 5 * 2 ** job["tries"]))
-            state = "waiting" if job["tries"] < MAX_TRIES or job["conversation_id"] is None else "failed"
+            keep_on = job["conversation_id"] is None or job["kind"] in STOP_JOBS
+            state = "waiting" if job["tries"] < MAX_TRIES or keep_on else "failed"
             run_at, tries = self.clock.now() + wait, job["tries"]
         with self.db.tx() as conn:  # only if nobody else took the job over meanwhile
-            conn.execute(
-                """UPDATE job SET state = %s, run_at = %s, tries = %s, lease_until = NULL
-                   WHERE id = %s AND state = 'running' AND lease_until = %s""",
-                (state, run_at, tries, job["id"], job["lease_until"]),
-            )
+            if state == "failed":
+                conversations.lock(
+                    conn, job["conversation_id"]
+                )  # the chat first, then its jobs, as everywhere
+            try:
+                with conn.transaction():
+                    saved = self._save(conn, job, state, run_at, tries)
+            except UniqueViolation:  # a new one was planned while this one ran: it does the work for both
+                saved = self._save(conn, job, "done", job["run_at"], job["tries"])
+                conn.execute(
+                    """UPDATE job SET run_at = least(run_at, %s) WHERE conversation_id = %s AND kind = %s
+                       AND state = 'waiting' AND write_id IS NULL""",
+                    (run_at, job["conversation_id"], job["kind"]),
+                )
+            if saved and state == "failed":
+                log.error("ALERT job %s failed for good, chat %s", job["kind"], job["conversation_id"])
+                _tell_the_desk(conn, job, self.clock.now())
         return True
+
+    def _save(self, conn: Connection, job: dict, state: str, run_at: datetime, tries: int) -> int:
+        return conn.execute(
+            """UPDATE job SET state = %s, run_at = %s, tries = %s, lease_until = NULL
+               WHERE id = %s AND state = 'running' AND lease_until = %s""",
+            (state, run_at, tries, job["id"], job["lease_until"]),
+        ).rowcount
+
+
+def _tell_the_desk(conn: Connection, job: dict, now: datetime) -> None:
+    """Nobody else will do this work now, so a person has to look at the chat."""
+    cid, kind = job["conversation_id"], job["kind"]
+    conv = conversations.get(conn, cid)
+    settled = conv["phase"] in conversations.SETTLED and kind in (
+        "first_contact",
+        "reminder",
+        "silent_handoff",
+    )
+    if conv["suppressed"] or conv["owner"] != "bot" or conv["phase"] == "NEEDS_DESK" or settled:
+        return
+    handoffs.open(conn, cid, "write_unknown" if conv["phase"] == "WRITING" else "bot_failed", now)

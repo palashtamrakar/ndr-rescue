@@ -20,6 +20,8 @@ WHY = {
     "action_not_allowed": "The customer asked for something this brand does not let the bot do.",
     "unclear": "The bot could not understand the customer twice in a row.",
     "no_reply": "No reply, even after the reminder.",
+    "bot_failed": "Something went wrong in the app, so the bot did not do its part in this chat.",
+    "not_found": "The courier system does not know this shipment, so the bot did not write to the customer.",
 }
 NEXT = {
     "stop_check": "Read the last message. If they meant stop, choose Opt out. If not, take over.",
@@ -31,6 +33,8 @@ NEXT = {
     "action_not_allowed": "Decide with the brand, then take over and reply.",
     "unclear": "Take over, ask what they want, then book it.",
     "no_reply": "Call them on the desk phone, or take over and close the chat.",
+    "bot_failed": "Read the chat, then take over and carry on from there.",
+    "not_found": "Check the shipment number with the courier. Then take over and write, or close the chat.",
 }
 TAKEN = {  # the same steps once a person has the chat, so the card never says "Take over" to the one who did
     "stop_check": "Read the last message. If they meant stop, choose Opt out. If not, reply.",
@@ -39,6 +43,8 @@ TAKEN = {  # the same steps once a person has the chat, so the card never says "
     "action_not_allowed": "Decide with the brand, then reply.",
     "unclear": "Ask what they want, then book it.",
     "no_reply": "Call them on the desk phone, or close the chat.",
+    "bot_failed": "Read the chat, then carry on from there.",
+    "not_found": "Check the shipment number with the courier. Then write to the customer, or close the chat.",
 }
 
 

@@ -116,6 +116,34 @@ def test_wrong_passwords_are_slowed_down(app, clock):
     assert post("guess").status_code == 401  # a right password cleared the count
 
 
+def test_one_person_does_not_lock_out_the_office(app, clock):
+    """Everybody in an office comes from the same address."""
+    web = Desk(app, "", "").web
+    post = lambda name, password: (
+        web.post("/ops/login", data={"name": name, "password": password}).status_code
+    )
+    seen = []
+    for _ in range(14 * 60):  # one person keeps trying, once a second
+        seen.append(post("Ravi", "guess"))
+        clock.advance(seconds=1)
+    assert seen.count(401) > 5 and post("ravi ", "test-password") == 429  # the same name, typed another way
+    assert post("Fatima", "test-password") == 303
+
+
+def test_many_names_from_one_address_are_slowed_down_too(app, clock):
+    web = Desk(app, "", "").web
+    post = lambda name, password: (
+        web.post("/ops/login", data={"name": name, "password": password}).status_code
+    )
+    assert [post(f"Guess {n}", "guess") for n in range(20)] == [401] * 20
+    assert post("Another", "guess") == 429
+    clock.advance(seconds=2)
+    assert post("Fatima", "test-password") == 303
+    assert post("Another", "guess") == 401  # the next pause is longer, also after somebody's right password
+    clock.advance(seconds=2)
+    assert post("Another", "guess") == 429
+
+
 def test_a_name_is_needed_and_must_be_plain(app):
     web = Desk(app, "", "").web
     for name in ("", "   ", "<b>x</b>", "human:bot", "x" * 41):

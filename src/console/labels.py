@@ -1,12 +1,10 @@
 """The label screen: a person checks what the reader understood.
 
-What gets checked (the approach, section 11): every stop, every pause, every message with a stop-like word,
-every booking until 234 are done and then 20%, a quarter of unsure messages and of those the classifier settled
-alone, and 10% of the rest. Anything marked "the bot got this wrong" comes first.
+The chat part saves with every message how likely it is to be picked (`sample` in chat/readings.py, explained in
+docs/reader.md). Here everything with a chance of 1 is shown, such as every possible STOP, and a fair draw from the
+rest. Anything marked "the bot got this wrong" comes first.
 """
 
-import hashlib
-import re
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -18,57 +16,31 @@ from core import events
 from core.context import Context
 from core.types import ACTS, SLOTS
 
-BOOKINGS_ALL = 234
 SHOW = 20
 DAYS = ("TODAY", "TOMORROW", "DAY_AFTER", "PLUS_3", "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN",
         "PAST", "UNCLEAR", "LATER_THAN_WINDOW")  # fmt: skip
-STOP_LIKE = re.compile(r"(?i)\b(stop|unsubscribe|band karo|mat bhej\w*|niruthu\w*)\b|बंद|மெசேஜ் வேண்டாம்")
 
-
-def chance(row: dict, bookings_checked: int) -> float:
-    """How likely this message is to be picked. The chat part's own figure wins if it saved one."""
-    if row["sample_prob"]:
-        return row["sample_prob"]
-    if row["status"] in ("stop", "pause") or STOP_LIKE.search(row["body"]):
-        return 1.0
-    if row["booking"]:
-        return 1.0 if bookings_checked < BOOKINGS_ALL else 0.2
-    if row["status"] == "unsure" or (row["clf_act"] and not row["rules_act"]):
-        return 0.25
-    return 0.1
-
-
-def _picked(message_id: UUID, p: float) -> bool:
-    """A fixed draw from the message id, so the list does not change on reload."""
-    return int(hashlib.sha256(str(message_id).encode()).hexdigest()[:8], 16) < p * 0x100000000
-
-
-ROWS = """SELECT r.*, m.body, m.seq, c.awb,
-  EXISTS (SELECT 1 FROM proposal p WHERE p.conversation_id = r.conversation_id
-          AND p.confirmed_by = 'message:' || m.seq) AS booking,
+ROWS = """SELECT r.*, m.body, m.seq, c.awb, coalesce(r.sample_prob, 1) >= 1 AS must,
   EXISTS (SELECT 1 FROM event e WHERE e.conversation_id = r.conversation_id AND e.kind = 'flagged'
           AND (e.detail->>'seq' IS NULL OR (e.detail->>'seq')::int IN (m.seq, m.seq + 1))) AS flagged
   FROM message_reading r JOIN message m ON m.id = r.message_id JOIN conversation c ON c.id = r.conversation_id"""
 
 
-def _bookings_checked(conn: Connection) -> int:
-    return conn.execute(
-        """SELECT count(*) AS n FROM message_reading r JOIN message m ON m.id = r.message_id
-           WHERE r.label_at IS NOT NULL AND EXISTS (SELECT 1 FROM proposal p
-             WHERE p.conversation_id = r.conversation_id AND p.confirmed_by = 'message:' || m.seq)"""
-    ).fetchone()["n"]
+# A draw from the message id, so the list does not change on reload.
+PICKED = """('x' || left(encode(sha256(message_id::text::bytea), 'hex'), 8))::bit(32)::bigint
+            < sample_prob * 4294967296"""
 
 
 def queue(conn: Connection) -> dict:
-    """The next messages to check, flagged ones first, then newest."""
-    rows = conn.execute(
-        f"""SELECT * FROM ({ROWS} WHERE r.label_at IS NULL AND c.mode = 'live') x
-            ORDER BY flagged DESC, created_at DESC LIMIT 500"""
+    """The next messages to check: flagged ones first, then all that must be checked, then the draw. The database
+    looks at every unchecked message, so newer ones never push a STOP off the list."""
+    due = conn.execute(
+        f"""SELECT *, count(*) OVER () AS waiting FROM ({ROWS} WHERE r.label_at IS NULL AND c.mode = 'live') x
+            WHERE flagged OR must OR {PICKED}
+            ORDER BY flagged DESC, must DESC, created_at DESC, message_id LIMIT {SHOW}"""
     ).fetchall()
-    done = _bookings_checked(conn)
-    due = [r for r in rows if r["flagged"] or _picked(r["message_id"], chance(r, done))]
     return {
-        "waiting": len(due),
+        "waiting": due[0]["waiting"] if due else 0,
         "acts": [*ACTS, "unsure"],
         "days": DAYS,
         "slots": SLOTS,
@@ -85,7 +57,7 @@ def queue(conn: Connection) -> dict:
                 "language": r["language"],
                 "flagged": r["flagged"],
             }
-            for r in due[:SHOW]
+            for r in due
         ],
     }
 
@@ -111,9 +83,9 @@ def label(
         right = act == _read_as(row) and (act != "request_slot" or (day, slot) == (row["day"], row["slot"]))
         conn.execute(
             """UPDATE message_reading SET label_act = %s, label_day = %s, label_slot = %s, label_by = %s,
-                 label_at = %s, label_blind = 0, reader_right = %s, sample_prob = %s WHERE message_id = %s""",
-            (act, day, slot, session.actor, ctx.clock.now(), int(right),
-             chance(row, _bookings_checked(conn)), message_id),
+                 label_at = %s, label_blind = 0, reader_right = %s, sample_prob = coalesce(sample_prob, 1)
+               WHERE message_id = %s""",
+            (act, day, slot, session.actor, ctx.clock.now(), int(right), message_id),
         )  # fmt: skip
         events.record(
             conn, "labelled", ctx.clock.now(), row["conversation_id"], actor=session.actor,

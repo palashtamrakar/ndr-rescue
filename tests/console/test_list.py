@@ -115,3 +115,20 @@ def test_the_list_shows_no_full_phone_number(desk, ctx, make_chat, world):
     world.customer(cid, "call me on +91 98765 43210, pin 560038")
     (row,) = desk.get("/conversations").json()["chats"]
     assert row["last_text"] == "call me on ••••3210, pin 560038" and row["last_from_customer"]
+
+
+def test_find_a_chat_by_part_of_its_number_or_name(desk, ctx, make_chat):
+    make_chat(ctx, awb="FIND-ONE")
+    other = make_chat(ctx, awb="OTHER-TWO")
+    with ctx.db.tx() as conn:
+        conn.execute(
+            """UPDATE ndr_event SET customer_name = 'Asha 100%% Verma'
+               WHERE id = (SELECT ndr_event_id FROM conversation WHERE id = %s)""",
+            (other,),
+        )
+    assert listed(desk, find="find-") == ["FIND-ONE"]
+    assert listed(desk, find="  verma ") == ["OTHER-TWO"]
+    assert listed(desk, find="0% v") == ["OTHER-TWO"]  # letters as they are, never a pattern
+    assert listed(desk, find="%") == ["OTHER-TWO"] and listed(desk, find="nobody") == []
+    assert listed(desk, find="two", state="BOOKED") == []  # together with the filters
+    assert len(listed(desk, find="\0 ")) == 2

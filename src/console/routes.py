@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from console import actions, calling, labels, metrics, overrides, purge, queries, takeover, timeline
+from console import actions, calling, labels, metrics, overrides, purge, queries, takeover, timeline, trouble
 from console.auth import (
     COOKIE,
     LIFETIME,
@@ -32,7 +32,7 @@ from core.context import Context
 from core.types import Op
 
 WEB = Path(__file__).parent / "web"
-ASSETS = {"app.js": "text/javascript", "app.css": "text/css"}
+ASSETS = {"app.js": "text/javascript", "app.css": "text/css", "icon.svg": "image/svg+xml"}
 BODY_MAX = 4096  # the login form
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; "
@@ -109,18 +109,18 @@ def router(ctx: Context) -> APIRouter:
             raise HTTPException(404, "Not found")
         return Response((WEB / name).read_bytes(), media_type=ASSETS[name], headers=HEADERS)
 
-    def try_password(who: str, name: str, password: str) -> tuple[str | None, int]:
+    def try_password(address: str, name: str, password: str) -> tuple[str | None, int]:
         """(role, seconds to wait). One at a time, so parallel guesses cannot slip past the count."""
         with throttle.lock:
             now = ctx.clock.now()
-            wait = throttle.wait(who, now)
+            wait = throttle.wait(address, name, now)
             if wait:
                 return None, wait
             role = check_password(ctx, name, password)
             if role:
-                throttle.passed(who)
+                throttle.passed(address, name)
             else:
-                throttle.failed(who, now)
+                throttle.failed(address, name, now)
             return role, 0
 
     @pages.post("/ops/login")
@@ -190,6 +190,7 @@ def router(ctx: Context) -> APIRouter:
                 "my_stops": queries.my_stops(conn, session),
                 "calls": queries.ringing(conn, session, ctx.clock.now()),
                 "unseen_overrides": overrides.unseen(conn) if session.manager else 0,
+                "trouble": trouble.trouble(ctx, conn),
                 "now": ctx.clock.now().isoformat(),
             }
 

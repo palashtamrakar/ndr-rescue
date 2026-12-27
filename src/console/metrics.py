@@ -1,7 +1,7 @@
 """Every number on the metrics screen, with its definition. Live chats only.
 
 Outcome metrics are in docs/system-design.md section 13. The five reader numbers, their amber and red levels
-and the four zero-counts are in section 11 of the approach the design points to.
+and the four zero-counts are in docs/reader.md.
 """
 
 import math
@@ -9,8 +9,9 @@ from datetime import timedelta
 
 from psycopg import Connection
 
-from console import words
+from console import trouble, words
 from core.context import Context
+from core.jobs import MAX_TRIES
 
 FEW = 50  # below this many messages a reader number is not judged
 DESK_MINUTES = 5  # assumed length of a handoff, which is how INR 12 becomes a price per minute
@@ -360,6 +361,31 @@ def _zeros(ctx: Context, conn: Connection) -> list[dict]:
     ]
 
 
+def _app(ctx: Context, conn: Connection) -> list[dict]:
+    """Does the app itself work?"""
+    now = ctx.clock.now()
+    failed, poll = len(trouble.failed(conn, now)), trouble.last_poll(ctx, conn)
+    late = poll is not None and now - poll > trouble.POLL_LATE
+    return [
+        _item(
+            "last_poll",
+            "Last look for new failed deliveries",
+            f"{_span((now - poll) / timedelta(minutes=1))} ago" if poll else "off",
+            "When the courier system last gave us its newest failed deliveries. Red after "
+            f"{trouble.POLL_LATE.seconds // 60} minutes.",
+            level="red" if late else "ok" if poll else None,
+        ),
+        _item(
+            "failed_jobs",
+            "Failed work in the last 24 hours",
+            str(failed),
+            f"Work for one chat that failed {MAX_TRIES} times, such as sending the first message. The desk gets each chat.",
+            failed,
+            level="red" if failed else "ok",
+        ),
+    ]
+
+
 def metrics(ctx: Context, conn: Connection) -> dict:
     chats = conn.execute(
         """SELECT c.id, c.suppressed, c.first_contact_at, c.outcome, c.resolved_at, e.attempted_at, e.seen_at
@@ -374,4 +400,5 @@ def metrics(ctx: Context, conn: Connection) -> dict:
         "reader": reader,
         "handoffs_by_reason": by_reason,
         "zeros": _zeros(ctx, conn),
+        "app": _app(ctx, conn),
     }

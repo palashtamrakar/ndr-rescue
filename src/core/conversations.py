@@ -111,8 +111,17 @@ def ndr_of(conn: Connection, conversation_id: UUID) -> dict:
     ).fetchone()
 
 
-def lock(conn: Connection, conversation_id: UUID) -> dict:
-    """The row, locked until this transaction ends. Always lock the chat before its other rows."""
+def lock(conn: Connection, conversation_id: UUID, person: bool = False) -> dict:
+    """The row, locked until this transaction ends. Always lock the chat before its other rows. A STOP or an override
+    changes every live chat of the `person`: it locks them all first, in one order, so that two of them at the same
+    moment do not wait for each other."""
+    if person:
+        others = [c["id"] for c in _same_person(conn, conversation_id)]
+        rows = conn.execute(
+            "SELECT * FROM conversation WHERE id = ANY(%s) ORDER BY id FOR UPDATE",
+            ([conversation_id, *others],),
+        ).fetchall()
+        return next((r for r in rows if r["id"] == conversation_id), None)
     return conn.execute("SELECT * FROM conversation WHERE id = %s FOR UPDATE", (conversation_id,)).fetchone()
 
 
@@ -160,13 +169,13 @@ def lease(
 
 
 def _same_person(conn: Connection, conversation_id: UUID) -> list[dict]:
-    """The same person's other live chats that are not opted out, locked. Test-hook chats have none."""
+    """The same person's other live chats that are not opted out. Test-hook chats have none."""
     return conn.execute(
         """SELECT c.* FROM conversation c JOIN ndr_event e ON e.id = c.ndr_event_id
            WHERE c.mode = 'live' AND NOT c.suppressed AND c.id <> %(id)s AND e.phone_hash =
              (SELECT e2.phone_hash FROM conversation c2 JOIN ndr_event e2 ON e2.id = c2.ndr_event_id
               WHERE c2.id = %(id)s AND c2.mode = 'live')
-           ORDER BY c.id FOR UPDATE OF c""",
+           ORDER BY c.id""",
         {"id": conversation_id},
     ).fetchall()
 
@@ -215,8 +224,10 @@ def suppress(conn: Connection, conversation_id: UUID, by: str, now: datetime, sc
     other chats when the scope is a person. The caller sends the one confirmation and tells the TMS.
 
     The `opt_out_send` jobs are saved with it. They tell the TMS about the other parcels, and about this one if
-    the app dies before the caller can. If the TMS already knows, they make no call."""
-    conv = lock(conn, conversation_id)
+    the app dies before the caller can. If the TMS already knows, they make no call.
+
+    A caller that locks the chat itself does it with `person=True`."""
+    conv = lock(conn, conversation_id, person=True)
     if conv["suppressed"]:
         return False
     phone = ndr_of(conn, conversation_id)["phone_hash"]
@@ -317,7 +328,7 @@ def override_stop(conn: Connection, conversation_id: UUID, by: str, now: datetim
     managers do not allow it.
     Always adds a row to the managers' override report, in the same transaction. The bot may no longer write to
     this person at all, so their other open chats go to the desk."""
-    conv = lock(conn, conversation_id)
+    conv = lock(conn, conversation_id, person=True)
     if conv["suppressed"] or conv["stop_requested_at"] is None or conv["owner"] != by:
         return False
     if not override_allowed(conn):
@@ -412,6 +423,7 @@ def apply_write(conn: Connection, conversation_id: UUID, op: str, result: WriteR
         elif result.code != "OPTED_OUT":
             handoffs.open(conn, conversation_id, "write_rejected", now)
         return
+    _remember(conn, conversation_id, op, result)
     phase, outcome = {"reattempt": ("BOOKED", "booked"), "rto": ("RETURNING", "returned")}.get(
         op, ("SLOT_OFFERED", None)
     )
@@ -424,3 +436,23 @@ def apply_write(conn: Connection, conversation_id: UUID, op: str, result: WriteR
     if outcome:
         jobs.cancel(conn, conversation_id, ("reminder", "silent_handoff"))
         handoffs.close(conn, conversation_id, now)
+
+
+def _remember(conn: Connection, conversation_id: UUID, op: str, result: WriteResult) -> None:
+    """Keeps our copy of the shipment in step with a write, so the bot, the customer's page and the desk are right
+    without a new read, whoever made the change."""
+    row = conn.execute(
+        """SELECT w.body, c.shipment, e.address FROM tms_write w JOIN conversation c ON c.id = %s
+           JOIN ndr_event e ON e.id = c.ndr_event_id WHERE w.id = %s""",
+        (conversation_id, result.write_id),
+    ).fetchone()
+    if row is None:
+        return
+    ship = row["shipment"] or {}
+    changes = {
+        "reattempt": {"status": "REATTEMPT_SCHEDULED", "next_attempt": row["body"]},
+        "rto": {"status": "RTO_CONFIRMED"},
+        "payment_mode": {"payment_mode": "PREPAID_PENDING", "payment_link": result.payment_link},
+        "address": {"address": (ship.get("address") or row["address"] or {}) | row["body"]},
+    }[op]
+    update(conn, conversation_id, shipment=ship | changes)

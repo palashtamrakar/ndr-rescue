@@ -417,9 +417,9 @@ class Writes:
         reply: dict | Shipment | None = None,
         phase: str | None = None,
     ) -> WriteResult:
-        now = self.ctx.clock.now()
+        now, stopped = self.ctx.clock.now(), code == wire.OPTED_OUT
         with self.ctx.db.tx() as conn:
-            conv = conversations.lock(conn, write["conversation_id"])
+            conv = conversations.lock(conn, write["conversation_id"], person=stopped)
             row = conn.execute("SELECT * FROM tms_write WHERE id = %s FOR UPDATE", (write["id"],)).fetchone()
             if row["state"] in OURS:
                 row = conn.execute(

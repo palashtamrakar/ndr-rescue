@@ -59,31 +59,46 @@ def clean_name(raw: str) -> str | None:
 
 
 class Throttle:
-    """Slows down wrong passwords. After FREE of them from one address, the next try is only looked at after a
-    pause that doubles each time, up to MAX_WAIT seconds. A right password clears the count."""
+    """Slows down wrong passwords. After FREE of them for one name at one address, the next try is only looked at
+    after a pause that doubles each time, up to MAX_WAIT seconds. A right password clears that count.
 
-    FREE, WINDOW, MAX_WAIT, KEEP = 5, timedelta(minutes=15), 300, 10_000
+    A whole office shares one address, so one person's mistakes must not stop the others. The address alone has
+    its own higher limit, against somebody who tries many names. A right password does not clear that one."""
+
+    FREE, FREE_ADDRESS, WINDOW, MAX_WAIT, KEEP = 5, 20, timedelta(minutes=15), 300, 10_000
 
     def __init__(self) -> None:
         self.lock = threading.Lock()  # held by the caller while it checks, so parallel guesses cannot slip by
-        self._failed: dict[str, list[datetime]] = {}
+        self._failed: dict[tuple[str, str], list[datetime]] = {}
 
-    def wait(self, who: str, now: datetime) -> int:
-        recent = [t for t in self._failed.get(who, []) if now - t < self.WINDOW]
-        if len(recent) < self.FREE:
+    def wait(self, address: str, name: str, now: datetime) -> int:
+        return max(
+            self._wait(self._key(address, name), self.FREE, now),
+            self._wait((address, ""), self.FREE_ADDRESS, now),
+        )
+
+    def _wait(self, key: tuple[str, str], free: int, now: datetime) -> int:
+        recent = self._recent(key, now)
+        if len(recent) < free:
             return 0
-        pause = min(self.MAX_WAIT, 2 ** (len(recent) - self.FREE + 1))
+        pause = min(self.MAX_WAIT, 2 ** (len(recent) - free + 1))
         left = (recent[-1] + timedelta(seconds=pause) - now).total_seconds()
         return max(0, int(left + 0.999))
 
-    def failed(self, who: str, now: datetime) -> None:
+    def failed(self, address: str, name: str, now: datetime) -> None:
         if len(self._failed) >= self.KEEP:
             self._failed = {k: v for k, v in self._failed.items() if now - v[-1] < self.WINDOW}
-        recent = [t for t in self._failed.get(who, []) if now - t < self.WINDOW]
-        self._failed[who] = [*recent, now][-20:]
+        for key in (self._key(address, name), (address, "")):
+            self._failed[key] = [*self._recent(key, now), now][-40:]  # enough to reach the longest pause
 
-    def passed(self, who: str) -> None:
-        self._failed.pop(who, None)
+    def passed(self, address: str, name: str) -> None:
+        self._failed.pop(self._key(address, name), None)
+
+    def _key(self, address: str, name: str) -> tuple[str, str]:
+        return address, name.casefold()  # never "", because a login needs a name
+
+    def _recent(self, key: tuple[str, str], now: datetime) -> list[datetime]:
+        return [t for t in self._failed.get(key, []) if now - t < self.WINDOW]
 
 
 def client_of(request: Request) -> str:

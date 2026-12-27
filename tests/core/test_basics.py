@@ -1,6 +1,8 @@
 import io
 import logging
+from collections import Counter
 from datetime import date
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -59,6 +61,21 @@ def test_settings_name_what_is_missing_and_hide_secrets():
             settings.load({**full, **bad})
 
 
+def test_the_settings_file(tmp_path):
+    file = tmp_path / ".env"
+    file.write_text(
+        "# a note\n\nPLAIN=abc=1#2   # what it is for\nEMPTY=      # fill this in\nJUST_A_NAME\nMONEY=a$b${PLAIN}\n"
+        """HASH="pass #1 'x'"\nSINGLE='two words # here'\nICE='[{"urls": "stun:x"}]'\nBARE=[{"urls": "stun:x"}]\n"""
+        "export OLD=1\n"
+    )
+    ice = '[{"urls": "stun:x"}]'
+    assert settings.read_env_file(file) == {
+        "PLAIN": "abc=1#2", "EMPTY": "", "MONEY": "a$b${PLAIN}", "HASH": "pass #1 'x'", "SINGLE": "two words # here",
+        "ICE": ice, "BARE": ice, "OLD": "1",
+    }  # fmt: skip
+    assert settings.read_env_file(tmp_path / "none") == {}
+
+
 def test_keys_are_encrypted_and_phones_hashed(ctx, make_chat):
     make_chat(ctx, phone="+91 00000 12345")
     with ctx.db.tx() as conn:
@@ -107,3 +124,9 @@ def test_ice_servers_are_checked_at_the_start():
     for bad in ("stun:x", "{}", '["stun:x"]', '[{"url": "stun:x"}]'):
         with pytest.raises(SystemExit):
             settings.load({**env, "ICE_SERVERS": bad})
+
+
+def test_every_test_file_has_its_own_name():
+    """The test folders are not packages, so two files with one name stop the whole run before the first test."""
+    names = Counter(p.name for p in Path(__file__).resolve().parents[1].rglob("test_*.py"))
+    assert [name for name, n in names.items() if n > 1] == []

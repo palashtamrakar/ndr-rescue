@@ -1,6 +1,6 @@
 """The only way a message is saved. Every outgoing message goes through `send`, which can refuse."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from psycopg import Connection
@@ -13,6 +13,10 @@ STOP_REPLY = "opt_out_done"  # the one message allowed after STOP
 HOLDING = "holding"  # the one line a test hook may get while a person runs the chat
 
 
+class TooMany(Exception):
+    """One chat sent more messages in a minute than the caller allows. Nothing was saved."""
+
+
 def _next_seq(conn: Connection, conversation_id: UUID) -> int:
     row = conn.execute(
         "SELECT coalesce(max(seq), 0) + 1 AS n FROM message WHERE conversation_id = %s", (conversation_id,)
@@ -21,9 +25,15 @@ def _next_seq(conn: Connection, conversation_id: UUID) -> int:
 
 
 def save_customer(
-    conn: Connection, conversation_id: UUID, text: str, now: datetime, client_id: str | None = None
+    conn: Connection,
+    conversation_id: UUID,
+    text: str,
+    now: datetime,
+    client_id: str | None = None,
+    per_minute: int | None = None,
 ) -> tuple[dict, bool]:
-    """Returns (message row, True if new). The same client_id twice gives the first row back."""
+    """Returns (message row, True if new). The same client_id twice gives the first row back, whatever the limit.
+    Raises TooMany if there are already `per_minute` messages from the last minute."""
     conversations.lock(conn, conversation_id)
     if client_id:
         old = conn.execute(
@@ -32,6 +42,14 @@ def save_customer(
         ).fetchone()
         if old:
             return old, False
+    if per_minute is not None:
+        lately = conn.execute(
+            """SELECT count(*) AS n FROM message WHERE conversation_id = %s AND sender = 'customer'
+               AND created_at > %s""",
+            (conversation_id, now - timedelta(minutes=1)),
+        ).fetchone()["n"]
+        if lately >= per_minute:
+            raise TooMany
     row = conn.execute(
         """INSERT INTO message (id, conversation_id, seq, sender, body, client_id, created_at)
            VALUES (%s, %s, %s, 'customer', %s, %s, %s) RETURNING *""",

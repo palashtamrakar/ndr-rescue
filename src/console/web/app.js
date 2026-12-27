@@ -42,6 +42,7 @@ const DAY = {
   TUE: 'Tuesday', WED: 'Wednesday', THU: 'Thursday', FRI: 'Friday', SAT: 'Saturday', SUN: 'Sunday',
   PAST: 'a day that has passed', UNCLEAR: 'day not clear', LATER_THAN_WINDOW: 'later than we can book',
 };
+const TOUCH = matchMedia('(pointer: coarse)').matches; // no keyboard, so no word about shortcuts
 const rupees = (amount) => `₹${Number(amount).toLocaleString('en-IN')}`;
 
 const S = {
@@ -140,6 +141,7 @@ async function loadList() {
   S.page = data.page;
   drawFilters(data.options);
   drawHeader(data);
+  drawTrouble(data.trouble);
   drawList(data);
   S.ringing = data.calls;
   drawCalls();
@@ -159,6 +161,15 @@ function drawHeader(data) {
   $('override-alert').hidden = !unseen;
   $('override-alert').textContent =
     `${unseen} STOP ${unseen === 1 ? 'override' : 'overrides'} not yet seen. Open the report.`;
+}
+
+// What is wrong with the app itself. A line about one chat opens it.
+function drawTrouble(lines) {
+  if (!changed('trouble', lines)) return;
+  $('trouble').hidden = !lines.length;
+  $('trouble').replaceChildren(...lines.map((line) => el('p', {}, line.chat
+    ? el('button', { type: 'button', class: 'link', onclick: () => select(line.chat) }, line.text)
+    : line.text)));
 }
 
 function drawList(data) {
@@ -416,7 +427,7 @@ function drawComposer(data) {
   $('send').disabled = Boolean(locked);
   $('composer').classList.toggle('locked', Boolean(locked));
   $('composer').classList.toggle('shut', Boolean(locked) && !$('reply').value); // never hides something half written
-  $('reply-note').textContent = locked || 'Ctrl or ⌘ + Enter sends. The customer sees exactly this.';
+  $('reply-note').textContent = locked || `${TOUCH ? '' : 'Ctrl or ⌘ + Enter sends. '}The customer sees exactly this.`;
 }
 
 function block(title, ...content) {
@@ -555,7 +566,7 @@ async function book(event) {
 
 /* ---------- timeline ---------- */
 
-const SOURCE = { courier: 'Courier system', ledger: 'Sent to the courier' }; // our own entries need no label
+const SOURCE = { courier: 'Courier system', ledger: 'Our write ledger' }; // our own steps say "Our app" in plain text
 const INSIDE = new Set(['seq', 'template', 'version', 'revision', 'after', 'key']); // for the logs, not for people
 
 // "attempt 1, reason ADDRESS_ISSUE" from our own entries, or one code from the courier's, in plain words
@@ -589,11 +600,12 @@ async function loadTimeline() {
     let detail = plain(e.detail);
     if (e.source === 'ledger') {
       detail = [e.state.replace('_', ' '), `tries ${e.tries}`, `key …${e.key}`,
-        `proof: ${e.proof ? e.proof.replaceAll('_', ' ') : 'none'}`, e.code, e.by].filter(Boolean).join(', ');
+        `proof: ${e.proof ? e.proof.replaceAll('_', ' ') : 'none'}`, e.code,
+        (e.by || '').replace(/^message:/, 'yes in message ').replace(/^human:/, 'by ')].filter(Boolean).join(', ');
     }
     return el('li', { class: e.source },
       el('div', { class: 'meta' }, el('span', {}, when(e.at)), SOURCE[e.source] && chip(SOURCE[e.source], e.source === 'courier' ? 'blue' : ''),
-        e.by && e.by !== 'tms' && e.source === 'app' && el('span', {}, e.by)),
+        e.source === 'app' && el('span', {}, `Our app${/^(|tms|.*:.*)$/.test(e.by || '') ? '' : `, ${e.by}`}`)),
       el('div', {}, e.title),
       detail ? el('div', { class: 'note' }, detail) : null);
   }));
@@ -813,6 +825,7 @@ async function loadNumbers() {
       '. Prices are assumed until Finance gives real ones.'),
     section('Outcomes', data.outcomes),
     section('Must stay at zero', data.zeros),
+    section('The app itself', data.app),
     section('Cost', data.costs),
     section('Reader health', data.reader,
       'Amber and red levels are starting guesses. Below 50 messages a number is not judged.'),
@@ -839,7 +852,7 @@ async function loadOverrides() {
     el('td', {}, when(o.stop_at)),
     el('td', {}, when(o.override_at)),
     el('td', {}, String(o.messages_after)),
-    el('td', {}, el('button', { type: 'button', class: 'link', onclick: () => select(o.conversation_id) }, 'Open chat')),
+    el('td', {}, el('button', { type: 'button', class: 'link', onclick: () => select(o.conversation_id) }, 'Open the chat')),
     el('td', {}, o.reviewed_at
       ? `Seen by ${o.reviewed_by}, ${when(o.reviewed_at)}`
       : el('button', {

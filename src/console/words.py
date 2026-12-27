@@ -27,6 +27,8 @@ DESK = {
     "action_not_allowed": "Brand does not allow it",
     "unclear": "Unclear",
     "no_reply": "No reply",
+    "bot_failed": "The bot failed",
+    "not_found": "Parcel not known",
 }
 REASON = {
     "CUSTOMER_NOT_REACHABLE": "Not reachable",
@@ -43,8 +45,13 @@ OP = {
     "rto": "Return",
     "opt_out": "Opt-out",
 }
-# 10 digits, maybe split 5 and 5, maybe with +91 or 0 in front. Pincodes (6 digits) are left alone.
-PHONE = re.compile(r"(?<!\d)(?:\+?91[\s-]?|0)?\d{5}[\s-]?\d{5}(?!\d)")
+_GAP = r"[\s.–-]{0,3}"  # people split a number in any way: 987 654 3210, 98-76-54-32-10, 98765 - 43210
+PHONE = re.compile(
+    rf"(?<!\d)(?:\+|00)?(?:91{_GAP})?[6-9६-९௬-௯](?:{_GAP}\d){{9}}(?!\d)"  # an Indian mobile starts with 6 to 9
+    rf"|(?<!\d)[0०௦]{_GAP}\d(?:{_GAP}\d){{9}}(?!\d)"  # with 0 in front, also a landline
+    rf"|\+\d(?:{_GAP}\d){{7,14}}(?!\d)"  # another country
+    r"|(?<!\d)\d{5}[\s-]?\d{5}(?!\d)"  # any other 10 digits. Pincodes, dates and prices are left alone
+)
 
 
 def person(owner: str) -> str:

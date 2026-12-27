@@ -7,18 +7,44 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from anyio import to_thread
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from core import context, log, settings
 from core.jobs import Runner
-from core.secrets import ensure_tenant
+from core.secrets import check_id_secret, ensure_tenant
 
 web = logging.getLogger("web")
 WEB_THREADS = 100
+BODY_MAX = 64 * 1024  # bytes. The longest message we accept, in any script, is about half of this
 WEB = Path(__file__).parent / "web"
 SHARED = {"call.js": "text/javascript", "look.css": "text/css"}  # for the customer's page and the console
+
+
+class BodyLimit:
+    """Refuses a request with a body over BODY_MAX before reading all of it."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        length = dict(scope["headers"]).get(b"content-length", b"0")
+        if len(length) > 9 or length.isdigit() and int(length) > BODY_MAX:
+            return await JSONResponse({"detail": "too large"}, 413)(scope, receive, send)
+        size = 0
+
+        async def counted() -> dict:  # a body sent in pieces does not say how long it will be
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > BODY_MAX:
+                raise HTTPException(413, "too large")
+            return message
+
+        await self.app(scope, counted, send)
 
 
 def create_app(ctx: context.Context | None = None) -> FastAPI:
@@ -31,6 +57,7 @@ def create_app(ctx: context.Context | None = None) -> FastAPI:
         ctx.db.open()
         ctx.db.apply_schema()
         with ctx.db.tx() as conn:
+            check_id_secret(conn, ctx.box, ctx.settings.tms_api_key, ctx.clock.now())
             ensure_tenant(conn, ctx.box, ctx.settings.tms_api_key, "live", poll=ctx.settings.poll_enabled)
         if ctx.settings.jobs_enabled:
             runner.start()
@@ -42,13 +69,14 @@ def create_app(ctx: context.Context | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await run_in_threadpool(start)
-        # A test hook may wait a minute for a free courier call. The console and /healthz must not wait with it
+        # Many requests wait for the courier system. The test hooks may only use some of these (chat/eval_routes.py)
         to_thread.current_default_thread_limiter().total_tokens = WEB_THREADS
         yield
         await run_in_threadpool(stop)
 
     app = FastAPI(title="NDR rescue", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.ctx = ctx
+    app.add_middleware(BodyLimit)
 
     @app.middleware("http")
     async def record(request: Request, call_next):
@@ -69,13 +97,8 @@ def create_app(ctx: context.Context | None = None) -> FastAPI:
         return response
 
     @app.get("/healthz")
-    def healthz() -> JSONResponse:
-        try:
-            with ctx.db.tx() as conn:
-                conn.execute("SELECT 1")
-            ok = True
-        except Exception:
-            ok = False
+    async def healthz() -> JSONResponse:
+        ok = await ctx.db.answers()
         body = {
             "ok": ok,
             "app_version": ctx.settings.app_version,

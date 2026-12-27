@@ -1,10 +1,12 @@
 """The conversation view, the handoff card, operator bookings and privacy."""
 
+import re
 from pathlib import Path
 
 import pytest
 
 from console.actions import _result_words
+from console.card import NEXT
 from core import handoffs
 from core.types import WriteResult
 
@@ -64,6 +66,16 @@ def test_the_card_says_why_what_is_done_and_what_is_not(desk, ctx, make_chat, wo
     assert desk.view(cid)["shipment"]["payment_mode"] == "COD"
     world.write(cid, "payment_mode")
     assert desk.view(cid)["shipment"]["payment_mode"] == "PREPAID_PENDING"  # not what the NDR first said
+
+
+def test_the_card_never_says_take_over_to_the_one_who_did(desk, ctx, make_chat):
+    for reason in NEXT:
+        cid = make_chat(ctx)
+        with ctx.db.tx() as conn:
+            handoffs.open(conn, cid, reason, ctx.clock.now())
+        assert desk.view(cid)["card"]["next"] == NEXT[reason]
+        desk.take(cid)
+        assert "take over" not in desk.view(cid)["card"]["next"].lower(), reason
 
 
 def test_the_card_warns_about_a_write_that_is_not_confirmed(desk, ctx, make_chat, world):
@@ -221,3 +233,11 @@ def test_a_maybe_stop_banner_in_a_chat_a_person_runs(desk, ctx, make_chat, world
     clock.advance(minutes=1)
     world.reading(cid, signals='{"stop_hint": true}')
     assert desk.view(cid)["chat"]["maybe_stop"]
+
+
+def test_every_file_the_pages_name_is_served_from_our_own_address(desk):
+    for page in ("app.html", "login.html"):
+        files = re.findall(r'<(?:link|script)[^>]*?(?:href|src)="([^"]+)"', (WEB / page).read_text())
+        assert "/ops/static/icon.svg" in files
+        for file in files:
+            assert file.startswith("/") and desk.web.get(file).status_code == 200, file

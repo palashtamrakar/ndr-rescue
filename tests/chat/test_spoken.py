@@ -1,5 +1,6 @@
 """Dates and number words. Today is Wednesday 23 December 2026 unless a test says otherwise."""
 
+import time
 from datetime import date
 
 import pytest
@@ -53,3 +54,19 @@ def test_a_second_line_is_not_the_second_of_january():
 )  # fmt: skip
 def test_number_words(said, number):
     assert option_number(said) == number
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["25" + " " * 3900 + "x", "25" + "\t" * 1900 + "x", "25" + "\u00a0" * 3900 + "x", "25 " * 1300, "2" * 4000,
+     "25" + " " * 490 + "x", "25 " * 160, "on the " * 70, "25 of " * 80, "दिसंबर " * 70],
+)  # fmt: skip
+def test_no_message_holds_up_the_app(said):
+    began = time.perf_counter()
+    with_weekdays(said, WED)
+    assert time.perf_counter() - began < 0.05
+
+
+def test_spaces_do_not_hide_a_date_and_a_very_long_message_stays():
+    assert with_weekdays("25" + " " * 300 + "december", WED) == "friday"
+    assert with_weekdays("25 december " + "x" * 500, WED).startswith("25 december")  # a person reads this one

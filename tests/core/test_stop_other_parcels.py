@@ -1,5 +1,7 @@
 """One person, several parcels: a STOP in one chat reaches the others."""
 
+import threading
+
 import pytest
 
 from core import conversations, messages
@@ -99,3 +101,36 @@ def test_a_stop_reaches_the_tms_for_every_parcel_even_after_a_crash(ctx, two):
     ctx.clock.advance(minutes=2)
     runner.run_due()
     assert {w[0] for w in ctx.courier.writes} == {conv(ctx, a)["awb"], conv(ctx, b)["awb"]}
+
+
+@pytest.mark.parametrize("way", ["stop", "override"])
+def test_two_stops_at_the_same_moment(make_ctx, make_chat, way):
+    """One person, two parcels. Each STOP closes both chats, so both must lock them in the same order."""
+    ctx, errors = make_ctx(real=("chat",)), []
+    if way == "override":
+        with ctx.db.tx() as conn:
+            conversations.allow_override(conn, True, "human:Ritu", ctx.clock.now())
+    for n in range(20):
+        pair = [make_chat(ctx, phone=f"00001{n:05}") for _ in range(2)]
+        if way == "override":
+            for cid in pair:
+                with ctx.db.tx() as conn:
+                    conversations.change_owner(conn, cid, ME, 0, ctx.clock.now())
+                request(ctx, cid)
+        gate = threading.Barrier(2)
+
+        def go(cid, gate=gate):
+            gate.wait()
+            try:
+                if way == "stop":
+                    ctx.chat.handle_customer_message(cid, "stop")
+                else:
+                    ctx.chat.override_stop(cid, ME)
+            except Exception as e:
+                errors.append(type(e).__name__)
+
+        threads = [threading.Thread(target=go, args=(cid,)) for cid in pair]
+        [t.start() for t in threads], [t.join() for t in threads]
+        if way == "stop":
+            assert all(conv(ctx, cid)["suppressed"] for cid in pair)
+    assert errors == []

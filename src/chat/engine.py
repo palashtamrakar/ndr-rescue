@@ -1,20 +1,18 @@
 """Decides the next state, the reply and at most one action. No input or output, so every row of the table in
 docs/system-design.md, section 8, can be tested without a database. Row numbers below are the ones in that table."""
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
-from chat import questions
+from chat import house, questions
 from chat.questions import ANOTHER_TIME, PARTS, YES_NO, Starts
 from core import dates
 from core.clock import IST
 from core.types import ACT_TO_OP, SLOTS, PincodeResult, Question, QuestionOption, Reading, WriteResult
 
-BARE_NUMBER = re.compile(r"\d+[a-z]?(?:[/-]\d+[a-z]?)?", re.I)
 REQUESTS = ("request_slot", "fix_address", "pay_online", "refuse_delivery")
 BOT_MAY_RESUME = ("no_reply", "unclear", "fixed_no_slot")  # desk reasons where the bot still answers
 # Here it still takes a clear new request, and is silent otherwise. "asked_human" would need the client's yes.
@@ -61,6 +59,7 @@ class Heard:
     seq: int
     today: date  # the Indian date when the message arrived: "tomorrow" is counted from here
     not_ordered: bool = False
+    unit: str | None = None  # house, flat or plot, if the customer named just one of them
 
 
 @dataclass(frozen=True, slots=True)
@@ -367,10 +366,15 @@ def _limit(v: View) -> dict:
 def _address(v: View, e: Heard, acts: list[str]) -> Decision:
     given, before = e.reading["address"] or {}, v.draft.get("address", {})
     known = before | {k: given[k] for k in PARTS if given.get(k)}
-    if before.get("line1") and BARE_NUMBER.fullmatch(known["line1"]):  # "the number is 14": keep the street
-        known["line1"] = re.sub(
-            r"\d+[a-z]?\b(?:[/-]\d+[a-z]?\b)?", known["line1"], before["line1"], count=1, flags=re.I
-        )
+    old, number = before.get("line1") or before.get("old"), house.only_number(given.get("line1"))
+    line = house.swap(old, number, e.unit) if old and number else known.get("line1")
+    unclear = bool(old and number and not line)
+    if unclear and v.unsure_count:
+        return _unclear(v)
+    if unclear:  # "the number is 14", but which one? Ask for the whole line, and never lose the street
+        known = _without(known, "line1") | {"old": old}
+    elif line:
+        known = _without(known, "old") | {"line1": line}
     say = ()
     if given.get("rejected"):
         known.pop("pincode", None)
@@ -379,7 +383,7 @@ def _address(v: View, e: Heard, acts: list[str]) -> Decision:
     missing = tuple(k for k in PARTS if not known.get(k))
     if missing:
         d = _ask(v, "COLLECTING", Question("address", missing=missing), *say)
-        return replace(d, taken="asked_again") if say else d
+        return replace(d, unsure_count=int(unclear), taken="asked_again") if say or unclear else d
     return _d(v, "COLLECTING", question=v.question, action=CheckPincode(known["pincode"]))
 
 

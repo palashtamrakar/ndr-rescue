@@ -25,6 +25,9 @@ body.desk { display: flex; flex-direction: column; height: 100vh; height: 100dvh
 .top .who { overflow: hidden; margin-left: auto; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
 .top form button { white-space: nowrap; }
 .count-badge { display: inline-block; min-width: 18px; border-radius: 9px; padding: 0 5px; background: var(--red); color: #fff; font-size: 12px; }
+.trouble { flex: none; background: var(--amber-bg); color: var(--amber); padding: 7px 12px; }
+.trouble p { margin: 0; }
+.trouble button { text-align: left; }
 .override-alert { flex: none; border: 0; border-radius: 0; background: var(--red); color: #fff; padding: 7px 12px; text-align: left; font-weight: 600; }
 
 .panes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(290px, 350px) minmax(400px, 1fr) minmax(310px, 380px); }
@@ -128,7 +131,7 @@ dl.block { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin
 .timeline .meta { display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--ink-2); font-size: 12px; }
 
 /* STOP pop-up: over the case panel, so the chat stays readable */
-.popup { position: fixed; top: 84px; right: 16px; z-index: 10; width: min(390px, calc(100vw - 32px)); background: var(--surface); border: 2px solid var(--red); border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, .28); padding: 14px 16px; }
+.popup { position: fixed; top: 84px; right: 10px; z-index: 10; width: min(360px, calc(100vw - 20px)); background: var(--surface); border: 2px solid var(--red); border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, .28); padding: 14px 16px; }
 .popup-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; color: var(--ink-2); font-size: 13px; }
 .popup-count { font-size: 30px; font-weight: 700; color: var(--red); line-height: 1; font-variant-numeric: tabular-nums; }
 .popup h2 { color: var(--red); font-size: 18px; }
@@ -152,6 +155,7 @@ dl.block { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin
 .bar { display: block; height: 5px; margin: 3px 0 4px; background: var(--sunk); }
 .bar i { display: block; height: 100%; background: var(--ink); }
 .wide { overflow-x: auto; }
+.wide th, .wide td { white-space: nowrap; }
 table { border-collapse: collapse; background: var(--surface); }
 th, td { border: 1px solid var(--line); padding: 6px 12px; text-align: left; vertical-align: top; font-variant-numeric: tabular-nums; }
 th { font-size: 13px; color: var(--ink-2); }
@@ -166,9 +170,9 @@ tr.unseen { background: var(--red-bg); }
 .switch p { margin: 0 0 8px; }
 .switch button + p { margin: 8px 0 0; }
 
-/* Above the reply box, so it never hides what somebody is writing */
-.toast { position: fixed; bottom: 132px; left: 50%; transform: translateX(-50%); z-index: 20; width: max-content; max-width: min(560px, calc(100vw - 32px)); background: var(--ink); color: #fff; border-radius: 8px; padding: 9px 14px; }
-.toast.bad { background: var(--red); }
+/* On the header, where it hides no message and no button of the chat */
+.toast { position: fixed; top: 5px; left: 50%; transform: translateX(-50%); z-index: 20; width: max-content; max-width: min(560px, calc(100vw - 32px)); background: var(--ink); color: #fff; border-radius: 8px; padding: 9px 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, .22); }
+.toast.bad { background: var(--surface); color: var(--red); border: 2px solid var(--red); padding: 7px 14px; font-weight: 600; } /* light, so it stands off the red override bar */
 
 /* Audio calls: bottom right, clear of the STOP pop-up */
 .calls { position: fixed; right: 16px; bottom: 16px; z-index: 9; width: min(350px, calc(100vw - 32px)); display: grid; gap: 8px; }
@@ -180,29 +184,35 @@ tr.unseen { background: var(--red-bg); }
 .call .actions { display: flex; gap: 6px; margin-top: 9px; }
 body:has(#calls:not([hidden])) .tab { padding-bottom: 280px; } /* so the booking form can be scrolled clear of it */
 
+@media (min-width: 1100px) { .toast { left: calc(50% + 130px); } } /* right of the page names */
+
 /* A tablet or a small laptop: the list stays, and the chat and its case take turns beside it */
 @media (max-width: 1099px) {
   .panes { grid-template-columns: minmax(270px, 330px) minmax(0, 1fr); }
   .panes[data-pane="case"] .chat-pane, .panes:not([data-pane="case"]) .side-pane { display: none; }
-  .ways { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 6px; }
+  .chat-head { position: relative; }
+  .ways { position: absolute; top: 9px; right: 14px; }
+  .ways + .line { padding-right: 150px; }
   .back.case, #side-back { display: block; color: var(--accent); font-weight: 600; }
   #side-back { flex: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 10px 14px; text-align: left; }
 }
 /* A phone: one part at a time */
 @media (max-width: 719px) {
   .top { flex-wrap: wrap; }
-  .top nav { order: 1; flex-basis: 100%; overflow-x: auto; }
+  .top nav { order: 1; flex-basis: 100%; overflow-x: auto; scrollbar-width: none; }
   .panes { grid-template-columns: minmax(0, 1fr); }
   .panes[data-pane="list"] .chat-pane, .panes:not([data-pane="list"]) .list-pane { display: none; }
   .list-pane, .side-pane { border: 0; }
-  .ways { justify-content: space-between; }
+  .ways { position: static; display: flex; justify-content: space-between; margin-bottom: 6px; }
+  .ways + .line { padding: 0; }
+  .composer textarea { height: 66px; }
   .back { display: block; color: var(--accent); font-weight: 600; }
   .msg { max-width: 88%; }
   .chat-head, .composer, .messages { padding-inline: 12px; }
   .page { padding-inline: 12px; }
   .figure { grid-template-columns: minmax(0, 1fr); }
   .figure h3, .figure > .note { padding-top: 0; }
-  .popup { top: auto; right: 16px; bottom: 16px; }
+  .popup { top: 54px; } /* the STOP itself is at the bottom of the chat, and must stay in view */
 }
 /* A finger needs more room than a mouse, and an iPhone zooms in on a box with small text */
 @media (pointer: coarse) {

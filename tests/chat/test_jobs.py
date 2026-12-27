@@ -122,13 +122,14 @@ def test_others_are_read_first(chat, ctx, clock, kw):
     assert booked.sent() == [] and booked.row["phase"] == "BOOKED"
 
 
-def test_a_shipment_the_tms_does_not_know_is_skipped(chat, ctx, monkeypatch):
+def test_a_shipment_the_tms_does_not_know_goes_to_the_desk(chat, ctx, monkeypatch):
     def gone(*args, **kw):
         raise NotFound("awb")
 
     monkeypatch.setattr(ctx.courier, "get_shipment", gone)
     c = chat(start=False, attempt_no=2)
     assert c.wait() == 1 and c.sent() == [] and c.wait(days=1) == 0
+    assert (c.row["phase"], c.row["desk_reason"]) == ("NEEDS_DESK", "not_found")
 
 
 def test_a_customer_who_writes_first_is_answered_and_gets_no_opener(chat):

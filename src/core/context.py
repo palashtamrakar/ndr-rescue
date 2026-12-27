@@ -38,7 +38,10 @@ class Context:
 
 def build(settings: Settings, db: Database | None = None, clock: Clock | None = None) -> Context:
     ctx = Context(
-        settings, db or Database(settings.database_url), clock or Clock(), Secrets(settings.app_secret)
+        settings,
+        db or Database(settings.database_url),
+        clock or Clock(),
+        Secrets(settings.app_secret, settings.id_secret),
     )
     for part, module in MODULES.items():
         name = f"fakes.{part}" if part in settings.fakes else module

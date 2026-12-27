@@ -72,7 +72,11 @@ def timeline(ctx: Context, conversation_id: UUID) -> dict:
                 "kind": e["kind"],
                 "title": EVENT.get(e["kind"], e["kind"]),
                 "by": words.person(e["actor"]) if e["actor"] else None,
-                "detail": ", ".join(f"{k} {v}" for k, v in sorted(e["detail"].items()) if v is not None),
+                "detail": ", ".join(
+                    f"{k} {words.OP.get(v, v) if k == 'op' else v}"
+                    for k, v in sorted(e["detail"].items())
+                    if v is not None
+                ),
             },
         )
         for e in events

@@ -1,7 +1,9 @@
 """Finding new failed deliveries, and the webhook that only wakes the poller."""
 
+from dataclasses import replace
 from datetime import timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from core.app import create_app
@@ -152,3 +154,59 @@ def test_a_known_ndr_is_not_changed_by_the_feed(world):
     world.tms.tenant().by_awb["DLVK1"]["_open"] = True
     poll(world, minutes=11)
     assert world.row("conversation")["phase"] == "BOOKED" and len(world.rows("ndr_event")) == 1
+
+
+def test_the_last_look_that_worked_is_saved(world, clock):
+    world.tms.add("DLVPOLL")
+    world.courier.start()
+    began = clock.now()
+    seen = lambda: world.row("note", name="last_poll")["at"]
+    assert seen() == began  # it counts from the start, so a first look that never works shows up too
+    poll(world, seconds=5)
+    assert seen() == began + timedelta(seconds=5)
+    world.tms.fail("error_before", on="any", times=None)
+    poll(world, minutes=2)
+    assert seen() == began + timedelta(seconds=5)
+
+
+def test_a_key_that_was_first_used_by_a_tester_can_become_ours(world):
+    key, box = world.ctx.settings.tms_api_key, world.ctx.box
+    with world.ctx.db.tx() as conn:
+        ensure_tenant(conn, box, key, "eval")
+    world.tms.add("DLVPMODE")
+    world.courier.start()
+    poll(world)
+    assert len(world.rows("conversation", awb="DLVPMODE")) == 1
+    with world.ctx.db.tx() as conn:
+        ensure_tenant(conn, box, key, "eval")  # a tester uses it again: it stays ours
+    assert world.row("tenant")["mode"] == "live"
+
+
+def test_the_app_does_not_start_if_it_could_not_poll(world, monkeypatch):
+    with world.ctx.db.tx() as conn:
+        ref = ensure_tenant(conn, world.ctx.box, "another key", "eval")
+    monkeypatch.setattr("courier.poller.ensure_tenant", lambda *args, **kw: ref)
+    with pytest.raises(RuntimeError, match="POLL_ENABLED"):
+        world.courier.start()
+
+
+def test_a_new_key_of_ours_does_not_start_the_same_chats_again(world, caplog):
+    world.tms.add("DLVPKEY")
+    world.courier.start()
+    poll(world)
+    assert "TMS_API_KEY" not in caplog.text
+    world.tms.add("DLVPKEY", key="our-new-key")  # the same open failed delivery, seen with the new key
+    world.ctx.settings = replace(world.ctx.settings, tms_api_key="our-new-key")
+    world.courier.start()
+    assert (
+        "TMS_API_KEY is new for this database" in caplog.text
+    )  # or a new sandbox key would seem to do nothing
+    world.tms.log.clear()
+    poll(world, seconds=5)
+    assert len(world.rows("conversation", awb="DLVPKEY")) == 1
+    for key in ("test-tms-key", "our-new-key"):
+        world.tms.add("DLVPNEXT", key=key)
+    poll(world, minutes=11)
+    (new,) = world.rows("conversation", awb="DLVPNEXT")
+    assert new["tenant_ref"] == world.ctx.box.tenant_ref("our-new-key")
+    assert {c["key"] for c in world.tms.log} == {"our-new-key"}  # the old one may be switched off any time

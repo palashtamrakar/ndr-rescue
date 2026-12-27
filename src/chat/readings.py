@@ -1,4 +1,4 @@
-"""One `message_reading` row per customer message, with no text: final approach.md, section 11."""
+"""One `message_reading` row per customer message, with no text: docs/reader.md."""
 
 import re
 from datetime import datetime
@@ -7,6 +7,7 @@ from uuid import UUID
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
+from core import jobs
 from core.types import Asked, Reading
 
 CHECK_ALL_BOOKINGS_UNTIL = 234
@@ -48,10 +49,46 @@ def save(
     )
 
 
+# ---- Every message gets its answer once, also if the app stops half way
+def expect(conn: Connection, conversation_id: UUID, by: datetime) -> None:
+    """Saved together with a message: if it has no answer `by` then, the job `finish_message` gives it one. A job
+    that is waiting already stays as it is, or a busy chat would put an older message off for ever."""
+    if not conn.execute(
+        "SELECT 1 FROM job WHERE conversation_id = %s AND kind = 'finish_message' AND state = 'waiting'",
+        (conversation_id,),
+    ).fetchone():
+        jobs.schedule(conn, "finish_message", by, conversation_id, priority=1)
+
+
 def finish(conn: Connection, message_id: UUID, action_taken: str) -> None:
-    conn.execute(
-        "UPDATE message_reading SET action_taken = %s WHERE message_id = %s", (action_taken, message_id)
+    """The message has its answer. Saved in the same transaction as that answer. Only the first call counts."""
+    row = conn.execute(
+        """UPDATE message_reading SET action_taken = %s WHERE message_id = %s AND action_taken IS NULL
+           RETURNING conversation_id""",
+        (action_taken, message_id),
+    ).fetchone()
+    if row and not unfinished(conn, row["conversation_id"]):
+        jobs.cancel(conn, row["conversation_id"], ("finish_message",))
+
+
+def finished(conn: Connection, message_id: UUID) -> bool:
+    return (
+        conn.execute(
+            "SELECT 1 FROM message_reading WHERE message_id = %s AND action_taken IS NOT NULL", (message_id,)
+        ).fetchone()
+        is not None
     )
+
+
+def unfinished(conn: Connection, conversation_id: UUID) -> list[dict]:
+    """The customer's messages that have no answer yet, oldest first. `passed`: a later one has."""
+    return conn.execute(
+        """SELECT m.*, EXISTS (SELECT 1 FROM message n JOIN message_reading d ON d.message_id = n.id
+             WHERE n.conversation_id = m.conversation_id AND n.seq > m.seq AND d.action_taken IS NOT NULL) AS passed
+           FROM message m LEFT JOIN message_reading r ON r.message_id = m.id
+           WHERE m.conversation_id = %s AND m.sender = 'customer' AND r.action_taken IS NULL ORDER BY m.seq""",
+        (conversation_id,),
+    ).fetchall()
 
 
 def sample(conn: Connection, text: str, asked: Asked | None, r: Reading) -> tuple[str, float]:

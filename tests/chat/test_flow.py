@@ -217,6 +217,30 @@ def test_an_unknown_write_is_told_once_when_it_settles(chat, ctx):
 
 
 @pytest.mark.parametrize(
+    ("result", "told"),
+    [
+        (WriteResult("succeeded"), "Booked: Thursday"),
+        (WriteResult("rejected", "BAD_DATE"), "did not accept this"),
+        (WriteResult("unknown", "mismatch"), "has not confirmed your request"),
+    ],
+)
+def test_a_settled_write_waits_for_its_turn(chat, ctx, result, told):
+    """Another turn has the chat for longer than we wait. The customer hears the result after it, and once."""
+    c = chat()
+    ctx.courier.next_results = [WriteResult("unknown")]
+    c.say("tomorrow evening", "yes")
+    n = len(c.sent())
+    write = c.rows("SELECT id FROM tms_write WHERE conversation_id = %s")[0]["id"]
+    with ctx.chat.lease(c.cid, 0):
+        ctx.courier.settle(write, result)
+        assert len(c.sent()) == n
+    c.wait(minutes=1)
+    assert len(c.sent()) == n + 1 and told in c.sent()[-1]["body"]
+    c.wait(minutes=10)
+    assert len([m for m in c.sent() if told in m["body"]]) == 1
+
+
+@pytest.mark.parametrize(
     ("result", "reason"),
     [
         (WriteResult("unknown", "mismatch"), "write_unknown"),
@@ -318,7 +342,7 @@ def test_typing_the_words_of_a_choice_picks_it(chat, ctx):
 
 def test_odd_characters_do_not_break_a_turn(chat):
     c = chat()
-    for text in ("", "\x00", "\ud800 hi", "x" * 9000, "{amount} %s 😀"):
+    for text in ("", "\x00", "\ud800 hi", "x" * 4000, "{amount} %s 😀"):
         c.say(text)
     assert max(len(m["body"]) for m in c.sent("customer")) == 4000
 

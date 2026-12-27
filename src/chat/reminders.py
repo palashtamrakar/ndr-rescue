@@ -43,8 +43,14 @@ def first_contact(chat, cid: UUID) -> datetime | None:
         except CourierDown:
             return now + timedelta(minutes=1)
         except NotFound as e:
-            log.warning("first contact skipped: the courier system does not know this %s", *e.args[:1])
-            return now + timedelta(minutes=30) if e.args[:1] == ("key",) else None
+            log.warning("no first contact: the courier system does not know this %s", *e.args[:1])
+            if e.args[:1] == ("key",):
+                return now + timedelta(minutes=30)
+            with ctx.db.tx() as conn:
+                conv = conversations.lock(conn, cid)
+                if conv["phase"] == "NEW" and conv["owner"] == "bot":
+                    handoffs.open(conn, cid, "not_found", now)
+            return None
         with ctx.db.tx() as conn:
             save_shipment(conn, cid, ship, now)
     chat.start(cid)
@@ -158,7 +164,7 @@ def resume(chat, cid: UUID) -> None:
         ship = None  # go on with what we knew
     now = ctx.clock.now()
     with ctx.db.tx() as conn:
-        conv = conversations.lock(conn, cid)
+        conv = conversations.lock(conn, cid, person=bool(ship and ship.opted_out))
         if conv["suppressed"]:
             return
         if ship:

@@ -1,28 +1,62 @@
+import re
 from datetime import timedelta
+from pathlib import Path
 from uuid import UUID
 
 import pytest
 from conftest import Desk, nowhere
 
 from console import labels, purge
-from core.types import WriteResult
+from core import conversations
+from core.secrets import ensure_tenant
+from core.types import ACTS, Ndr, WriteResult
 
 
-def test_what_gets_checked():
-    row = {
-        "sample_prob": None,
-        "status": "ok",
-        "body": "ok",
-        "booking": False,
-        "rules_act": "x",
-        "clf_act": "x",
-    }
-    chance = lambda booked=0, **kw: labels.chance({**row, **kw}, booked)
-    assert chance() == 0.1
-    assert chance(status="stop") == chance(status="pause") == chance(body="please STOP it") == 1
-    assert chance(booking=True) == 1 and chance(234, booking=True) == 0.2
-    assert chance(status="unsure") == chance(rules_act=None) == 0.25
-    assert chance(status="pause", sample_prob=0.5) == 0.5
+def check(world, message_id):
+    world.sql(
+        "UPDATE message_reading SET label_at = now(), label_act = 'deny' WHERE message_id = %s", message_id
+    )
+
+
+def many(world, cid, n, **fields):
+    """n more messages, all newer than the ones before."""
+    row = {"status": "ok", "acts": ["off_topic"], "sample_prob": 1e-9, **fields}
+    names, marks = ", ".join(row), ", ".join(["%s"] * len(row))
+    world.sql(
+        f"""WITH m AS (INSERT INTO message (id, conversation_id, seq, sender, body, created_at)
+              SELECT gen_random_uuid(), %s, 1000 + n, 'customer', 'ok', %s FROM generate_series(1, %s) n
+              RETURNING id, conversation_id, created_at)
+            INSERT INTO message_reading (message_id, conversation_id, created_at, {names})
+              SELECT id, conversation_id, created_at, {marks} FROM m""",
+        cid, world.ctx.clock.now() + timedelta(seconds=1), n, *row.values(),
+    )  # fmt: skip
+
+
+def test_a_stop_is_never_pushed_off_the_list(desk, ctx, make_chat, world):
+    """600 newer messages that nobody has to check do not hide it, and it comes before those drawn by chance."""
+    cid = make_chat(ctx)
+    stop = world.reading(cid, status="stop", acts=[], text="stop", sample_prob=1.0)
+    many(world, cid, 600)
+    queue = desk.get("/readings").json()
+    assert [r["message_id"] for r in queue["readings"]] == [stop] and queue["waiting"] == 1
+    world.sql("UPDATE message_reading SET sample_prob = 0.999999 WHERE status = 'ok'")
+    queue = desk.get("/readings").json()
+    assert (
+        queue["readings"][0]["message_id"] == stop and queue["waiting"] > 590 and len(queue["readings"]) == 20
+    )
+
+
+def test_a_message_without_a_saved_chance_is_checked(desk, ctx, make_chat, world):
+    world.reading(make_chat(ctx), sample_prob=None)
+    assert desk.get("/readings").json()["waiting"] == 1
+
+
+def test_the_draw_is_fair_and_does_not_change(desk, ctx, make_chat, world):
+    many(world, make_chat(ctx), 2000, sample_prob=0.25)
+    first = desk.get("/readings").json()
+    assert 400 < first["waiting"] < 600 and desk.get("/readings").json() == first
+    check(world, first["readings"][0]["message_id"])
+    assert desk.get("/readings").json()["waiting"] == first["waiting"] - 1
 
 
 def test_checking_a_reading(desk, ctx, make_chat, world, clock):
@@ -51,10 +85,9 @@ def test_checking_a_reading(desk, ctx, make_chat, world, clock):
     assert desk.post(f"/readings/{nowhere()}/label", {"act": "deny"}).status_code == 404
 
 
-def test_a_flag_puts_a_message_on_the_list(desk, ctx, make_chat, world, monkeypatch):
-    monkeypatch.setattr(labels, "_picked", lambda *_: False)  # nothing is drawn by chance
+def test_a_flag_puts_a_message_on_the_list(desk, ctx, make_chat, world):
     cid = make_chat(ctx)
-    message = world.reading(cid)
+    message = world.reading(cid, sample_prob=1e-9)  # not drawn by chance
     ctx.chat.start(cid)  # the bot's reply, message 2
     assert desk.get("/readings").json()["waiting"] == 0
     assert desk.post(f"/conversations/{cid}/flag", {"seq": 2}).status_code == 200
@@ -118,6 +151,29 @@ def test_a_wrong_setting_deletes_nothing(make_ctx, make_chat, world, clock):
     assert world.conv(cid)
 
 
+def test_old_keys_of_testers_go_but_never_one_in_use(ctx, world, make_chat, clock):
+    with ctx.db.tx() as conn:
+        for key, mode, days in (
+            ("left over", "eval", 999),
+            ("new", "eval", 1),
+            ("used", "eval", 999),
+            ("ours", "live", 999),
+        ):
+            ref = ensure_tenant(conn, ctx.box, key, mode)
+            conn.execute(
+                "UPDATE tenant SET created_at = %s WHERE ref = %s", (clock.now() - timedelta(days=days), ref)
+            )
+            if key == "used":
+                ndr = Ndr("NDRKEY", "AWBKEY", "ADDRESS_ISSUE", clock.now())
+                conversations.create_for_ndr(
+                    conn, ctx.box, ndr, ref, "eval", "eval", clock.now(), contact=False
+                )
+    purge.purge(ctx)
+    with ctx.db.tx() as conn:
+        kept = {ctx.box.decrypt(r["key_encrypted"]) for r in conn.execute("SELECT key_encrypted FROM tenant")}
+    assert kept == {"new", "used", "ours"}
+
+
 def test_the_purge_job_is_scheduled_once_and_runs_daily(app, ctx, world, clock):
     jobs = lambda: world.sql("SELECT state, run_at FROM job WHERE kind = 'purge'")
     assert [j["state"] for j in jobs()] == ["waiting"]  # made when the app started
@@ -127,3 +183,10 @@ def test_the_purge_job_is_scheduled_once_and_runs_daily(app, ctx, world, clock):
     assert world.runner.run_due() == 1
     (job,) = jobs()
     assert job["state"] == "waiting" and job["run_at"] == clock.now() + timedelta(days=1)
+
+
+def test_the_page_has_plain_words_for_every_request_and_day():
+    script = (Path(labels.__file__).parent / "web" / "app.js").read_text()
+    for name, codes in (("ACT", (*ACTS, "unsure")), ("DAY", labels.DAYS)):
+        words = re.search(rf"const {name} = \{{(.*?)\n\}};", script, re.S)[1]
+        assert set(re.findall(r"(\w+): '", words)) == set(codes)

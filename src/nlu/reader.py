@@ -29,9 +29,16 @@ from .rules import checks as rules
 log = logging.getLogger("nlu")
 
 MAX_CHARS = 500  # longer messages go to a person, so a "stop" at the end is not lost
-RULES_VERSION = hashlib.sha256(
-    b"".join((Path(__file__).parent / "rules" / f).read_bytes() for f in ("base.py", "checks.py"))
-).hexdigest()[:8]
+
+
+def rules_version(folder: Path) -> str:
+    """Changes with every file here, because each of them can change how a message is read. The classifier has its
+    own version."""
+    files = sorted(folder.rglob("*.py"), key=lambda f: f.relative_to(folder).as_posix())
+    return hashlib.sha256(b"".join(f.read_bytes() for f in files)).hexdigest()[:8]
+
+
+RULES_VERSION = rules_version(Path(__file__).parent)
 
 HARMLESS = {  # a wrong answer to these changes no booking
     "off_topic",
@@ -247,6 +254,22 @@ def _wants(m) -> bool | None:
     return None if m.has("NOWANT", "NOTNEEDTA", "CANCEL", "RETURN", "REFUSEW") else True
 
 
+def _yes_to_return(m, text: str) -> bool:
+    """May this be a yes to "Shall I return it?" A return cannot be undone, so a question about it, a wish to have
+    the parcel ("I will take it", "send it to me") or "cancel the return" is not one."""
+    text = text.replace("’", "'")
+    if "?" in text or rules.RETURNQ.search(text) or rules.UNDORETURN.search(text) or rules.DENIED.search(text):
+        return False
+    if m.has("WHY", "WHAT", "WHO", "WHEN", "WHERE", "HOWMUCH", "CHARGE", "NEG", "DONT"):
+        return False
+    if not m.has("RETURN") and (m.has("TAKE") or m.has("SEND") and rules.TOME.search(text)):
+        return False
+    if m.has("TAKE") and any(k.w in SELF for k in m.toks):  # "wapas main le lunga"
+        return False
+    # In Hindi and Tamil "don't want" is also a no to the return itself.
+    return not m.has("NOWANT") or m.has("RETURN", "PARCEL", "ORDER")
+
+
 def _ok(act: str, why: str, **more) -> dict:
     return dict(status="ok", acts=[act], why=why, **more)
 
@@ -360,11 +383,14 @@ class Reader:
                     and not MUMBLE.search(text)
                     and not any(x.isdigit() for x in text)
                     and not m.has("WHO", "WHAT", "WHY", "WHEN", "WHERE", "HOWMUCH")
-                    and not m.has("NEG", "DONT", "NOWANT", "WRONG", "CHANGE", "LATE", "STATUS")
+                    and not m.has("NEG", "DONT", "NOWANT", "WRONG", "CHANGE", "LATE", "STATUS", "AFTER", "BEFORE")
                     and not any(c2[:2] in ("D_", "S_") for c2 in m.all)
                 )
             ):
                 out = _unsure("not_a_clear_yes")
+        returning = kind == "confirm" and asked.get("pending", {}).get("act") == "refuse_delivery"
+        if out["acts"] == ["confirm"] and returning and not _yes_to_return(m, text):
+            out = _unsure("keep_or_return")
         if "opt_out" not in (p["act"], c[0]):
             out = everyday.second_look(clean, m, out, asked, _wants(m)) or out
         signals = {
@@ -498,7 +524,8 @@ class Reader:
                 ds = (None, "morning" if 9 <= h[0] < 12 else "evening" if 5 <= h[0] < 9 else "afternoon")
         if kind == "confirm":
             if pend.get("act") == "refuse_delivery":
-                if rules.NOTCANCEL.search(text.replace("’", "'")):
+                denied = text.replace("’", "'")
+                if rules.NOTCANCEL.search(denied) or rules.DENIED.search(denied):
                     return None if p["day"] else _ok("deny", "keep_the_parcel")
                 w = _wants(m)
                 if (
@@ -525,6 +552,9 @@ class Reader:
                     and ds[0] in (None, pend.get("day"))
                     and ds[1] in (None, pend.get("slot"))
                 ):
+                    # The courier stores a day and a slot, no hour: "yes, but after 8 pm" would lose the condition.
+                    if m.has("AFTER", "BEFORE", "OCLOCK") or any(k.n is not None for k in m.toks):
+                        return _unsure("yes_with_condition")
                     return _ok("confirm", "yes_same_time")
                 return _ok(
                     "request_slot",
@@ -632,7 +662,11 @@ class Reader:
                 # one reply, then silence until a person checks
                 return _ok(a, "agree_with_stop_hint", stop_hint=True)
             return dict(status="pause", acts=[], why="stop_hint")
-        if "refuse_delivery" in (a, b) and _wants(m) is not False and not rules.NOTCANCEL.search(text):
+        if "refuse_delivery" in (a, b) and rules.UNDORETURN.search(text):
+            return _unsure("cancel_what")
+        denied = rules.DENIED.search(text) or rules.NOTTHATDAY.search(text)
+        wants = _wants(m) is not False and not rules.NOTCANCEL.search(text)
+        if "refuse_delivery" in (a, b) and (denied or wants):
             return dict(status="unsure", acts=[], maybe=["request_slot"], why="may_want_parcel")
         firm = {r["act"] for r, q in sides if r["act"] == q[0]} & set(REQUESTS)
         hint = {r["act"] for r, q in sides if r["act"] != q[0]} & set(REQUESTS)

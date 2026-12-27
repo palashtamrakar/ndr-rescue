@@ -19,7 +19,7 @@ Phase = Literal[
 ]  # fmt: skip
 DeskReason = Literal[
     "stop_check", "write_unknown", "write_rejected", "fixed_no_slot", "asked_human",
-    "change_after_booking", "action_not_allowed", "unclear", "no_reply",
+    "change_after_booking", "action_not_allowed", "unclear", "no_reply", "bot_failed", "not_found",
 ]  # fmt: skip
 Act = Literal[
     "confirm", "deny", "request_slot", "fix_address", "pay_online", "refuse_delivery",
@@ -50,7 +50,7 @@ EVENT_KINDS = {
 }  # fmt: skip
 
 
-# ---- The reader (final approach.md, sections 4 and 5). Plain dictionaries.
+# ---- The reader (docs/reader.md). Plain dictionaries.
 class Asked(TypedDict, total=False):
     kind: Literal["choice", "slot", "day", "confirm", "address"]
     options: list[dict]  # choice: 1 to 9 items with act, optional day and slot

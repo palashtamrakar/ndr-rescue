@@ -2,10 +2,12 @@
 
 import io
 import logging
+import threading
 
 import pytest
 from fastapi.testclient import TestClient
 
+from chat.eval_routes import HOOK_PLACES
 from core import conversations, log
 from core.app import create_app
 from core.types import CourierDown, Ndr, NotFound, WriteResult
@@ -70,8 +72,54 @@ def test_errors(web, ctx, parcel, monkeypatch, error, status):
     assert r.status_code == status and KEY not in r.text
     with ctx.db.tx() as conn:
         assert conn.execute("SELECT 1 FROM conversation").fetchone() is None
-        kept = conn.execute("SELECT 1 FROM tenant WHERE mode = 'eval'").fetchone()
-    assert (kept is None) == (status == 401)
+        assert conn.execute("SELECT 1 FROM tenant WHERE mode = 'eval'").fetchone() is None  # the key is gone
+
+
+def test_a_failed_start_does_not_take_the_key_from_another_one(web, ctx, parcel, monkeypatch):
+    """Two starts at once with one key: the first fails while the second still needs the saved key."""
+    real, reading, failed = ctx.courier.get_ndr, threading.Event(), threading.Event()
+
+    def get_ndr(ref, awb, deadline):
+        if awb == "AWB9":
+            reading.set()
+            assert failed.wait(5)
+            return real(ref, awb, deadline)
+        assert reading.wait(5)
+        raise CourierDown("x")
+
+    monkeypatch.setattr(ctx.courier, "get_ndr", get_ndr)
+    codes = []
+    good = threading.Thread(target=lambda: codes.append(begin(web).status_code))
+    good.start()
+    assert begin(web, "AWB8").status_code == 503
+    failed.set()
+    good.join()
+    assert codes == [200]
+
+
+def test_the_test_hooks_have_their_own_places(web, ctx, parcel, monkeypatch):
+    """Testers who wait for the courier system never keep others out. Above the limit they are told to wait, but
+    a STOP gets through."""
+    cid = begin(web).json()["conversation_id"]
+    waiting, go, codes = threading.Semaphore(0), threading.Event(), []
+
+    def slow(*args):
+        waiting.release()
+        assert go.wait(10)
+        raise CourierDown("x")
+
+    monkeypatch.setattr(ctx.courier, "get_ndr", slow)
+    crowd = [
+        threading.Thread(target=lambda: codes.append(begin(web).status_code)) for _ in range(HOOK_PLACES)
+    ]
+    [t.start() for t in crowd], [waiting.acquire(timeout=10) for _ in crowd]
+    r = begin(web)
+    assert r.status_code == 503 and r.headers["retry-after"] and "busy" in r.json()["detail"]
+    assert web.post(f"/api/eval/conversations/{cid}/messages", json={"text": "hello"}).status_code == 503
+    assert len(say(web, cid, "stop")) == 1
+    assert web.get("/healthz").status_code == 200
+    go.set(), [t.join() for t in crowd]
+    assert codes == [503] * HOOK_PLACES and begin(web, "AWB9").status_code == 503  # the places are free again
 
 
 def test_bad_input(web, parcel):

@@ -1,4 +1,4 @@
-"""Deletes chats older than KEEP_DAYS, once a day.
+"""Deletes chats older than KEEP_DAYS, once a day, and the testers' keys that no chat uses any more.
 
 Kept, whatever their age: the override report and the whole of any chat in it, opt-outs (so a STOP is never
 forgotten), and chats with a write that is not settled.
@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from uuid import uuid4
 
 from core.context import Context
+from core.secrets import forget_keys
 
 OLD_CHATS = """SELECT c.id FROM conversation c WHERE c.created_at < %(cutoff)s
   AND NOT EXISTS (SELECT 1 FROM message m WHERE m.conversation_id = c.id AND m.created_at >= %(cutoff)s)
@@ -36,7 +37,7 @@ def purge(ctx: Context) -> datetime:
     if ctx.settings.keep_days < 1:  # a wrong setting must not empty the database
         return again
     cutoff = now - timedelta(days=ctx.settings.keep_days)
-    with ctx.db.tx() as conn:
+    with ctx.db.tx(slow=True) as conn:
         ids = [r["id"] for r in conn.execute(OLD_CHATS, {"cutoff": cutoff})]
         if ids:
             conn.execute(
@@ -62,4 +63,5 @@ def purge(ctx: Context) -> datetime:
                AND NOT EXISTS (SELECT 1 FROM conversation c WHERE c.ndr_event_id = e.id)""",
             (cutoff,),
         )
+        forget_keys(conn, before=cutoff)
     return again

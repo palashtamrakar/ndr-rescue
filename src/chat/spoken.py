@@ -5,6 +5,7 @@ reader knows ("friday", "5") before it reads the message."""
 import re
 from datetime import date, timedelta
 
+from chat.limits import READ_MAX
 from chat.templates import hi, ta
 from core.dates import WINDOW_DAYS
 
@@ -80,8 +81,9 @@ def with_weekdays(text: str, today: date, options: int = 0) -> str:
     """ "25th evening" -> "friday evening". A date after the days we can book becomes "next month". Anything that
     is not clearly a date of the next days stays as it is. `options`: how long the list is that we just showed,
     because "2nd" then means the second line."""
-    if NOT_A_DATE.search(text):
+    if len(text) > READ_MAX or NOT_A_DATE.search(text):
         return text
+    text = " ".join(text.split())  # a long run of spaces made the searches below take seconds
     for n, pattern in enumerate(DATES):
         for m in reversed(list(pattern.finditer(text))):
             word = _word(
@@ -89,7 +91,7 @@ def with_weekdays(text: str, today: date, options: int = 0) -> str:
             )
             if word:
                 text = f"{text[: m.start()]} {word} {text[m.end() :]}"
-    return " ".join(text.split()) if text else text
+    return " ".join(text.split())
 
 
 def _word(found: dict, today: date, text: str, sure: bool, small_is_a_choice: int) -> str | None:

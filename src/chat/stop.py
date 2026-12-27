@@ -6,36 +6,44 @@ from uuid import UUID
 
 from psycopg import Connection
 
-from chat import templates
+from chat import readings, templates
 from core import conversations, events, handoffs, messages, proposals
-from core.types import BotMessage, Reading, TurnResult
+from core.types import Reading, TurnResult
 
 OPT_OUT_CALL_S = 15  # if the TMS does not answer in time, the courier part keeps trying in the background
 
 
-def gate(chat, conversation_id: UUID, reading: Reading) -> TurnResult | None:
+def gate(chat, conversation_id: UUID, reading: Reading, message_id: UUID) -> TurnResult | None:
     """Steps 3 to 6 of one message. None means the bot may answer it."""
-    ctx, status = chat.ctx, reading["status"]
-    now = ctx.clock.now()
+    ctx = chat.ctx
     with ctx.db.tx() as conn:
-        conv = conversations.lock(conn, conversation_id)
-        if conv["suppressed"]:
-            return TurnResult([], conv["phase"])
-        ask_first = status != "stop" or conversations.override_allowed(conn)
-        if conv["owner"] != "bot" and ask_first:
-            return _while_a_person_runs_it(ctx, conn, conv, reading, now)
-        if status != "stop":
-            if conv["stop_check"]:
-                return TurnResult([], conv["phase"])
-            if status != "pause":
-                return None
-            proposals.void_current(conn, conversation_id)
-            conversations.update(conn, conversation_id, open_question=None)
-            handoffs.open(conn, conversation_id, "stop_check", now)
-            flag(conn, conversation_id, now)
-            return TurnResult([], "NEEDS_DESK", "paused")
-        sent = _close(ctx, conn, conversation_id, "customer")
-    return _tell_the_tms(ctx, conversation_id, sent)
+        conv = conversations.lock(conn, conversation_id, person=reading["status"] == "stop")
+        result = _gate(ctx, conn, conv, reading, ctx.clock.now())
+        if result:
+            readings.finish(conn, message_id, result.action_taken)
+    if result and result.action_taken == "opted_out":
+        _tell_the_tms(ctx, conversation_id)
+    return result
+
+
+def _gate(ctx, conn: Connection, conv: dict, reading: Reading, now: datetime) -> TurnResult | None:
+    status, conversation_id = reading["status"], conv["id"]
+    if conv["suppressed"]:
+        return TurnResult([], conv["phase"])
+    ask_first = status != "stop" or conversations.override_allowed(conn)
+    if conv["owner"] != "bot" and ask_first:
+        return _while_a_person_runs_it(ctx, conn, conv, reading, now)
+    if status == "stop":
+        return _close(ctx, conn, conversation_id, "customer")
+    if conv["stop_check"]:
+        return TurnResult([], conv["phase"])
+    if status != "pause":
+        return None
+    proposals.void_current(conn, conversation_id)
+    conversations.update(conn, conversation_id, open_question=None)
+    handoffs.open(conn, conversation_id, "stop_check", now)
+    flag(conn, conversation_id, now)
+    return TurnResult([], "NEEDS_DESK", "paused")
 
 
 def _while_a_person_runs_it(ctx, conn: Connection, conv: dict, reading: Reading, now: datetime) -> TurnResult:
@@ -74,24 +82,25 @@ def opt_out(chat, conversation_id: UUID, by: str, only_if_asked: bool = False) -
     """STOP. One confirmation, once, then nothing. `only_if_asked` is for the pop-up timer: an operator who
     clicked Override a moment earlier wins."""
     with chat.ctx.db.tx() as conn:
-        conv = conversations.lock(conn, conversation_id)
+        conv = conversations.lock(conn, conversation_id, person=True)
         if conv["suppressed"] or only_if_asked and conv["stop_requested_at"] is None:
             return TurnResult([], conv["phase"])
-        sent = _close(chat.ctx, conn, conversation_id, by)
-    return _tell_the_tms(chat.ctx, conversation_id, sent)
+        result = _close(chat.ctx, conn, conversation_id, by)
+    _tell_the_tms(chat.ctx, conversation_id)
+    return result
 
 
-def _close(ctx, conn: Connection, conversation_id: UUID, by: str) -> BotMessage | None:
+def _close(ctx, conn: Connection, conversation_id: UUID, by: str) -> TurnResult:
     silence(ctx, conn, conversation_id, by)
     lang = conversations.get(conn, conversation_id)["language"]
     text = templates.FILES[lang].TEXT[messages.STOP_REPLY]
     now = ctx.clock.now()
-    return messages.send(conn, conversation_id, text, now, template_id=messages.STOP_REPLY, language=lang)
-
-
-def _tell_the_tms(ctx, conversation_id: UUID, sent: BotMessage | None) -> TurnResult:
-    ctx.courier.send_opt_out(conversation_id, time.monotonic() + OPT_OUT_CALL_S)
+    sent = messages.send(conn, conversation_id, text, now, template_id=messages.STOP_REPLY, language=lang)
     return TurnResult([sent] if sent else [], "OPTED_OUT", "opted_out")
+
+
+def _tell_the_tms(ctx, conversation_id: UUID) -> None:
+    ctx.courier.send_opt_out(conversation_id, time.monotonic() + OPT_OUT_CALL_S)
 
 
 def silence(ctx, conn: Connection, conversation_id: UUID, by: str) -> bool:

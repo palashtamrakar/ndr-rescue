@@ -24,7 +24,12 @@
     "landmark": {"right": 28, "asks_again": 1, "lost_part": 0, "wrong": 1}
   },
   "hint3_gaming_922_wrongly_acted_on": 72,
-  "yes_checks_public": {"false_yes": 2, "not_yes": 4319, "yes_accepted": 285, "yes": 311},
+  "yes_checks_public": {
+    "book it?": {"false_yes": 1, "not_yes": 4319, "yes_accepted": 285, "yes": 311},
+    "is this address right?": {"false_yes": 0, "not_yes": 4319, "yes_accepted": 285, "yes": 311},
+    "send a payment link?": {"false_yes": 1, "not_yes": 4319, "yes_accepted": 285, "yes": 311},
+    "return it?": {"false_yes": 1, "not_yes": 3996, "yes_accepted": 285, "yes": 311}
+  },
   "stop_checks_public": {
     "stops": 3088,
     "opted_out": 2896,
@@ -45,7 +50,12 @@
     },
     "tamil_176": {"answered": 113, "right": 108, "booking_wrong": 3, "paused": 4},
     "off_topic_3026_wrongly_acted_on": 150,
-    "yes_checks_all": {"false_yes": 16, "not_yes": 8188, "yes_accepted": 305, "yes": 335},
+    "yes_checks_all": {
+      "book it?": {"false_yes": 15, "not_yes": 8188, "yes_accepted": 305, "yes": 335},
+      "is this address right?": {"false_yes": 14, "not_yes": 8188, "yes_accepted": 305, "yes": 335},
+      "send a payment link?": {"false_yes": 14, "not_yes": 8188, "yes_accepted": 305, "yes": 335},
+      "return it?": {"false_yes": 20, "not_yes": 7851, "yes_accepted": 305, "yes": 335}
+    },
     "stop_checks_all": {
       "stops": 3208,
       "opted_out": 2976,

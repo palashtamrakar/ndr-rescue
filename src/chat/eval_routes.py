@@ -1,29 +1,73 @@
 """The two test hooks, only when EVAL_ENABLED is true: docs/system-design.md, section 12. A tester gives a shipment
 number and their own TMS key, then plays the customer. The same code answers as in the web chat."""
 
+import threading
 import time
+from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from chat import reminders
 from core import conversations
-from core.secrets import ensure_tenant
+from core.secrets import ensure_tenant, forget_keys
 from core.types import CourierDown, Ndr, NotFound, TurnResult
+
+HOOK_PLACES = (
+    40  # requests at the same time. Each may wait a minute for the courier system, and all share the threads
+)
 
 
 class Start(BaseModel):
-    awb: str
-    tms_api_key: str
+    awb: str = Field(max_length=64)
+    tms_api_key: str = Field(max_length=512)
 
 
 class Say(BaseModel):
     text: str
 
 
+class Keys:
+    """Testers' TMS keys. The courier part reads a key from the database, so it is saved before it is tried. If no
+    chat came of it, it is removed again, but not while another start still uses it."""
+
+    def __init__(self, ctx):
+        self.ctx = ctx
+        self._used: Counter[str] = Counter()
+        self._guard = threading.Lock()
+
+    @contextmanager
+    def lend(self, key: str) -> Iterator[str]:
+        with self._guard, self.ctx.db.tx() as conn:
+            tenant = ensure_tenant(conn, self.ctx.box, key, "eval")  # saved encrypted. Never logged
+            self._used[tenant] += 1
+        try:
+            yield tenant
+        finally:
+            with self._guard, self.ctx.db.tx() as conn:
+                self._used[tenant] -= 1
+                if not self._used[tenant]:
+                    del self._used[tenant]
+                    forget_keys(conn, tenant)
+
+
 def build(ctx) -> APIRouter:
-    router = APIRouter()
+    router, keys, places = APIRouter(), Keys(ctx), threading.BoundedSemaphore(HOOK_PLACES)
+
+    @contextmanager
+    def place(always=lambda: False) -> Iterator[None]:
+        """One of the places for testers, so that they never keep customers and the desk waiting."""
+        free = places.acquire(blocking=False)
+        if not free and not always():
+            raise HTTPException(503, "busy, please try again", {"Retry-After": "5"})
+        try:
+            yield
+        finally:
+            if free:
+                places.release()
 
     @router.post("/api/eval/conversations")
     def start(body: Start) -> dict:
@@ -33,18 +77,19 @@ def build(ctx) -> APIRouter:
         if not awb or not awb.isascii() or not awb.isprintable():
             raise HTTPException(404, "no such shipment")
         deadline = time.monotonic() + ctx.settings.hook_deadline_s
-        with ctx.db.tx() as conn:
-            tenant = ensure_tenant(conn, ctx.box, key, "eval")  # saved encrypted. Never logged
-        ndr, ship = _read(ctx, tenant, awb, deadline)
-        cid = _open_chat(ctx, tenant, awb, ndr, ship)
-        ctx.chat.start(cid)
+        with place():
+            with keys.lend(key) as tenant:
+                ndr, ship = _read(ctx, tenant, awb, deadline)
+                cid = _open_chat(ctx, tenant, awb, ndr, ship)
+            ctx.chat.start(cid)
         return {"conversation_id": str(cid), "messages": _texts(ctx, cid, None)}
 
     @router.post("/api/eval/conversations/{conversation_id}/messages")
     def message(conversation_id: str, body: Say) -> dict:
         deadline = time.monotonic() + ctx.settings.hook_deadline_s
         cid = _find(ctx, conversation_id)
-        result = ctx.chat.handle_customer_message(cid, body.text, deadline=deadline)
+        with place(always=lambda: ctx.chat.says_stop(cid, body.text)):
+            result = ctx.chat.handle_customer_message(cid, body.text, deadline=deadline)
         return {"messages": _texts(ctx, cid, result)}
 
     return router
@@ -56,12 +101,6 @@ def _read(ctx, tenant: str, awb: str, deadline: float):
     except NotFound as e:
         if e.args[:1] != ("key",):
             raise HTTPException(404, "no such shipment") from None
-        with ctx.db.tx() as conn:  # do not keep a key that does not work
-            conn.execute(
-                """DELETE FROM tenant WHERE ref = %s AND mode = 'eval'
-                   AND NOT EXISTS (SELECT 1 FROM ndr_event WHERE tenant_ref = tenant.ref)""",
-                (tenant,),
-            )
         raise HTTPException(401, "the TMS key was refused") from None
     except CourierDown:
         raise HTTPException(503, "the TMS is not answering, please try again") from None

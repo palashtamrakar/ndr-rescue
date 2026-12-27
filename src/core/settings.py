@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from datetime import time
 from pathlib import Path
 
+from dotenv import dotenv_values
+
 ROOT = Path(__file__).resolve().parents[2]
 PARTS = ("reader", "courier", "chat", "console")
 
@@ -21,6 +23,7 @@ class Settings:
     hook_secret: str = field(repr=False)
     tms_base_url: str
     tms_api_key: str = field(repr=False)
+    id_secret: str | None = field(default=None, repr=False)  # makes the hashes that remember a STOP
     eval_enabled: bool = False
     poll_enabled: bool = False
     jobs_enabled: bool = True
@@ -56,10 +59,8 @@ REQUIRED = (
 
 
 def read_env_file(path: Path) -> dict[str, str]:
-    if not path.exists():
-        return {}
-    pairs = (ln.split("=", 1) for ln in path.read_text().splitlines() if "=" in ln and not ln.startswith("#"))
-    return {k.strip(): v.split(" #")[0].strip() for k, v in pairs}
+    """A value with ` #`, quotes or spaces at an end must stand in quotes. A `$` means nothing special."""
+    return {k: v for k, v in dotenv_values(path, interpolate=False).items() if v is not None}
 
 
 def _ice_servers(text: str) -> tuple[dict, ...]:
@@ -95,6 +96,7 @@ def load(env: dict[str, str] | None = None) -> Settings:
     for name in ("cost_chat_inr", "cost_handoff_inr"):
         if env.get(name.upper()):
             kw[name] = float(env[name.upper()])
+    kw["id_secret"] = env.get("ID_SECRET") or None
     if env.get("KEEP_DAYS"):
         kw["keep_days"] = int(env["KEEP_DAYS"])
     if env.get("ICE_SERVERS"):

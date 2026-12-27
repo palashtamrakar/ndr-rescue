@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 
 from psycopg import Connection
 
-from core import conversations
+from core import conversations, notes
 from core.secrets import ensure_tenant
 from core.types import CourierDown, Ndr, NotFound
 from courier import wire
@@ -57,6 +57,9 @@ class Poller:
             return self._bad_key()
         except CourierDown as e:
             log.warning("polling the newest pages failed: %s", e)
+        else:
+            with self.ctx.db.tx() as conn:  # the console says so when this gets old
+                notes.save(conn, "last_poll", "", began)
         return began + LATEST_EVERY
 
     def poll_sweep(self, job: dict) -> datetime | None:
@@ -94,7 +97,10 @@ class Poller:
         if not self.ctx.settings.poll_enabled:
             return False
         with self.ctx.db.tx() as conn:
-            t = conn.execute("SELECT mode, poll FROM tenant WHERE ref = %s", (tenant_ref,)).fetchone()
+            return self._ours(conn, tenant_ref)
+
+    def _ours(self, conn: Connection, tenant_ref: str) -> bool:
+        t = conn.execute("SELECT mode, poll FROM tenant WHERE ref = %s", (tenant_ref,)).fetchone()
         return bool(t and t["poll"] and t["mode"] == "live")
 
     # ---- one page
@@ -120,13 +126,13 @@ class Poller:
     def _save(self, ref: str, ndrs: list[Ndr]) -> None:
         with self.ctx.db.tx() as conn:
             known = conn.execute(
-                """SELECT e.ndr_id FROM ndr_event e JOIN conversation c ON c.ndr_event_id = e.id AND c.mode = 'live'
-                   WHERE e.tenant_ref = %s AND e.ndr_id = ANY(%s)""",
-                (ref, [n.ndr_id for n in ndrs]),
-            ).fetchall()
-            seen = {r["ndr_id"] for r in known}
+                """SELECT e.ndr_id, e.awb FROM ndr_event e JOIN conversation c ON c.ndr_event_id = e.id AND c.mode = 'live'
+                   WHERE e.tenant_ref IN (SELECT ref FROM tenant WHERE mode = 'live') AND e.ndr_id = ANY(%s)""",
+                ([n.ndr_id for n in ndrs],),
+            ).fetchall()  # also those found with an older key of ours, or a new key would message everybody again
+            seen = {(r["ndr_id"], r["awb"]) for r in known}
             for n in ndrs:
-                if n.ndr_id in seen:
+                if (n.ndr_id, n.awb) in seen:
                     continue
                 try:
                     with conn.transaction():  # one bad row must not lose the page
@@ -142,6 +148,18 @@ class Poller:
         if not self.ctx.settings.poll_enabled:
             return
         ref = ensure_tenant(conn, self.ctx.box, self.ctx.settings.tms_api_key, "live", poll=True)
+        if not self._ours(conn, ref):
+            raise RuntimeError(
+                "POLL_ENABLED is true, but TMS_API_KEY is saved as a key that may not be polled. No new failed "
+                "deliveries would be found."
+            )
+        # Only the newest key looks for new ones, or a chat could start with a key that is about to be switched off
+        if conn.execute("UPDATE tenant SET poll = false WHERE poll AND ref <> %s", (ref,)).rowcount:
+            log.warning(
+                "TMS_API_KEY is new for this database. Open chats go on with the old key. A failed delivery that was "
+                "found with the old key gets no second chat"
+            )
+        notes.first(conn, "last_poll", "", self.ctx.clock.now())
         for kind, priority in (("poll_latest", 1), ("poll_sweep", 4)):
             # There is one row for each, ever. It may be left `done` from a time when polling was off
             conn.execute(
@@ -157,7 +175,7 @@ class Poller:
         """A webhook came: read the newest pages soon, not in a minute."""
         if not self.ctx.settings.poll_enabled:
             return
-        ref = self.ctx.box.digest("tenant", self.ctx.settings.tms_api_key)[:16]
+        ref = self.ctx.box.tenant_ref(self.ctx.settings.tms_api_key)
         now = self.ctx.clock.now()
         at = max(now, self._polled.get(ref, now - WAKE_GAP) + WAKE_GAP)
         with self.ctx.db.tx() as conn:

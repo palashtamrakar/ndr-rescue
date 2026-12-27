@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS ndr_event (
   seen_via text NOT NULL,                                    -- poll | webhook | eval | seed
   seen_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_ref, ndr_id));
+CREATE INDEX IF NOT EXISTS ndr_event_phone ON ndr_event (phone_hash);   -- one person, several parcels
 
 CREATE TABLE IF NOT EXISTS conversation (
   id uuid PRIMARY KEY,
@@ -108,6 +109,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_waiting_job ON job (conversation_id, kind)
   WHERE state = 'waiting' AND write_id IS NULL AND conversation_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS one_poll_job ON job (tenant_ref, kind) WHERE kind IN ('poll_latest','poll_sweep');
 CREATE INDEX IF NOT EXISTS job_due ON job (run_at) WHERE state IN ('waiting','running');
+CREATE INDEX IF NOT EXISTS job_failed ON job (run_at) WHERE state = 'failed';
+
+CREATE TABLE IF NOT EXISTS note (                            -- small facts about this installation, such as last_poll
+  name text PRIMARY KEY, value text NOT NULL, at timestamptz NOT NULL);
 
 CREATE TABLE IF NOT EXISTS opt_out (
   scope_key text PRIMARY KEY, conversation_id uuid,
@@ -165,3 +170,4 @@ CREATE TABLE IF NOT EXISTS message_reading (                 -- one row per cust
   label_act text, label_day text, label_slot text, label_by text, label_at timestamptz,
   label_blind smallint, reader_right smallint);
 CREATE INDEX IF NOT EXISTS message_reading_time ON message_reading (created_at);
+CREATE INDEX IF NOT EXISTS message_reading_conversation ON message_reading (conversation_id);

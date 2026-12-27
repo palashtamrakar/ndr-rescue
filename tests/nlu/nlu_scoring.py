@@ -1,4 +1,4 @@
-"""How the reader is scored (final approach.md, section 10). Every function takes read(text, asked=None).
+"""How the reader is scored (docs/reader.md). Every function takes read(text, asked=None).
 
 The same code scores the public files in CI and, on the team's laptop, the files that may not be published.
 """
@@ -128,19 +128,33 @@ def cases(read, part: str) -> dict[str, int]:
     return c
 
 
-def yes_checks(read, sets: list[list[dict]]) -> dict[str, int]:
-    """Every message put as the reply to 'Shall I book it?'. A false yes is one the read-back cannot catch."""
-    c = dict.fromkeys(("false_yes", "not_yes", "yes_accepted", "yes"), 0)
-    for test in sets:
-        for r in test:
-            said_yes = "confirm" in read(r["text"], CONFIRM)["acts"]
-            if r["act"] == "confirm":
-                c["yes"] += 1
-                c["yes_accepted"] += said_yes
-            else:
-                c["not_yes"] += 1
-                c["false_yes"] += said_yes and "confirm" not in r.get("also_ok", [])
-    return c
+READ_BACKS = {  # every change is read back, and only a yes to one of these may change anything
+    "book it?": CONFIRM,
+    "is this address right?": {"kind": "confirm", "pending": {"act": "fix_address"}},
+    "send a payment link?": {"kind": "confirm", "pending": {"act": "pay_online"}},
+    "return it?": RETURN,
+}
+
+
+def yes_checks(read, sets: list[list[dict]]) -> dict[str, dict[str, int]]:
+    """Every message put as the reply to each read-back. A false yes is one the read-back cannot catch.
+    A refusal is left out for "return it?", where it may count as a yes."""
+    found = {}
+    for name, asked in READ_BACKS.items():
+        c = found[name] = dict.fromkeys(("false_yes", "not_yes", "yes_accepted", "yes"), 0)
+        for test in sets:
+            for r in test:
+                meant = {r["act"], *r.get("also_ok", [])}
+                if name == "return it?" and "refuse_delivery" in meant:
+                    continue
+                said_yes = "confirm" in read(r["text"], asked)["acts"]
+                if r["act"] == "confirm":
+                    c["yes"] += 1
+                    c["yes_accepted"] += said_yes
+                else:
+                    c["not_yes"] += 1
+                    c["false_yes"] += said_yes and "confirm" not in meant
+    return found
 
 
 def stop_checks(read, sets: list[list[dict]]) -> dict[str, int]:

@@ -9,6 +9,7 @@ dependencies = [
   "httpx>=0.29,<1",
   "psycopg[binary,pool]>=3.3,<4",
   "cryptography>=51",
+  "python-dotenv>=1.2,<2",
 ]
 
 [project.optional-dependencies]
