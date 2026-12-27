@@ -5,7 +5,7 @@
 *.pem
 tms_key*.json
 
-# never public: customer data, restricted text, fetched rows (final approach.md, section 9)
+# never public: customer data, restricted text, fetched rows (docs/reader.md, "What must never be public")
 provided_data/
 extra_data/
 research_notes/

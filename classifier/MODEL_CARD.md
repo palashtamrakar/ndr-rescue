@@ -78,6 +78,6 @@ between Python versions.
 - The off-topic gain is mainly on familiar kinds of chat.
 - Rules and classifier can be wrong together: both make the same mistake on 8 of the 602.
 - A short Roman-letter reply keeps the chat's current language, even if the message is in another one.
-- The optional AI fallback in the design is not in this repository and has never run live.
+- There is no AI fallback. When the reader is not sure, the bot asks again.
 
 Scores for each version are in [RESULTS.md](RESULTS.md).

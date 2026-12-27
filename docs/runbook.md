@@ -12,7 +12,7 @@ Open `/healthz`. It returns 200 when the database answers.
 | `model_version` | `2026.12.24-1` |
 | `fakes` | `[]`. Anything else means a test double is running |
 
-On the console, open **Numbers**. The boxes under "Must stay at zero" must be zero. In the logs, search for `ALERT`: it marks a change that needs a person.
+On the console, open **Numbers**. The figures under "Must stay at zero" must be zero. In the logs, search for `ALERT`: [each one needs a person](#alerts-in-the-log). Nothing sends alerts to anybody, so look at least once a day.
 
 ## Start and stop on a Mac
 
@@ -39,7 +39,7 @@ Ctrl+C stops it. Stopping is safe at any moment: unfinished changes and reminder
 
 **To undo a release**, redeploy the last good commit. Tables only ever gain columns, so old code runs on a new database.
 
-`APP_SECRET` encrypts the stored courier keys. **If it changes, those keys can no longer be read** and everyone must log in again.
+**Never let a new release change `APP_SECRET`, `ID_SECRET` or `TMS_API_KEY`**: [this is why](#two-settings-you-must-not-just-change).
 
 ## Audio calls
 
@@ -55,7 +55,24 @@ Every customer page receives this relay password, so use an account that is only
 
 **Calls ring but do not connect:** the relay is missing, wrong or used up. Chat still works. `CALLS_ENABLED=false` hides the button.
 
-## Settings for a bad day
+## Settings
+
+[settings.md](settings.md) lists every setting. This section holds only what you need in trouble.
+
+### Two settings you must not just change
+
+| Changed setting | What happens |
+|---|---|
+| `APP_SECRET` | **The app does not start.** The log says `This database was made with another ID_SECRET`. With another secret it would forget who said STOP. Put the old one back, or follow the steps below |
+| `TMS_API_KEY` | Nobody gets a second first message, and STOPs still hold. But open chats go on with the **old** key. Once the courier switches it off, their bookings fail |
+
+Both are covered by tests with invented parcels. Neither has been tried on a real server.
+
+- **Keep a copy of `APP_SECRET`** (and of `ID_SECRET`, if you set one) somewhere safe outside Render. If it is lost, the STOP list is lost with it.
+- **To get a new `APP_SECRET`**, for example because it got out: first set `ID_SECRET` to the **old** `APP_SECRET`, then set the new `APP_SECRET`, and restart. STOPs still hold. Everyone must log in again, and stored keys other than our own can no longer be read. **From then on never change `ID_SECRET`.**
+- **If the courier gives you a new key**, ask them to keep the old one working for some days, so that open chats can finish. Then set the new one and restart. The log says `TMS_API_KEY is new for this database`. A new **sandbox** key brings the same parcel numbers again, so no new chats appear. To start fresh with one, use a new database.
+
+### For a bad day
 
 | Setting | Effect |
 |---|---|
@@ -66,6 +83,19 @@ Every customer page receives this relay password, so use an account that is only
 | `JOBS_ENABLED=false` | Stops first messages and reminders, **and also** the job that finishes unconfirmed changes. Use it only for a short time |
 
 Each needs a restart.
+
+## Alerts in the log
+
+Search the log for `ALERT`. There are four:
+
+| Line in the log | What it means | What to do |
+|---|---|---|
+| `ALERT the TMS refused our own key, so no new NDRs are found` | The courier system does not accept `TMS_API_KEY`. No new customers are contacted, and bookings fail too. The app tries again every 10 minutes | Ask the courier's team if the key was switched off. Read the warning above before you set a new one |
+| `ALERT 3 unreadable rows on page 40 of the NDR feed` | The courier sent failed deliveries in a shape we do not know. Those customers are **not** contacted. The rest of the page is | Tell the developer. Compare the feed with [tms-replies.md](tms-replies.md). The code to change is `src/courier/wire.py` |
+| `ALERT a reattempt write needs a person: gave_up, write ...` | We sent a change and do not know the result. `gave_up`: no clear answer for 10 minutes. `mismatch`: the courier shows something else than we sent. The first word can also be `address`, `payment_mode` or `rto` | In the console, filter by the desk reason "Write unknown" and follow [these steps](#a-chat-says-write-unknown) |
+| `ALERT job first_contact failed for good, chat ...` | A piece of work, here a first message, failed 6 times. The desk has the chat as "The bot failed" | Tell the developer, with the lines `job ... failed, try` above it. The desk writes to the customer |
+
+**The console shows most of this too**, in a yellow band at the top of every page. It also warns when nothing new was read from the courier for 10 minutes. Nothing is sent by email or phone, so somebody must look.
 
 ## Problems
 
@@ -104,6 +134,32 @@ The app counts its own calls and stops at 28 a minute. A 429 means something els
 ### The first start is slow
 
 All 2,000 sandbox cases arrive at once. Fresh first attempts are messaged straight away. The others need one lookup each, at about 13 a minute.
+
+## Restoring the database
+
+**Nobody has ever practised this.** Do it once on a copy before real customers. Render's paid databases can go back 3 to 7 days, depending on the plan ([Render's page](https://render.com/docs/postgresql-backups), read on 24 December 2026).
+
+**A restore forgets everything newer than the backup, and STOPs are the worst part.** The app would write to those people again. So:
+
+1. Set `JOBS_ENABLED=false` and `POLL_ENABLED=false` **before** the app starts on the restored database. Then it sends no first messages and no reminders.
+2. Keep the same `APP_SECRET`, and the same `ID_SECRET` if you set one. With another one the app does not start.
+3. Find the STOPs and bookings made since the backup. The courier system has them: `opted_out` and `next_attempt` on each parcel. **There is no tool for this yet**, so ask the developer.
+4. Press **Opt out** on the chat of everyone who said STOP in that time.
+5. Only then switch both settings on again.
+
+These steps come from reading the code. They have not been tried.
+
+## Who to call
+
+> **TO FILL IN before the app goes online.** No phone number or address is known for anyone here. This file will be public, so write down only the names and where the private list is kept.
+
+| For | Who | How to reach them |
+|---|---|---|
+| Courier system down, key refused, strange answers | Karan (TMS) | **missing** |
+| Wrong bookings, and news for the client | Ritu (Ops head) | **missing** |
+| The desk's daily work | Fatima | **missing** |
+| A message after a STOP | Legal, **no name known** | **missing** |
+| The app itself | **nobody named yet** | **missing** |
 
 ## Personal data
 

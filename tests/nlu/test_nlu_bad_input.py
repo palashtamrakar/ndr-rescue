@@ -1,4 +1,4 @@
-"""read() never raises, and bad input never hides a STOP (final approach.md, sections 4 and 7)."""
+"""read() never raises, and bad input never hides a STOP (docs/reader.md)."""
 
 import logging
 import random

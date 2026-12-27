@@ -25,7 +25,7 @@ from nlu.classifier import fingerprint, pieces  # noqa: E402
 
 VERSION = "2026.12.24-1"
 BUILT_ON = "2026-12-24"
-# final approach.md, section 6. Chosen on held-back training rows. They travel inside the model file.
+# See docs/reader.md. Chosen on held-back training rows. They travel inside the model file.
 CUTOFFS = {
     "off_topic_alone": 0.8,  # rules found nothing, the classifier says off-topic
     "off_topic_over_booking": 0.98,  # rules read a booking type, the classifier says off-topic

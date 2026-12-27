@@ -1,4 +1,4 @@
-"""Fails if git tracks something that must never be public (final approach.md, section 9).
+"""Fails if git tracks something that must never be public (docs/reader.md).
 
 python scripts/check_public.py             what git tracks now, staged changes included
 python scripts/check_public.py --history   every file of every commit as well

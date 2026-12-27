@@ -1,4 +1,4 @@
-"""Which language to reply in (final approach.md, section 7): the script first, then a small classifier."""
+"""Which language to reply in (docs/reader.md): the script first, then a small classifier."""
 
 import re
 

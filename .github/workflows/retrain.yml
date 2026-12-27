@@ -1,5 +1,5 @@
 # Fetch the pinned files, train again and compare fingerprints. Started by hand only, so that a source
-# site being down never blocks a push (final approach.md, section 10). Nothing here needs an install.
+# site being down never blocks a push (docs/reader.md). Nothing here needs an install.
 name: retrain
 on: workflow_dispatch
 permissions: {contents: read}

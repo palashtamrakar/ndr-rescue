@@ -1,4 +1,4 @@
-"""Which bot questions are badly formed (final approach.md, section 4)."""
+"""Which bot questions are badly formed (docs/reader.md)."""
 
 from core.types import ACTS, SLOTS
 

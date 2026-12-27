@@ -19,6 +19,29 @@ these are no longer untouched test sets.
   of 53. A named date is no longer replaced by the day we asked about, and "Thank you" on its own is no longer
   taken for a yes when nothing is there to confirm.
 
+### A yes to a return, 26 December
+
+A return cannot be taken back, so a yes to "Return it to the seller?" now has its own, stricter check (`_yes_to_return`
+in `src/nlu/reader.py`). Three kinds of reply changed. Nothing changed where no question is open, and no STOP count moved.
+
+- **Not a yes to a return any more:** "why return", "refund first", "cancel the return", and any reply that asks,
+  doubts or adds something. The bot asks again.
+- **Not a refusal any more:** "I did not refuse it", "I never said I don't want it", in all five languages.
+- **Not a plain yes any more:** "yes but after 6", "yes, only by ten o'clock". The bot asks for a slot.
+
+The old count "wrongly read as a yes" used one question, "Shall I book it?". Now each of the four questions that can
+change something has its own count, because the same words can be a yes to one and not to another. A refusal is left
+out for "return it?", where it is a yes.
+
+| Question | Wrongly read as a yes, before | Now | Real yes replies accepted |
+|---|---:|---:|---:|
+| Book it? | 16 of 8,188 | 15 of 8,188 | 305 of 335 |
+| Is this address right? | 14 of 8,188 | 14 of 8,188 | 305 of 335 |
+| Send a payment link? | 14 of 8,188 | 14 of 8,188 | 305 of 335 |
+| Return it to the seller? | 34 of 7,851 | 20 of 7,851 | 305 of 335 |
+
+The 20 that are left are replies such as "ok thanks" or "I want to return", which mean yes in most chats.
+
 ## 2026.12.24-1
 
 Measured on 24 December 2026 with Python 3.14. "In CI" tests need only files in the repository. "Laptop" tests

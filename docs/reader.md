@@ -1,0 +1,128 @@
+# The reader
+
+**The reader says what a customer's message means. It never acts.** It is hand-written rules plus a small classifier, and it runs inside our own service. When the two do not agree, it says "not sure" and the bot asks again. How well it does with real customers is unknown: no real reply has been tested.
+
+**Words used.** *Rules*: hand-written patterns in `src/nlu/rules/`. *Classifier*: the small trained model in `classifier/`. *Act*: a kind of request, such as `request_slot`. *Read-back*: the bot repeats the exact change and asks for a yes.
+
+If this page and the code differ, the code is right: `src/nlu/reader.py`, and `Asked` and `Reading` in `src/core/types.py`.
+
+## What goes in
+
+`Reader().read(text, asked=None, chat_language="en")`
+
+- `text`: the message.
+- `asked`: what the bot last asked. `None` means nothing special.
+- `chat_language`: the language the chat is in now.
+
+It never raises an error, remembers nothing between messages, and sees no name, phone number or shipment number of ours.
+
+| `asked["kind"]` | Other keys | The bot asked |
+|---|---|---|
+| `choice` | `options`: 1 to 9, each with `act`, and maybe `day` and `slot` | "Reply 1 or 2" |
+| `slot` | maybe `day` | "Morning, afternoon or evening?" |
+| `day` | maybe `slot` | "Which day?" |
+| `confirm` | `pending` with `act`. A delivery also needs `day` and `slot` | "Shall I book it?" |
+| `address` | maybe `missing`: `line1`, `landmark`, `pincode` | "What is the address?" |
+
+A badly formed question gives `unsure`, but the text is still read for a STOP.
+
+## What comes back
+
+| Field | Meaning |
+|---|---|
+| `status` | `ok`, `unsure`, `stop` or `pause` (below) |
+| `acts` | The requests, most important first. Empty for `unsure` and `pause` |
+| `day`, `slot` | Words, not dates: `TODAY`, `TOMORROW`, `DAY_AFTER`, `PLUS_3`, `MON` to `SUN`, `PAST`, `UNCLEAR`, `LATER_THAN_WINDOW`; `morning`, `afternoon`, `evening` |
+| `choice` | The number that was picked |
+| `address` | `line1`, `landmark`, `pincode`, and a wrong pincode in `rejected` with its `problem` |
+| `missing` | What still has to be asked |
+| `maybe` | Guesses for the next question. Never acted on |
+| `stop_hint` | It may be a STOP, even if `status` is `ok` |
+| `language` | The language to reply in |
+| `why`, `signals`, `model_version` | For checking later |
+| `ai_allowed` | Nothing uses it |
+
+The acts: `confirm`, `deny`, `request_slot`, `fix_address`, `pay_online`, `refuse_delivery`, `opt_out`, `abuse`, `ask_concession`, `ask_human`, `delivery_question`, `off_topic`.
+
+| `status` | Meaning | The chat then |
+|---|---|---|
+| `ok` | Understood | Goes on. Any change is read back first |
+| `unsure` | Not understood | Asks again. The second time in a row, the desk takes over |
+| `stop` | A clear STOP | Opts the customer out at once |
+| `pause` | Maybe a STOP, or over 500 characters | Says nothing until a person has looked |
+
+## Examples
+
+| The bot asked | Customer | Result |
+|---|---|---|
+| Nothing special | "Please come on Friday morning" | `ok`, `request_slot`, `FRI`, `morning` |
+| Nothing special | "kal shaam ko bhej do" | `ok`, `request_slot`, `TOMORROW`, `evening`, language `hinglish` |
+| 1. Monday morning, 2. pay online | "2" | `ok`, `pay_online`, choice 2 |
+| "Friday morning, shall I book it?" | "haan" | `ok`, `confirm` |
+| "Friday morning, shall I book it?" | "yes but evening" | `ok`, `request_slot`, `FRI`, `evening`. Not a yes |
+| "What is the address?" | "12 MG Road, 411001" | `ok`, `fix_address`, landmark missing |
+| Anything | "STOP" | `stop` |
+| Nothing special | "please try again" | `pause`. This is a mistake we know of |
+
+**A yes counts only if** `acts` is exactly `["confirm"]`, the open question is a read-back, its change is still the current one, and the message came after it. The chat checks this, not the reader: "haan" gives `confirm` even when nothing was asked.
+
+## How it decides
+
+1. **A plain answer to the bot's question** wins, if the rules see no STOP in it.
+2. **Both see a STOP:** `stop`. **Only one does, or the classifier sees a small chance of it:** `pause`. If both agree on abuse or on asking for a person, it is `ok` with `stop_hint`.
+3. **Both agree on anything else:** `ok`.
+4. **The classifier alone** may decide only that a message is off-topic, and only when it is sure.
+5. **Everything else:** `unsure`.
+6. **A second look for everyday messages** (`everyday.py`): hello, thanks, "any time", "I will pay cash". It changes nothing if either saw a STOP, and it never gives a yes.
+
+The cutoffs travel inside the model file. They are listed in the [model card](../classifier/MODEL_CARD.md#cutoffs).
+
+**Language.** Hindi or Tamil letters decide at once. Text in Roman letters changes the chat's language only if it has at least 3 words and the language model is at least 80% sure. Otherwise the chat keeps its language. The chat corrects a few short replies itself (`src/chat/words.py`).
+
+**Dates.** The chat turns "25th" or "25/12" into a weekday before the reader sees it (`src/chat/spoken.py`), and only `src/core/dates.py` turns day words into dates.
+
+## Watching the reader
+
+The app saves one row for each message in `message_reading`, without the text. The "Numbers" page of the console shows five numbers from it. With too little to count, it says so instead of showing a colour.
+
+| Number | Amber | Red |
+|---|---:|---:|
+| Chats handed to the desk, per 100 failed deliveries | 30 | (10 × bookings per 100 − 82) ÷ 12 |
+| Rules and classifier disagree, per 100 messages | 30 | 45 |
+| Pauses for a possible STOP, per 100 messages | 8 | 12 |
+| Questions asked again, per chat with a reply | 0.4 | 0.6 |
+| Wrong readings, per 100 checked by a person | 3 | 5 |
+
+The first red level is the point where a rescue costs more than INR 10, at INR 0.82 a chat and INR 12 a handoff.
+
+**These must stay at zero:** messages after a STOP, changes sent to the courier with no yes, reader errors, and answers from an unexpected model version. Messages after a STOP are shown as two numbers, with and without an override.
+
+**What people check** on the "Check readings" page:
+
+| Messages | Share |
+|---|---:|
+| Every `stop`, every `pause`, and every message with a stop-like word | 100% |
+| Bookings | 100% of the first 234, then 20% |
+| `unsure`, and those the classifier decided alone | 25% |
+| All others | 10% |
+
+Anything an operator marked "Bot got this wrong" comes first.
+
+## How it is tested
+
+`tests/nlu/` compares every score with `tests/nlu/known_scores.json`, so any change shows. Some tests need private files and are skipped where these are missing. The scores and what they mean are in [RESULTS.md](../classifier/RESULTS.md).
+
+**Do not write a rule after reading a mistake in a test set.** A set used like that can no longer show whether the reader got better. To train again, follow the [model card](../classifier/MODEL_CARD.md#rebuild).
+
+## What must never be public
+
+| Never in git | Why |
+|---|---|
+| The client's pack, and anything copied from it | Customer data |
+| Messages from a pilot, masked or not | Customer data |
+| Swiggy, CoMuMDR and Customer_support text, and the old model trained on it (`classifier.json.gz`) | Restricted text. It is not ours to publish |
+| Rows fetched for training (`classifier/data/fetched/`) | Other people wrote them and keep their rights. `classifier/fetch_open.py` gets them again |
+| Research notes, and the folder of the old model | They may quote such text |
+| Courier keys, API keys, `.env` | Secrets |
+
+`.gitignore` leaves these out, and `scripts/check_public.py` fails if git tracks one. It cannot know text it has never seen, so look at your changes yourself too. Where the data we do use comes from is in [THIRD_PARTY_DATA.md](../THIRD_PARTY_DATA.md).

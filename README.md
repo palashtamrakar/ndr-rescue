@@ -4,19 +4,20 @@
 
 It was built for the Dellivery pilot in the India AI Open hackathon. *NDR* means a failed delivery attempt.
 
-> **Status:** complete and tested on one Mac. Not deployed yet, so there is no live link.
+> **Status:** works, and tested on one Mac. Not deployed yet, so there is no live link. Some faults must be fixed before it goes online: see [Known limits](#known-limits).
 
 ## Results
 
 | Check | Result |
 |---|---|
 | 300 sample chats, whole app | 300 right, 130 of 130 different ones |
+| 36 short, normal chats of our own | **Only 23 go well from start to end** |
 | The same with about 15% of courier calls failing, ten times | 3,000 of 3,000 right, **no parcel booked twice** |
 | Five whole chats on the real sandbox | 5 right |
-| Automatic tests | 1,038 pass |
+| Automatic tests | All pass, except 12 of those short chats, which are marked as known failures |
 | A real call between two Chrome windows | Sound measured both ways |
 
-**Accuracy with real customers is unknown.** The rules were built from the sample chats, and no real reply has been tested. Details are in [docs/eval-results.md](docs/eval-results.md).
+**Accuracy with real customers is unknown.** The rules were built from the sample chats, and no real reply has been tested. Exact counts and dates are in [docs/eval-results.md](docs/eval-results.md).
 
 ## How it works
 
@@ -54,7 +55,7 @@ python3.14 -m venv .venv && .venv/bin/pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Fill in `.env`. A sandbox key comes from `POST /v1/sandbox/tenants` on the courier sandbox. Then start the app:
+Fill in `.env`. The app names any setting that is missing. For `APP_SECRET` and `HOOK_SECRET`, use long random text. A sandbox key for `TMS_API_KEY` comes from `POST /v1/sandbox/tenants` on the courier sandbox, and the demo below needs none. Every setting is explained in [docs/settings.md](docs/settings.md). Then start the app:
 
 ```bash
 .venv/bin/uvicorn core.app:create_app --factory --app-dir src --port 8010 --no-access-log
@@ -64,16 +65,37 @@ Fill in `.env`. A sandbox key comes from `POST /v1/sandbox/tenants` on the couri
 |---|---|
 | `http://localhost:8010/ops` | The desk's console. Log in with any name and `OPS_PASSWORD`, or `MANAGER_PASSWORD` for the override report and its switch |
 | `http://localhost:8010/healthz` | Health check |
-| `POST /api/eval/conversations` | The organisers' test routes, open when `EVAL_ENABLED=true` |
+| `POST /api/eval/conversations` | The organisers' test routes, open when `EVAL_ENABLED=true`. Examples: [docs/test-routes.md](docs/test-routes.md) |
 
 With `POLL_ENABLED=true`, the app loads failed deliveries from the courier system and starts chats. Each chat has a link, "Open the customer page", where you can answer as the customer. **Call us** on that page rings the console.
 
 ### Without the real courier system
 
-This starts a fake one that fails 7% of the time. Set `TMS_BASE_URL=http://127.0.0.1:8020` and `TMS_API_KEY=test-tms-key` in `.env`. `ndrs.jsonl` is a file shaped like the courier's feed.
+This demo uses a fake courier with five invented parcels, one for each failure reason. It has its own database, so test parcels never reach the real sandbox. `.env` must exist with its two passwords and two secrets filled in. The values in the command win over `.env`, so leave the rest as it is.
 
 ```bash
-PYTHONPATH=. .venv/bin/python -m tools.fake_tms --port 8020 --ndrs ndrs.jsonl --errors 0.07
+/opt/homebrew/opt/postgresql@17/bin/createdb ndr_demo
+```
+
+```bash
+PYTHONPATH=. .venv/bin/python -m tools.fake_tms --port 8020 --ndrs tools/sample_ndrs.jsonl
+```
+
+In a second terminal, in the same folder:
+
+```bash
+DATABASE_URL=postgresql://localhost:5432/ndr_demo TMS_BASE_URL=http://127.0.0.1:8020 TMS_API_KEY=test-tms-key POLL_ENABLED=true EVAL_ENABLED=true \
+  .venv/bin/uvicorn core.app:create_app --factory --app-dir src --port 8011 --no-access-log
+```
+
+1. Open `http://localhost:8011/ops` and log in. Five chats are waiting.
+2. Pick the one ending in 0001, press **Open the customer page**, and answer as the customer: `1`, then `yes`.
+3. See what the courier recorded: `http://127.0.0.1:8020/_fake/shipments/SAMPLE0001?key=test-tms-key`
+
+To see how the app copes with a bad courier system, add `--errors 0.07` to the first command: 7% of calls then fail. Afterwards, press Ctrl+C in both terminals and remove the database:
+
+```bash
+/opt/homebrew/opt/postgresql@17/bin/dropdb ndr_demo
 ```
 
 ## Test it
@@ -96,23 +118,40 @@ It makes its own database and removes it afterwards. The reader's tests take abo
 | `src/chat` | The conversation, templates and customer page |
 | `src/console` | The desk's console and the numbers |
 | `classifier` | The small model, its training rows and script |
-| `tools` | The fake courier system, the replay of the sample chats and the call check |
+| `tools` | The fake courier system with five sample parcels, the replay of the sample chats and the call check |
 
 ## Documents
 
-- [Discovery note](docs/discovery.md): the problem, scope, risks and open questions
-- [System design](docs/system-design.md): how it is built, and why
-- [Test results](docs/eval-results.md)
-- [Runbook](docs/runbook.md): deploy, daily checks and what to do when something breaks
-- [What the courier system answers](docs/tms-replies.md)
+| To learn | Read |
+|---|---|
+| The problem, scope, risks and open questions | [Discovery note](docs/discovery.md) |
+| How it works today | [System design](docs/system-design.md) |
+| Why it is built this way | [Decisions](docs/decisions.md) |
+| What the reader takes and returns | [Reader](docs/reader.md) |
+| How good it is | [Test results](docs/eval-results.md), the [model card](classifier/MODEL_CARD.md) and the [classifier's scores](classifier/RESULTS.md) |
+| Every setting | [Settings](docs/settings.md) |
+| How to deploy, and what to do when something breaks | [Runbook](docs/runbook.md) |
+| How the desk works | [Desk guide](docs/desk-guide.md) |
+| How to call the test routes | [Test routes](docs/test-routes.md) |
+| What the courier system answers | [Real replies](docs/tms-replies.md) |
+| How to change the code | [Contributing](CONTRIBUTING.md) |
 
 ## Known limits
+
+### Fix before it goes online
+
+Each of these was checked in the code on 26 December 2026 and is still open.
+
+- **Some harmless messages count as STOP.** "Why am I getting this message" opts the customer out for good. "Please try again" gets no reply until a person looks.
+- **Nobody is told outside the console when something breaks.** The console shows failed work at the top of every page, but nothing is sent by email or phone.
+
+### Other limits
 
 - **No native speaker has checked the wording** in any of the five languages.
 - **Overriding a STOP is off by default.** The client's brief allows no exceptions. A manager can switch it on as a safety net for a misread STOP, and each use is reported. Their legal team should agree first.
 - **"Rescued" means booked, not delivered.** The courier system has not shown us a delivered status.
 - **Costs use assumed prices:** INR 0.82 a chat and INR 12 a handoff.
-- **Customers do not get the link by themselves.** Real sending needs an approved WhatsApp account.
+- **Customers do not get the link by themselves.** Real sending needs an approved WhatsApp account. So "Contacted" on the numbers page counts messages that nobody may have seen.
 - **Audio calls were tested on one computer only.** Between two networks they need https and a relay service (see the [runbook](docs/runbook.md)). They are not phone calls: the customer must have the chat page open.
 - **All operators share one password.** The name in a report is the name they typed.
 - **Some limits inside the reader were chosen partly on held-back rows** from two datasets we may not publish, so its scores on those rows look better than they are.

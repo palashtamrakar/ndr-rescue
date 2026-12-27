@@ -1,4 +1,4 @@
-"""The pinned numbers that need only files in the repo (final approach.md, section 10). CI runs these.
+"""The pinned numbers that need only files in the repo (docs/reader.md). CI runs these.
 
 Each test asks for the exact count, not "at least": the reader has no randomness, so any difference means
 its behaviour changed, and even a better score should be a deliberate edit.

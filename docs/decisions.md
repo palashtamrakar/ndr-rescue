@@ -1,0 +1,44 @@
+# Decisions
+
+**One small service, fixed texts, and a yes before every change.** We chose the simple option wherever it kept the customer safe. This page says what we decided, why, and when to think again. How it works is in [system-design.md](system-design.md).
+
+**Words used.** *Read-back*: the bot repeats the exact change and asks for a yes. *TMS*: the courier's system. *Desk*: Dellivery's operators.
+
+## Rules for the customer
+
+| Decision | Why | Change it when |
+|---|---|---|
+| **STOP gets one confirmation, then nothing, ever** | The client's sample chats confirm once. Without it, the customer cannot tell whether STOP worked | The client's legal team wants full silence |
+| **STOP also works while a person runs the chat** | The client allows no exceptions. If only the bot obeyed, a STOP could go unread | Never. A manager can allow operators to override a STOP that was misread. This is off, and Legal must agree first |
+| **Every booking gets a read-back**, even after one tap on a button | The reader can be wrong, and a wrong booking sends a driver for nothing | Never for typed text. For buttons, only if the client accepts a booking without a separate yes |
+| **The bot goes on in some chats that wait for the desk:** no reply, unclear, or an address fixed but no slot chosen | The customer gets help sooner. Nothing is booked without a yes, and the bot stops once a person takes the chat | The desk wants these chats for itself |
+| **Changes after a booking go to the desk** | The TMS has no way to move a booking, and we never book a parcel twice | The TMS adds a reschedule call |
+| **A return has two reasons:** not ordered, or refused | The reader cannot tell "I changed my mind" from the others | The reader learns to tell them apart |
+
+## What the bot says
+
+| Decision | Why | Change it when |
+|---|---|---|
+| **Fixed texts, not text written by an AI model** | No wrong promises, no cost per message. We give up a warmer tone | Not planned. A native speaker can rewrite the texts at any time |
+| **A brand's tone changes only the opener and the closing lines** | Two full sets in five languages is more text than we can check | Native speakers can check a second set |
+| **The reader is hand-written rules plus a small classifier of our own** | Addresses and phone numbers in a message never go to an AI company. It is fast and costs nothing per message. We give up some understanding: it asks again more often | Real chats show too many "unclear" cases, and Legal agrees to an outside model |
+
+## Numbers
+
+| Decision | Why | Change it when |
+|---|---|---|
+| **"Rescued %" is shown with its meaning beside it:** re-attempt booked and confirmed in the TMS | The TMS does not tell us whether the parcel arrived. The word alone would claim too much | The TMS reports deliveries |
+| **We count the real TMS calls of the last minute** and stop at 28 | The limit is 30. The usual method, a bucket that refills, let 55 calls through in one minute when we simulated it | The courier changes its limit. The numbers are in `src/courier/limiter.py` |
+
+## How it is built
+
+| Decision | We gain | We give up | Change it when |
+|---|---|---|---|
+| **One service, one process** | One thing to deploy. Chat, jobs and bookings share a transaction | A crash stops everything until the restart | Customers wait in a queue. Then move the jobs to a second process |
+| **Postgres, not SQLite** | Row locks, so one slow TMS call does not block other chats | One install on the laptop, about $6 a month online | Not expected |
+| **Pages ask for news every 1 to 3 seconds** | No live connections to manage | A small delay | Over about 100 operators at once |
+| **Plain web pages, no framework** | No build step, one language less | Less polish on complex screens | The console grows past a few pages |
+
+## Still open with the client
+
+Reminder times, slot hours and whether an address fix starts a new attempt by itself are our assumptions. The questions are in [discovery.md](discovery.md#questions-for-the-client).

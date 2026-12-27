@@ -2,26 +2,19 @@
 
 **One Python service and one Postgres database.** Plain code decides every step. The reader only says what the customer meant, and the courier part is the only code that talks to the courier system. Nothing changes a parcel until the customer says yes to a read-back, except STOP, which is obeyed at once.
 
-Status: approved by the user on 24 December 2026, with one change: the STOP pop-up in section 11. Built and joined the same day. This text was then updated to match the code. Test results are in `docs/eval-results.md`.
+This page says how the app works today. If it differs from the code, the code is right and this page needs a fix. Other questions have their own page:
+
+| Question | Page |
+|---|---|
+| Why was it built this way? | [decisions.md](decisions.md) |
+| What does the reader take and return? | [reader.md](reader.md) |
+| Which settings are there? | [settings.md](settings.md) |
+| How well does it do in tests? | [eval-results.md](eval-results.md) |
+| What do I do when something breaks? | [runbook.md](runbook.md) |
+
+**Section numbers never change**, because comments in the code refer to them. Numbers 1, 18 and 20 are not in use.
 
 **Words used.** *NDR*: a failed delivery attempt. *TMS*: the courier's system. *AWB*: shipment number. *Ops* or *desk*: Dellivery's people. *RTO*: return to the seller. *Read-back*: the bot repeats the exact action and asks for a yes. *Proposal*: a saved action waiting for that yes. *Reader*: our local message classifier. *Tenant*: one TMS key and everything under it. *Epoch*: a number that goes up each time a chat changes hands. *Lease*: a short lock, so one chat handles one message at a time.
-
-## 1. Decisions, approved
-
-The source files disagree in a few places. This is what we build.
-
-| # | Topic | The files say | This design |
-|---|---|---|---|
-| 1 | Reply to STOP | `final approach.md`: send nothing more. Sample chats: "confirm opt-out once, send nothing more" | One confirmation, then nothing, ever |
-| 2 | STOP while a person runs the chat | `final approach.md` checks takeover before the reader, so a STOP would go unread | The reader still runs, and a STOP opts the customer out at once. A manager can switch on overriding. Then the operator gets a pop-up with a 10-second timer: opt out, or override with a warning. No click opts the customer out and closes the chat |
-| 3 | Booking with one tap | PM-03 lets a button count as choice and yes | No. Every booking gets a read-back, as `final approach.md` requires |
-| 4 | Rate limit | 00 suggests a 28-token bucket | Count real calls in the last 60 seconds. A 28-token bucket can send 55 calls in 60 seconds (simulated), and the limit is 30 |
-| 5 | Chats waiting for the desk | 04 lets the bot resume only after "no reply" | Also after "unclear" and "fixed, no slot", until a person takes over. A read-back still protects the booking |
-| 6 | "Rescued %" | 04 bans the word. The organisers require it | Show it, with its meaning on screen: re-attempt booked and confirmed in the TMS |
-| 7 | Reason for a return | PM-04 has three codes | Two: `not_ordered` and `customer_refused`. The reader cannot tell "changed my mind" |
-| 8 | Brand tone | A template set per tone | Tone changes the opener and closing lines only. Two full sets in five languages is too much text to check |
-
-**TMS field names** were recorded on the real sandbox on 24 December 2026. They are in `docs/tms-replies.md`.
 
 ## 2. What it must do
 
@@ -64,32 +57,42 @@ Five hard rules, each with a test:
 4. The reader keeps no memory, writes nothing and sees no name, phone or AWB.
 5. No database transaction stays open during a TMS call.
 
-## 4. Files and owners
+## 4. Files
 
-The orchestrator is this chat. **A part edits only its own files.** If it needs a change in a shared file, it stops and reports the change it wants.
+Each file says in its first lines what it does. A part imports from `core/`, never from another part.
 
-| Owner | Files |
+```
+src/core/       shared by all parts
+                types.py settings.py db.py clock.py dates.py brands.py proposals.py
+                messages.py conversations.py jobs.py events.py handoffs.py calls.py
+                secrets.py log.py context.py app.py web/{call.js,look.css}
+src/nlu/        the reader
+                reader.py everyday.py validate.py details.py classifier.py language.py
+                rules/{base,checks}.py
+src/courier/    the only code that calls the TMS
+                client.py wire.py limiter.py writes.py poller.py webhook.py
+src/chat/       the conversation, the customer's page and the test hooks
+                service.py engine.py questions.py house.py spoken.py words.py stop.py
+                limits.py reminders.py readings.py slip.py chat_routes.py eval_routes.py
+                templates/{en,hi,hinglish,ta,tanglish}.py web/{chat.html,chat.css,chat.js}
+src/console/    the ops console
+                routes.py auth.py queries.py card.py timeline.py metrics.py takeover.py
+                overrides.py actions.py calling.py labels.py purge.py words.py
+                web/{app.html,app.css,app.js,login.html,icon.svg}
+src/fakes/      a stand-in for each part, for tests and local use
+                reader.py courier.py chat.py console.py seed.py
+```
+
+| Outside `src/` | What it is |
 |---|---|
-| **Orchestrator** | `src/core/`, `src/fakes/`, `db/schema.sql`, `config/brands.json`, `pyproject.toml`, `.env.example`, `.gitignore`, `.python-version`, `render.yaml`, `.github/workflows/tests.yml`, `tests/conftest.py`, `tests/core/`, `tests/e2e/`, `tools/replay.py`, `docs/`, `README.md`, `LICENSE` |
-| **1. Reader** | `src/nlu/`, `classifier/`, `tests/nlu/`, `scripts/check_public.py`, `.github/workflows/retrain.yml`, `THIRD_PARTY_DATA.md` |
-| **2. Courier** | `src/courier/`, `tools/fake_tms/`, `tests/courier/` |
-| **3. Chat** | `src/chat/` (with its web page and templates), `tests/chat/` |
-| **4. Ops** | `src/console/` (with its web pages), `tests/console/` |
+| `db/schema.sql`, `config/brands.json` | The tables, and the brand settings |
+| `classifier/` | How the small classifier is trained, its data, model files, [model card](../classifier/MODEL_CARD.md) and [scores](../classifier/RESULTS.md): `train.py`, `fetch_open.py` |
+| `tools/` | `fake_tms/` (`fake.py`, `server.py`), `replay.py`, `call_check.mjs`, `sample_ndrs.jsonl` |
+| `scripts/check_public.py` | Fails if git tracks something that must never be public |
+| `tests/` | One folder for each part, and `e2e/` for the whole app |
+| `render.yaml`, `.github/workflows/` | Hosting, the tests on each push, and the retraining check |
 
-```
-src/core/     types.py settings.py db.py clock.py dates.py brands.py proposals.py
-              messages.py conversations.py jobs.py events.py handoffs.py
-              secrets.py log.py context.py app.py calls.py web/{call.js,look.css}
-src/fakes/    reader.py courier.py chat.py console.py seed.py
-src/nlu/      as in final approach.md, section 9
-src/courier/  client.py wire.py limiter.py writes.py poller.py webhook.py
-src/chat/     service.py engine.py questions.py stop.py reminders.py slip.py
-              chat_routes.py eval_routes.py templates/{en,hi,hinglish,ta,tanglish}.py web/
-src/console/  routes.py auth.py queries.py timeline.py metrics.py takeover.py
-              actions.py labels.py calling.py web/
-```
-
-**How parts are joined.** Each part has one entry point, `build(ctx)`. `ctx` holds settings, database, clock and the other parts. The setting `FAKES=reader,courier,chat,console` picks which parts are fake. The join step empties it, with no code change.
+**How parts are joined.** Each part has one entry point, `build(ctx)`. `ctx` holds settings, database, clock and the other parts. The setting `FAKES=reader,courier,chat,console` picks which parts are fake. Empty means that all are real.
 
 ## 5. Database
 
@@ -112,12 +115,13 @@ Postgres 17. Times are stored in UTC and shown in India time. The tables are in 
 | `override_switch` | Each time a manager allowed or forbade overriding | The newest row counts. No row means forbidden. Kept for good |
 | `voice_call` | One row per audio call: who, when, how long and why it ended | No sound is stored. The two connection texts are emptied when the call ends |
 | `message_reading` | What the reader said about each message, with no text | - |
+| `note` | Each small fact about the app itself: the last good look for new failed deliveries, and a mark of `ID_SECRET` | - |
 
 `event.detail` holds IDs and codes only, never message text, a phone number or an address.
 
 ## 6. Shared types
 
-They live in `src/core/types.py`, which wins if this page and the code differ. `Asked` and `Reading` are plain dictionaries with exactly the fields in `final approach.md`, sections 4 and 5. The rest are frozen dataclasses.
+They live in `src/core/types.py`, which wins if this page and the code differ. `Asked` and `Reading` are plain dictionaries. Their fields are in [reader.md](reader.md). The rest are frozen dataclasses.
 
 ```python
 Lang  = Literal["en", "hi", "hinglish", "ta", "tanglish"]
@@ -126,13 +130,15 @@ Op    = Literal["reattempt", "address", "payment_mode", "rto", "opt_out"]
 Phase = Literal["NEW", "AWAITING_CUSTOMER", "COLLECTING", "AWAITING_CONFIRMATION", "WRITING",
                 "SLOT_OFFERED", "BOOKED", "RETURNING", "CLOSED_POLITELY", "NEEDS_DESK", "OPTED_OUT"]
 DeskReason = Literal["stop_check", "write_unknown", "write_rejected", "fixed_no_slot", "asked_human",
-                "change_after_booking", "action_not_allowed", "unclear", "no_reply"]
+                "change_after_booking", "action_not_allowed", "unclear", "no_reply",
+                "bot_failed", "not_found"]
 ACT_TO_OP = {"request_slot": "reattempt", "fix_address": "address",
              "pay_online": "payment_mode", "refuse_delivery": "rto"}
 
 class Ndr:            ndr_id, awb, brand, reason_code, courier_remark, attempt_no, attempted_at, status,
                       payment_mode, cod_amount, item_name, customer_name, phone, preferred_language, address
-class Shipment:       awb, status, address, payment_mode, opted_out, timeline: list[TimelineEntry], read_at
+class Shipment:       awb, status, address, payment_mode, opted_out, cod_amount, next_attempt, payment_link,
+                      timeline: list[TimelineEntry], read_at
 class TimelineEntry:  at, code, detail
 class PincodeResult:  valid, serviceable
 class Question:       kind, options, date, slot, missing, proposal_id     # saved in open_question
@@ -168,6 +174,7 @@ class Courier(Protocol):
     def commit(self, proposal_id, confirmed_by: str, expected_epoch: int, deadline) -> WriteResult
     def send_opt_out(self, conversation_id, deadline) -> WriteResult
     def recheck(self, write_id, by: str, deadline) -> WriteResult           # an operator, for a write at needs_human
+    def router(self) -> APIRouter                                           # the webhook
     def job_handlers(self) -> dict[str, Callable]
 
 class Chat(Protocol):
@@ -204,12 +211,12 @@ class Console(Protocol):
 | `conversations.create_for_ndr(...)`, `lock(...)`, `lease(...)`, `update(...)` | One chat per live NDR, one turn at a time. `update` refuses the protected fields |
 | `conversations.suppress(...)`, `request_stop(...)`, `override_stop(...)`, `allow_override(...)`, `change_owner(...)` | The only code that changes STOP and ownership |
 | `conversations.start_call(...)`, `answer_call(...)`, `watch_call(...)` | Audio calls, under the same STOP rules as a message from a person |
-| `conversations.apply_write(...)` | Moves the chat after a write. **Only Courier calls it**, in the transaction that settles the write |
+| `conversations.apply_write(...)` | Moves the chat after a write, and updates the shipment saved with it. **Only Courier calls it**, in the transaction that settles the write |
 | `jobs.schedule(...)`, `jobs.cancel(...)`, `handoffs.open(...)`, `events.record(...)` | All inside the caller's transaction |
 
 ## 8. One customer message, step by step
 
-1. Save the message with the next number. If already opted out, stop here and send nothing.
+1. Save the message with the next number. If already opted out, stop here and send nothing. In the same transaction, plan the job `finish_message`, which answers the message if the app stops half way. A text over 4,000 characters is refused, and so are more than 20 messages a minute in one chat. A STOP always gets through.
 2. Rebuild `asked`, call the reader, and save one `message_reading` row. Two small word lists in `chat/words.py` correct it: a plain thank-you is never a possible STOP, and a short first reply such as "kal shaam" sets the language to Hinglish. Before the reader, `chat/spoken.py` turns a date of the next days ("25th", "25/12") into its weekday and a number word ("five") into the number, because only the chat knows today's date and the list it showed. The message is saved as typed.
 3. **`stop`:** if the bot owns the chat, opt out at once. If a person owns it, start the 10-second pop-up (section 11). Neither waits for the lease.
 4. **A person owns the chat:** send nothing. On `pause` or `stop_hint`, show a "maybe STOP" banner, with no timer. A test hook gets one holding line the first time, then an empty list.
@@ -217,7 +224,7 @@ class Console(Protocol):
 6. **`pause`:** set `stop_check`, hand to the desk, send nothing.
 7. Take the lease. If we had to wait, reload the chat and read the message again, because the question may have changed. If the same text is already being handled, return that turn's result.
 8. `engine.decide(chat, event)` returns the next state, the reply and at most one action: check a pincode, or commit a proposal. The result of the action goes back in as the next event.
-9. Save the reply with `messages.send`. If the chat changed hands meanwhile, the draft is dropped.
+9. Save the reply with `messages.send`, and mark the message as answered in the same transaction. If the chat changed hands meanwhile, the draft is dropped.
 
 `engine.py` does no input or output, so every row below can be tested without a database.
 
@@ -242,7 +249,7 @@ class Console(Protocol):
 | 13 | open | `request_slot`, legal | `AWAITING_CONFIRMATION` | New proposal. Read back weekday, date and slot |
 | 14 | open | `request_slot`, part missing or not legal | `COLLECTING` | Ask for that part with a numbered list, or offer two legal slots. For "any time", read back the first legal slot after today |
 | 15 | open | `fix_address`, complete, pincode served | `AWAITING_CONFIRMATION` | New proposal. Read back the address |
-| 16 | open | `fix_address`, part missing or pincode refused | `COLLECTING` | Ask for that part only. Keep the rest in `draft`, also when the next message is not clear. For "there is no landmark", say once why we ask; the second time the desk takes over. If the TMS did not answer the pincode check, say so, and check the same pincode again on the customer's next message |
+| 16 | open | `fix_address`, part missing or pincode refused | `COLLECTING` | Ask for that part only. Keep the rest in `draft`, also when the next message is not clear. For "there is no landmark", say once why we ask; the second time the desk takes over. If the TMS did not answer the pincode check, say so, and check the same pincode again on the customer's next message. A new house number alone replaces the old one only if it is clear which number in the line that is (`chat/house.py`). If not, ask for the whole line once; after that the desk takes over |
 | 17 | open | `pay_online` | `AWAITING_CONFIRMATION` | New proposal. If a link was already sent, say so instead |
 | 18 | open | `refuse_delivery` | `AWAITING_CONFIRMATION` | Read back the item, the amount and "Shall I return it?" Once only |
 | 19 | open | `confirm` with nothing to confirm, other `deny`, or `unsure` | same | First time: the question again. A read-back is repeated with Yes and No only, never with numbers, because "1" could be meant for an older list. Second time in a row: `NEEDS_DESK`, `unclear` |
@@ -250,10 +257,9 @@ class Console(Protocol):
 - **A valid yes** needs all of these: `acts` is exactly `["confirm"]`, the open question is a read-back, its proposal is still current, and this message came after it.
 - **Several requests at once:** take the first in `acts`. Keep the slot in `draft` and read it back next.
 - **The brand does not allow the action:** `NEEDS_DESK`, `action_not_allowed`.
-- **`stop_hint` with `ok`:** send this one reply, then set `stop_check` and hand to the desk. 15 of the 20 abusive sample chats do this with today's reader.
+- **`stop_hint` with `ok`:** send this one reply, then set `stop_check` and hand to the desk. Most of the abusive sample chats do this.
 - **`maybe`** adds choices to the next numbered question, but not to a read-back. It is never acted on.
 - **`READER_MODE=ask_only`:** only a picked number is acted on. STOP and pause still work.
-- **`AI_FALLBACK`:** off. If switched on later, it runs just before row 19.
 
 | After the write | Next state | What happens |
 |---|---|---|
@@ -274,13 +280,13 @@ Each has the brand, the item (if the brand allows), the last 4 characters of the
 | COD not ready | Pay online, or a new slot |
 | Refused | Still want it, or return it |
 
-**Checked today:** asking these questions first does not confuse the reader. With today's reader, all 279 sample chats that have a reply still come out right.
+Asking these questions first does not confuse the reader. All 279 sample chats that have a reply come out right with and without them.
 
 Language starts from the NDR. If unknown, the opener is in English plus Hindi, or English plus Tamil in Chennai and Coimbatore. After that, use the reader's `language`.
 
 ## 9. Writes without duplicates
 
-This follows 00, section 4. `courier.commit()` does all of it:
+`courier.commit()` does all of it:
 
 1. **Check again:** proposal still current, epoch unchanged, not opted out, NDR open, no return recorded, date and slot still legal, pincode served. A failure returns `refused`, and so does a STOP or takeover that lands before the first send.
 2. **Save first:** in one transaction, mark the proposal confirmed and insert the `tms_write` row with a new random key.
@@ -313,32 +319,36 @@ An operator's booking uses the same function, with `confirmed_by="operator:<name
 | 2 | Newest NDR pages, checks before contacting fresh cases | 22 |
 | 3 | Full sweep, checks for old cases | 16 |
 
-**Finding new NDRs.** Every minute, read the last two pages of the feed, because new NDRs appear on the last page. Every 10 minutes, read all pages. The webhook only wakes the poller. Never poll with a tester's key.
+**Finding new NDRs.** Every minute, read the last two pages of the feed, because new NDRs appear on the last page. Every 10 minutes, read all pages. The webhook only wakes the poller. Never poll with a tester's key. A case that we already have under an older key of our own does not start a second chat.
 
-**First contact.** Attempt 1 and under 24 hours old: message at once. Otherwise read the shipment first and skip anyone opted out. Fresh cases go before old ones.
+**First contact.** Attempt 1 and under 24 hours old: message at once. Otherwise read the shipment first and skip anyone opted out. Fresh cases go before old ones. If the courier does not know the parcel, the desk gets it (`not_found`).
 
 ## 10. Timed work
 
 `core/jobs.py` runs three threads inside the web service. A job is claimed with `FOR UPDATE SKIP LOCKED`, so two copies of the app never run the same one.
 
-| Job | Owner | When |
+| Job | Part | When |
 |---|---|---|
 | `first_contact` | Chat | As soon as the NDR is saved |
 | `reminder` | Chat | 45 minutes after the last bot message. Moves when the customer replies. Once ever |
 | `silent_handoff` | Chat | 45 minutes after the reminder, or after a later silence |
 | `stop_popup` | Chat | 10 seconds after a STOP in a chat a person runs. Opts out if nobody clicked |
+| `finish_message` | Chat | 10 seconds after a turn must be over (75 seconds after the message). Answers a message that has no answer yet. Cancelled when all have one |
+| `tell_result` | Chat | 15 seconds later, if the chat was busy when a write settled. Tells the customer the result |
 | `recover_write` | Courier | 15 s, then doubling up to 2 minutes, for 10 minutes |
 | `opt_out_send` | Courier | Saved together with a STOP: at once for the person's other parcels, and after 1 minute for this one in case the app died. No call if the TMS already knows |
 | `opt_out_retry` | Courier | The same start, then every 5 minutes until it works |
 | `poll_latest`, `poll_sweep` | Courier | 1 minute, 10 minutes. Live key only |
 | `call_watch` | Chat | Every 5 seconds while a call is open. Ends one that nobody answered or that lost a page |
-| `purge` | Ops | Daily, after `KEEP_DAYS` |
+| `purge` | Ops | Daily. Chats after `KEEP_DAYS`, and testers' keys that no chat uses |
 
 Each job checks the state again before acting: still the bot's chat, no reply since, not opted out, not settled.
 
+**A job that fails** is tried again, 6 times in all. Then the chat goes to the desk as `bot_failed` (`write_unknown` if a write is open), and the console says which work failed. The three jobs of a STOP are never given up.
+
 ## 11. STOP and takeover
 
-**STOP.** In one transaction: set `suppressed`, add 1 to the epoch, void the proposal, cancel jobs and any write not yet sent, save the opt-out. Then send the one confirmation and call the TMS. If that call fails, stay silent and retry in the background. A write already sent is only checked, never sent again. An operator cannot message the customer either.
+**STOP.** In one transaction: lock all of the person's live chats in one fixed order, set `suppressed`, add 1 to the epoch, void the proposal, cancel jobs and any write not yet sent, save the opt-out. Then send the one confirmation and call the TMS. If that call fails, stay silent and retry in the background. A write already sent is only checked, never sent again. An operator cannot message the customer either.
 
 **Other parcels.** With `OPT_OUT_SCOPE=person`, a STOP also closes the same person's other live chats and is sent to the TMS for each parcel. While a pop-up is open, nobody can write to that person about any parcel. After an override, the bot never writes to them again: their other open chats and any new failed delivery go to the desk.
 
@@ -366,26 +376,28 @@ An override is meant for a misread STOP. It does not change the client's rule: i
 
 ## 12. Web routes
 
-| Route | Owner | Use |
+| Route | Part | Use |
 |---|---|---|
 | `POST /api/eval/conversations` | Chat | Test hook, exact shape below |
 | `POST /api/eval/conversations/{id}/messages` | Chat | Test hook, exact shape below |
 | `GET /c/{token}` | Chat | Customer web chat page |
+| `GET /chat-web/{name}` | Chat | The two files of that page: `chat.css` and `chat.js` |
 | `GET /api/chat/{token}/messages?after={seq}`, `POST /api/chat/{token}/messages` | Chat | The page asks for new messages every 2 seconds |
 | `POST /api/chat/{token}/call`, `/call/{id}/beat`, `/call/{id}/end` | Chat | The customer rings, stays on the call, hangs up |
-| `GET /look.css`, `GET /call.js` | Orchestrator | The style and the audio call code that the customer's page and the console share |
+| `GET /look.css`, `GET /call.js` | Core | The style and the audio call code that the customer's page and the console share |
 | `POST /hooks/tms/{secret}` | Courier | Webhook: save, answer 200, wake the poller |
-| `GET /ops`, `POST /ops/login` | Ops | Console. One shared password plus a name for operators, another for managers |
+| `GET /ops`, `POST /ops/login`, `POST /ops/logout` | Ops | Console. One shared password plus a name for operators, another for managers. `GET /` leads here |
+| `GET /ops/static/{name}` | Ops | The console's own files: `app.css`, `app.js`, `icon.svg` |
 | `GET /ops/api/conversations`, `/{id}`, `/{id}/timeline` | Ops | List, view, timeline |
 | `POST /ops/api/conversations/{id}/takeover`, `/handback`, `/messages`, `/actions`, `/recheck`, `/opt-out`, `/stop-override`, `/close`, `/flag` | Ops | Operator actions |
 | `GET /ops/api/metrics` | Ops | All numbers |
 | `GET /ops/api/overrides`, `POST /ops/api/overrides/{id}/seen` | Ops | The override report. Manager login only |
 | `POST /ops/api/override-switch` | Ops | Allow or forbid overriding. Manager login only |
 | `GET /ops/api/calls/{id}`, `POST /ops/api/conversations/{id}/calls/{id}/answer`, `/beat`, `/end` | Ops | The desk's side of a call |
-| `POST /ops/api/readings/{message_id}/label` | Ops | A person's label |
-| `GET /healthz` | Core | Database, model version and fingerprint, app version |
+| `GET /ops/api/readings`, `POST /ops/api/readings/{message_id}/label` | Ops | What the reader understood, for a person to check, and that person's answer |
+| `GET /healthz` | Core | Database, model version and fingerprint, app version. It has its own connection and thread, so a busy app still answers |
 
-**Test hooks, kept exactly.** They exist only when `EVAL_ENABLED=true`, and they call the same `chat.handle_customer_message()` as the web chat.
+**Test hooks, kept exactly.** Examples to copy are in [test-routes.md](test-routes.md). They exist only when `EVAL_ENABLED=true`, and they call the same `chat.handle_customer_message()` as the web chat.
 
 ```
 POST /api/eval/conversations
@@ -403,13 +415,16 @@ POST /api/eval/conversations/{id}/messages
 | No open NDR | One line: nothing to fix. No write |
 | Already opted out, or paused for a STOP check | An empty list |
 | All 28 calls of the last minute are used | We wait, up to 65 seconds. Then 503 at the start, or "not confirmed yet" for a booking, which a job finishes |
+| 40 test calls are running at once | 503 `busy, please try again`. A STOP still gets through |
 | Started twice before the customer spoke | The same conversation. Otherwise a new one |
 | A result arrived between two calls | It is included in the next reply, except after STOP |
 
 ## 13. Ops console
 
-- **Live list.** Refreshes every 3 seconds, 50 a page. Filters: state, desk reason, failure reason, brand, language, live or test. Order: STOP check, write unknown, fixed but no slot, asked for a person or a change, other desk cases, no reply, everything else. Oldest first in each group.
-- **Conversation view.** Refreshes every second, so the STOP pop-up appears in time. The chat, a card (why it is here, what is done, what is not, next step), takeover, hand-back, reply box, booking form, opt-out, "bot got this wrong".
+- **Live list.** Refreshes every 3 seconds, 50 a page. A search box finds part of a shipment number or of a name. Behind the Filters button: state, desk reason, failure reason, brand, language, live or test. Order: STOP check, write unknown, fixed but no slot, asked for a person or a change, other desk cases, no reply, everything else. Oldest first in each group.
+- **Conversation view.** Refreshes every second, so the STOP pop-up appears in time. The chat, a card (why it is here, what is done, what is not, next step), takeover, hand-back, reply box, booking form, opt-out, "bot got this wrong". Codes are shown in plain words, and once a person has the chat the next step no longer says "Take over".
+- **Small screens.** From 1,100 pixels there are three columns. Below that the chat and its case take turns beside the list, and on a phone one part shows at a time. The STOP pop-up is always on top and never covers the customer's last message.
+- **Trouble.** A yellow band on every page names what is wrong with the app itself: work that failed for good in the last day, a STOP that the courier system still does not have after a day, and no new failed deliveries read for 10 minutes. "Numbers" shows the count of failed work and the last read.
 - **Timeline.** One list per AWB, oldest first: our `event` rows and the TMS's own entries, each marked with its source. Every write shows its tries, the key's last 4 characters and the proof.
 - **Privacy.** Phones show the last 4 digits only. Customer text is inserted as text, never as HTML.
 
@@ -429,7 +444,7 @@ POST /api/eval/conversations/{id}/messages
 | Time to resolve | Failed attempt to final outcome: median and 90th percentile |
 | Cost per rescue | Cost of **all** eligible NDRs ÷ rescued. Two lines: automated, and with desk time. No rescues: "n/a" |
 
-Prices are settings, shown as assumed: INR 0.82 a chat, INR 12 a handoff. Real desk minutes replace the second when `taken_at` and `closed_at` exist. The five reader numbers and four zero-counts are in `final approach.md`, section 11. "Messages after a stop" is shown as two numbers: **with no override**, which must be zero because it would be a fault in our app, and **after an override**, which is red above zero and links to the override report.
+Prices are settings, shown as assumed: INR 0.82 a chat, INR 12 a handoff. Real desk minutes replace the second when `taken_at` and `closed_at` exist. The five reader numbers and four zero-counts are in [reader.md](reader.md#watching-the-reader). "Messages after a stop" is shown as two numbers: **with no override**, which must be zero because it would be a fault in our app, and **after an override**, which is red above zero and links to the override report.
 
 ### Audio calls
 
@@ -449,12 +464,12 @@ What was said is not recorded or read. The operator books on the "Book" tab, as 
 
 ### One look for both pages
 
-The customer's page and the console take their colours, buttons and message boxes from one file, `src/core/web/look.css`. A test checks that both pages load this file and add no colour names of their own. A colour means the same on both: blue is something to press or a person from the team, amber is not settled, green is settled, red is stop or a fault.
+The customer's page and the console take their colours, buttons, message boxes and the parcel label from one file, `src/core/web/look.css`. A test checks that both pages load this file and add no colour names of their own. A colour means the same on both: blue is something to press or a person from the team, amber is not settled, green is settled, red is stop or a fault.
 
 The customer's page is always light, like the console. Its text is larger, and everything to press is at least 44 pixels high. From top to bottom it shows:
 
-1. **The parcel slip** (`src/chat/slip.py`): the item, the cash due, the last four characters of the shipment number, and one line on how the delivery stands. All of it comes from our own records. The line turns green only when the courier system has confirmed. After a STOP there is no line.
-2. **The chat.** The choices are numbered rows inside the message. The page leaves out the typed list ("1. ...") because the rows show the same thing. The saved message, and what the test hook returns, still have it.
+1. **The parcel slip** (`src/chat/slip.py`), drawn like the label on the parcel: the item, the last four characters of the shipment number, the cash due in a black box, and under them one line on how the delivery stands. The desk's card shows the same label. All of it comes from our own records. The line turns green only when the courier system has confirmed. After a STOP there is no line.
+2. **The chat.** The choices are numbered rows inside the message. Once answered they shrink to a small grey list with a tick at the one that was picked. The page leaves out the typed list ("1. ...") because the rows show the same thing. The saved message, and what the test hook returns, still have it.
 3. **"We never ask for your card, PIN or OTP."**, always in view under the message box.
 
 ## 14. Brand settings
@@ -464,11 +479,12 @@ The customer's page is always light, like the console. Its text is larger, and e
 ## 15. Privacy and secrets
 
 - TMS keys are encrypted in the database with `APP_SECRET`. The key itself is never logged.
-- Phone numbers are never stored in full: a keyed hash and the last 4 digits only.
+- Phone numbers are never stored in full: a keyed hash and the last 4 digits only. The hash is made with `ID_SECRET`, or with `APP_SECRET` if that is empty. If the secret does not match the database, the app does not start, because it would forget who said STOP.
+- A tester's key is deleted if no chat came of it.
 - The logger masks runs of 6 or more digits and login tokens. Web logs record the route name, status and time, never the address or body. A test plants a phone, an address and a key, then searches the logs.
-- With the AI fallback off, no customer text leaves our server.
+- No customer text goes to an AI company. The reader runs inside our own service.
 - **A direct call shows each browser the other's network address.** The server keeps those addresses only until the call ends. A STUN or relay service sees them too; a relay passes on the sound but cannot decrypt it.
-- `.gitignore` and `scripts/check_public.py` block everything that `final approach.md` section 9 bans.
+- `.gitignore` and `scripts/check_public.py` block everything that must never be public. The list is in [CONTRIBUTING.md](../CONTRIBUTING.md#never-commit).
 
 ## 16. Deployment
 
@@ -476,51 +492,27 @@ One Render web service in Singapore, always on, plus one Render Postgres: about 
 
 `render.yaml` runs `uvicorn core.app:create_app --factory --app-dir src --workers 1` and checks `/healthz`. After a restart, any write left as `sending` goes to `recover_write`. To undo a release, redeploy the last good commit; tables only ever gain columns.
 
-| Setting | Default |
-|---|---|
-| `DATABASE_URL`, `APP_SECRET`, `OPS_PASSWORD`, `MANAGER_PASSWORD`, `TMS_BASE_URL`, `TMS_API_KEY`, `HOOK_SECRET` | None. The app says which one is missing |
-| `EVAL_ENABLED` / `POLL_ENABLED` | `false` / `false` |
-| `TURN_DEADLINE_S` / `HOOK_DEADLINE_S` | 25 / 65 |
-| `REMINDER_MIN` / `HANDOFF_MIN` | 45 / 45 |
-| `STOP_POPUP_S` | 10 |
-| `CALLS_ENABLED` / `ICE_SERVERS` | `true` / empty |
-| `SLOT_STARTS` | 09:00, 13:00, 17:00 |
-| `OPT_OUT_SCOPE` | `person` |
-| `READER_MODE` / `AI_FALLBACK` / `KEEP_DAYS` | `normal` / `off` / 365 |
-| `FAKES` | empty |
+Every setting, with its default and effect, is in [settings.md](settings.md).
 
 ## 17. Tests
 
-Tests run on Python 3.14 and a real Postgres. Each run creates its own database and drops it, so four sessions can test side by side. Time comes from `core/clock.py`, so tests can set it. GitHub Actions runs everything on each push, once pushing is allowed.
+Tests run on Python 3.14 and a real Postgres. Each run creates its own database and drops it, so several runs can go side by side. Time comes from `core/clock.py`, so tests can set it. GitHub Actions runs `ruff` and all tests on each push.
 
-| Part | Must pass before merging |
+| Part | What must always pass |
 |---|---|
 | Core | Dates: Sunday, day 4, started slot, midnight. `send` refuses after STOP, during the STOP pop-up and after a takeover. One reminder ever. Log masking |
-| 1. Reader | Every pinned number in `final approach.md` section 10, the fingerprint, 63 bad inputs, language 99.7% on the 602, same answers from 4 threads |
-| 2. Courier | Reply lost after success: one booking. Reply lost every time: read-back, never a new key. 500 before and after the write. 429. Killed between success and saving. Two commits at once: one write. Never over 30 calls in any 60 seconds. Paging finds a new last page |
-| 3. Chat | One test per engine row. Yes with nothing open writes nothing. "Yes, but morning" reads back again. Evening, morning, evening ends as evening. STOP during a write. Takeover during a turn. STOP while a person owns the chat: no click opts out after 10 seconds, an override lets only that person write and adds one report row. One reminder, then the desk. Exact test-hook shapes |
-| 4. Ops | Two takeovers: one wins. No message after opt-out, or while the STOP pop-up is open. Overriding is off until a manager switches it on. Every override is in the report, and only a manager can open it or mark it as seen. Each metric against a hand-counted example. Each filter. The timeline shows every event kind in order |
+| Reader | Every score pinned in `tests/nlu/known_scores.json`, the model's fingerprint, badly formed questions, the reply language, the same answers from 4 threads |
+| Courier | Reply lost after success: one booking. Reply lost every time: read-back, never a new key. 500 before and after the write. 429. Killed between success and saving. Two commits at once: one write. Never over 30 calls in any 60 seconds. Paging finds a new last page |
+| Chat | One test per engine row. Yes with nothing open writes nothing. "Yes, but morning" reads back again. Evening, morning, evening ends as evening. STOP during a write. Takeover during a turn. STOP while a person owns the chat: no click opts out after 10 seconds, an override lets only that person write and adds one report row. One reminder, then the desk. Exact test-hook shapes |
+| Ops | Two takeovers: one wins. No message after opt-out, or while the STOP pop-up is open. Overriding is off until a manager switches it on. Every override is in the report, and only a manager can open it or mark it as seen. Each metric against a hand-counted example. Each filter. The timeline shows every event kind in order |
 | Calls | First to answer wins. STOP, hand-back and a lost page end the call. A missed call reaches the desk. `tools/call_check.mjs` makes a real call between two Chrome windows and measures the sound at both ends |
 | Whole app | `tools/replay.py`: the 300 sample chats against the fake TMS, clock set to Wednesday 23 December 2026, 10:00 India time. Checks the TMS timeline, not the wording. No write before a yes. Again with 15% of TMS calls failing |
 
-`tools/fake_tms/` copies the behaviour in 00, section 3, and can lose a reply, return 500 or 429, or be slow. It runs inside tests and as a small server for local use.
+`tools/fake_tms/` copies the courier system's behaviour ([tms-replies.md](tms-replies.md)), and can lose a reply, return 500 or 429, or be slow. It runs inside tests and as a small server for local use.
+
+**Fakes.** With `FAKES` set, a part can be tested without the others. The fake reader knows 34 phrases and can be given exact answers. The fake courier saves the same rows as the real one and can be told to fail. The fake chat gives fixed replies. `seed.py` fills 46 invented chats that cover every state.
 
 **Limits of the 300 chats.** The rules were built from them and 170 repeat another, so report the 130 different ones too. Lost replies have never been seen on the real sandbox; we only test them on the fake.
-
-## 18. The four briefs
-
-| Part | Finished when | Leave out if time is short |
-|---|---|---|
-| 1. Reader (Sonnet) | `final approach.md` steps 2 to 9 pass. The fetch script is tested on local copies only | Steps 14 to 17 |
-| 2. Courier | `Courier` works against the fake TMS with every fault above | Webhook |
-| 3. Chat | `Chat` works with the fake reader and fake courier, in five languages, on a phone-size page | Tanglish templates (use Tamil script) |
-| 4. Ops (Sonnet) | Every route in section 12 works on the seeded demo data | Label screen, then the flag button |
-
-**Fakes from step 2.** The fake reader knows 34 phrases and can be given exact answers. The fake courier saves the same rows as the real one and can be told to fail. The fake chat gives fixed replies. `seed.py` fills 42 invented chats that cover every state.
-
-**Never cut:** the write ledger, the fake TMS, STOP, takeover, the timeline or the filters.
-
-**Joined** on 24 December 2026: all four branches merged into the local `main`, `FAKES` emptied, the 300 chats run.
 
 ## 19. Where each scored item is met
 
@@ -534,17 +526,6 @@ Tests run on Python 3.14 and a real Postgres. Each run creates its own database 
 | Safety | 10 | Sections 11 and 15 |
 | Engineering | 15 | Sections 16 and 17 |
 | Bonus | 30 | Pincode check, replies in Hindi and Tamil script, and audio calls from the chat page. The organisers' own idea is an outbound phone call, which this is not |
-
-## 20. Trade-offs
-
-| Choice | We gain | We give up | Change it when |
-|---|---|---|---|
-| One service, one process | One thing to deploy. Chat, jobs and bookings share a transaction | A crash stops everything until restart | Turns queue up. Then move jobs to a second process |
-| Postgres, not SQLite | Row locks, so one slow TMS call does not block other chats | One install on the laptop, about $6 a month | Not expected |
-| Pages ask every 2 to 3 seconds | No live connections to manage | A small delay | Over about 100 operators at once |
-| Plain web pages, no React | No build step, one language | Less polish for complex screens | The console grows past a few pages |
-| Fixed templates | No wrong promises, no AI cost | Stiffer tone | A native speaker rewrites the texts |
-| Changes after booking go to the desk | No double booking | More desk work | The TMS adds a reschedule call |
 
 ## 21. Open points
 
