@@ -88,7 +88,7 @@ src/fakes/      a stand-in for each part, for tests and local use
 |---|---|
 | `db/schema.sql`, `config/brands.json` | The tables, and the brand settings |
 | `classifier/` | How the small classifier is trained, its data, model files, [model card](../classifier/MODEL_CARD.md) and [scores](../classifier/RESULTS.md): `train.py`, `fetch_open.py` |
-| `tools/` | `fake_tms/` (`fake.py`, `server.py`), `replay.py`, `export_checked.py`, `call_check.mjs`, `sample_ndrs.jsonl` |
+| `tools/` | `fake_tms/` (`fake.py`, `server.py`), `new_chat.py`, `replay.py`, `export_checked.py`, `call_check.mjs`, `sample_ndrs.jsonl` |
 | `scripts/check_public.py` | Fails if git tracks something that must never be public |
 | `tests/` | One folder for each part, and `e2e/` for the whole app |
 | `render.yaml`, `.github/workflows/` | Hosting, the tests on each push, and the retraining check |

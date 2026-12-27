@@ -92,6 +92,14 @@ DATABASE_URL=postgresql://localhost:5432/ndr_demo TMS_BASE_URL=http://127.0.0.1:
 2. Pick the one ending in 0001, press **Open the customer page**, and answer as the customer: `1`, then `yes`.
 3. See what the courier recorded: `http://127.0.0.1:8020/_fake/shipments/SAMPLE0001?key=test-tms-key`
 
+**For another chat, as often as you like**, run this in a third terminal. It adds an invented parcel and opens its customer page, which can take a minute:
+
+```bash
+.venv/bin/python -m tools.new_chat
+```
+
+Choose the case with `--why` (`unreachable`, `address`, `later`, `cash` or `refused`), `--language` (`en`, `hi`, `hinglish`, `ta` or `tanglish`) and `--count` (up to 10).
+
 To see how the app copes with a bad courier system, add `--errors 0.07` to the first command: 7% of calls then fail. Afterwards, press Ctrl+C in both terminals and remove the database:
 
 ```bash
@@ -118,7 +126,7 @@ It makes its own database and removes it afterwards. The reader's tests take abo
 | `src/chat` | The conversation, templates and customer page |
 | `src/console` | The desk's console and the numbers |
 | `classifier` | The small model, its training rows and script |
-| `tools` | The fake courier system with five sample parcels, the replay of the sample chats and the call check |
+| `tools` | The fake courier system with five sample parcels, the script that starts more demo chats, the replay of the sample chats and the call check |
 
 ## Documents
 
