@@ -24,9 +24,33 @@ body.login { display: grid; place-items: center; min-height: 100vh; padding: 16p
 .login main:has(.reviewer[open]) > :is(form, .hint, .error) { display: none; }
 .reviewer[open] { display: flex; flex-direction: column-reverse; margin-top: 0; }
 .reviewer p { margin: 12px 0 8px; }
-.reviewer button { display: block; width: 100%; margin-bottom: 8px; padding: 9px 12px; text-align: left; }
-.reviewer button span { display: block; color: var(--ink-2); font-size: var(--t-sm); }
+.reviewer button, .watch { display: block; width: 100%; margin-bottom: 8px; border: 1px solid var(--edge); border-radius: var(--r-m); padding: 9px 12px; color: var(--ink); text-align: left; text-decoration: none; }
+.watch { margin-bottom: 16px; background: var(--sunk); }
+.watch:hover { border-color: var(--ink-2); }
+.reviewer button span, .watch span { display: block; color: var(--ink-2); font-size: var(--t-sm); }
 .login .hint { margin-block: 16px 0; color: var(--ink-2); font-size: var(--t-xs); }
+
+/* The demo videos: the list on the left, the chosen one beside it. On a phone the video comes first */
+body.videos { display: grid; grid-template: auto 1fr / minmax(260px, 320px) minmax(0, 1fr); min-height: 100vh; }
+.videos .top { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 16px; }
+.videos .top a { padding: 10px 0; color: var(--surface); font-weight: 600; }
+.videos nav { border-right: 1px solid var(--line); padding: 20px 12px; background: var(--surface); }
+.videos h2 { margin: 0 12px 12px; font-size: var(--t-lg); }
+.videos ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.videos nav a { display: block; border-radius: var(--r-m); padding: 10px 12px; color: var(--ink); text-decoration: none; }
+.videos nav a:hover { background: var(--sunk); }
+.videos nav a[aria-current] { background: var(--accent-bg); color: var(--accent); }
+.videos nav span { display: block; color: var(--ink-2); font-size: var(--t-sm); }
+.videos main { padding: 24px; }
+.videos main h1 { margin: 0; }
+.videos main p { margin: 4px 0 16px; color: var(--ink-2); font-size: var(--t-md); }
+.videos video { display: block; width: 100%; max-width: calc((100vh - 200px) * 16 / 9); aspect-ratio: 16 / 9; border: 2px solid var(--black); border-radius: var(--r-m); background: var(--black); }
+@media (max-width: 760px) {
+  body.videos { grid-template: auto auto 1fr / minmax(0, 1fr); }
+  .videos main { grid-row: 2; padding: 16px; }
+  .videos nav { border: 0; }
+  .videos video { max-width: none; }
+}
 
 /* Frame: the page itself never scrolls, only its parts do */
 body.desk { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }

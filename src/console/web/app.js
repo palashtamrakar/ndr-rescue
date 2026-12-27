@@ -1211,7 +1211,7 @@ async function example() {
 }
 const wantsExample = (empty) => Boolean(S.reviewer) && (S.example ?? empty);
 function exampleBar(on, load) {
-  if (!S.reviewer) return null;
+  if (!S.reviewer) return ''; // null would be written out as a word
   return el('div', { class: `sample ${on ? 'on' : ''}` },
     on && el('p', {}, el('strong', {}, 'Example, not real results. '),
       `${S.sample.customers} invented customers, played through the real bot. We chose what they say, so the shares prove nothing.`),

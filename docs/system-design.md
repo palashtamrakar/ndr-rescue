@@ -415,6 +415,7 @@ An override is meant for a misread STOP. It does not change the client's rule: i
 | `POST /hooks/tms/{secret}` | Courier | Webhook: save, answer 200, wake the poller |
 | `GET /ops`, `POST /ops/login`, `POST /ops/logout` | Ops | Console. An address that ends in `@dellivery.com` plus one shared password for operators, another for managers. `GET /` leads here |
 | `POST /ops/persona`, `POST /reviewer/customer` | Ops, Chat | For reviewers of the demo, only when `REVIEWER_LOGIN=true`: enter the desk without a password, or open a test chat as the customer. That chat works like the test hooks below, on our own key. At most 6 new ones a minute |
+| `GET /videos`, `/videos/{name}` | Ops | The demo videos, only when `REVIEWER_LOGIN=true`, without a login. How to add one is at the top of `src/console/videos.py`. With no video file there is no page and no link to it |
 | `GET /ops/static/{name}` | Ops | The console's own files: `app.css`, `app.js`, `icon.svg` |
 | `GET /ops/api/conversations`, `/{id}`, `/{id}/timeline` | Ops | List, view, timeline |
 | `POST /ops/api/conversations/{id}/takeover`, `/handback`, `/messages`, `/actions`, `/recheck`, `/opt-out`, `/stop-override`, `/close`, `/flag` | Ops | Operator actions |

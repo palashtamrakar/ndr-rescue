@@ -26,6 +26,7 @@ from console import (
     teamwork,
     timeline,
     trouble,
+    videos,
 )
 from console.auth import (
     COOKIE,
@@ -157,7 +158,7 @@ def router(ctx: Context) -> APIRouter:
     skip = (WEB / "reviewer.html").read_text(encoding="utf-8") if ctx.settings.reviewer_login else ""
 
     def login_page(*args, **kw) -> HTMLResponse:
-        return _page("login.html", *args, skip=skip, **kw)
+        return _page("login.html", *args, skip=skip.replace("<!--videos-->", videos.link()), **kw)
 
     @asynccontextmanager
     async def lifespan(_) -> AsyncIterator[None]:
@@ -448,4 +449,5 @@ def router(ctx: Context) -> APIRouter:
         return overrides.mark_seen(ctx, session, override_id)
 
     pages.include_router(api)
+    pages.include_router(videos.router(ctx, HEADERS))
     return pages
