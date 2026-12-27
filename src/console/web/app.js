@@ -248,7 +248,8 @@ async function loadList() {
 }
 
 function drawHeader(data) {
-  $('who').textContent = $('persona-who').textContent = `${data.me.name}, ${data.me.role}`;
+  $('who').textContent = `${data.me.name}, ${data.me.role}`;
+  $('persona-who').textContent = { 'Reviewer.ops': 'Ops worker', 'Reviewer.manager': 'Manager' }[data.me.name] || $('who').textContent;
   $('who').hidden = data.me.reviewer; // reviewers change the persona here
   $('persona').hidden = !data.me.reviewer;
   const manager = data.me.role === 'manager';

@@ -19,6 +19,10 @@ body.login { display: grid; place-items: center; min-height: 100vh; padding: 16p
 .reviewer summary { display: grid; width: 100%; place-items: center; min-height: 46px; border: 1px solid var(--accent); border-radius: var(--r-m); padding: 4px 12px; color: var(--accent); font-weight: 650; text-align: center; cursor: pointer; list-style: none; }
 .reviewer summary::-webkit-details-marker { display: none; }
 .reviewer summary:hover { background: var(--accent-bg); }
+.reviewer:not([open]) .open, .reviewer[open] .closed { display: none; }
+/* Who skips the login needs no boxes for an address and a password */
+.login main:has(.reviewer[open]) > :is(form, .hint, .error) { display: none; }
+.reviewer[open] { display: flex; flex-direction: column-reverse; margin-top: 0; }
 .reviewer p { margin: 12px 0 8px; }
 .reviewer button { display: block; width: 100%; margin-bottom: 8px; padding: 9px 12px; text-align: left; }
 .reviewer button span { display: block; color: var(--ink-2); font-size: var(--t-sm); }
