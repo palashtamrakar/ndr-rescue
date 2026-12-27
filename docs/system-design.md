@@ -67,7 +67,7 @@ src/core/       shared by all parts
                 messages.py conversations.py jobs.py events.py handoffs.py calls.py
                 secrets.py log.py context.py app.py web/{call.js,look.css}
 src/nlu/        the reader
-                reader.py everyday.py validate.py details.py classifier.py language.py
+                reader.py harmless.py silence.py everyday.py validate.py details.py classifier.py language.py
                 rules/{base,checks}.py
 src/courier/    the only code that calls the TMS
                 client.py wire.py limiter.py writes.py poller.py webhook.py
@@ -77,7 +77,8 @@ src/chat/       the conversation, the customer's page and the test hooks
                 templates/{en,hi,hinglish,ta,tanglish}.py web/{chat.html,chat.css,chat.js}
 src/console/    the ops console
                 routes.py auth.py queries.py card.py timeline.py metrics.py takeover.py
-                overrides.py actions.py calling.py labels.py purge.py words.py
+                overrides.py actions.py teamwork.py people.py calling.py labels.py checked.py
+                purge.py words.py
                 web/{app.html,app.css,app.js,login.html,icon.svg}
 src/fakes/      a stand-in for each part, for tests and local use
                 reader.py courier.py chat.py console.py seed.py
@@ -87,7 +88,7 @@ src/fakes/      a stand-in for each part, for tests and local use
 |---|---|
 | `db/schema.sql`, `config/brands.json` | The tables, and the brand settings |
 | `classifier/` | How the small classifier is trained, its data, model files, [model card](../classifier/MODEL_CARD.md) and [scores](../classifier/RESULTS.md): `train.py`, `fetch_open.py` |
-| `tools/` | `fake_tms/` (`fake.py`, `server.py`), `replay.py`, `call_check.mjs`, `sample_ndrs.jsonl` |
+| `tools/` | `fake_tms/` (`fake.py`, `server.py`), `replay.py`, `export_checked.py`, `call_check.mjs`, `sample_ndrs.jsonl` |
 | `scripts/check_public.py` | Fails if git tracks something that must never be public |
 | `tests/` | One folder for each part, and `e2e/` for the whole app |
 | `render.yaml`, `.github/workflows/` | Hosting, the tests on each push, and the retraining check |
@@ -113,6 +114,9 @@ Postgres 17. Times are stored in UTC and shown in India time. The tables are in 
 | `handoff` | Each time a chat goes to the desk | One open handoff per chat |
 | `stop_override` | Each time an operator kept chatting after a STOP | Kept for good. Only the two review fields may change |
 | `override_switch` | Each time a manager allowed or forbade overriding | The newest row counts. No row means forbidden. Kept for good |
+| `stop_undo` | Each opt-out that a manager took back, and why | Never changed or deleted |
+| `desk_person` | Each address that logged in or was blocked | One row for an address |
+| `desk_note` | Each note of the desk about a chat | Phone and card numbers are hidden before saving |
 | `voice_call` | One row per audio call: who, when, how long and why it ended | No sound is stored. The two connection texts are emptied when the call ends |
 | `message_reading` | What the reader said about each message, with no text | - |
 | `note` | Each small fact about the app itself: the last good look for new failed deliveries, and a mark of `ID_SECRET` | - |
@@ -131,7 +135,7 @@ Phase = Literal["NEW", "AWAITING_CUSTOMER", "COLLECTING", "AWAITING_CONFIRMATION
                 "SLOT_OFFERED", "BOOKED", "RETURNING", "CLOSED_POLITELY", "NEEDS_DESK", "OPTED_OUT"]
 DeskReason = Literal["stop_check", "serious", "write_unknown", "write_rejected", "fixed_no_slot", "asked_human",
                 "change_after_booking", "action_not_allowed", "unclear", "no_reply",
-                "bot_failed", "not_found"]
+                "bot_failed", "not_found", "costly_return", "call_first", "reopened"]
 ACT_TO_OP = {"request_slot": "reattempt", "fix_address": "address",
              "pay_online": "payment_mode", "refuse_delivery": "rto"}
 
@@ -261,6 +265,9 @@ class Console(Protocol):
 | 19 | open | `confirm` with nothing to confirm, other `deny`, or `unsure` | same | First time: the question again. A read-back is repeated with Yes and No only, never with numbers, because "1" could be meant for an older list. Second time: a list with "Talk to a person" as its last line. Third time in a row: `NEEDS_DESK`, `unclear`, and the list stays open. Letters the reader cannot read, such as Telugu, go to the desk at once |
 
 - **A valid yes** needs all of these: `acts` is exactly `["confirm"]`, the open question is a read-back, its proposal is still current, and this message came after it.
+- **"Call me before coming"** (`chat/words.py`) is no request of its own. The rest of the message is read without it, and the wish is kept in `draft`. Once a slot is booked, the desk gets it as `call_first`. "Please call me" is still row 6.
+- **A return from `RETURN_PERSON_FROM` rupees** (cash on delivery) goes to the desk as `costly_return` instead of a read-back. A clear new wish, such as a new slot, still goes on.
+- **"Who is messaging me?"** gets a true answer, and then the open question again.
 - **Several requests at once:** take the first in `acts`. Keep the slot in `draft` and read it back next.
 - **The brand does not allow the action:** `NEEDS_DESK`, `action_not_allowed`.
 - **`stop_hint` with `ok`:** send this one reply, then set `stop_check` and hand to the desk. Most of the abusive sample chats do this.
@@ -351,6 +358,7 @@ An operator's booking uses the same function, with `confirmed_by="operator:<name
 | `opt_out_retry` | Courier | The same start, then every 5 minutes until it works |
 | `poll_latest`, `poll_sweep` | Courier | 1 minute, 10 minutes. Live key only |
 | `call_watch` | Chat | Every 5 seconds while a call is open. Ends one that nobody answered or that lost a page |
+| `free_quiet` | Ops | Every minute. A chat whose customer has waited 15 minutes of desk time while its operator did nothing is free again |
 | `find_lost` | Chat | Every 5 minutes. A live chat that waits for the customer but has no reminder planned goes to the desk as `bot_failed` |
 | `purge` | Ops | Daily. Chats after `KEEP_DAYS`, and testers' keys that no chat uses |
 
@@ -361,6 +369,10 @@ Each job checks the state again before acting: still the bot's chat, no reply si
 ## 11. STOP and takeover
 
 **STOP.** In one transaction: lock all of the person's live chats in one fixed order, set `suppressed`, add 1 to the epoch, void the proposal, cancel jobs and any write not yet sent, save the opt-out. Then send the one confirmation and call the TMS. If that call fails, stay silent and retry in the background. A write already sent is only checked, never sent again. An operator cannot message the customer either.
+
+**While a possible STOP is checked** the customer's page shows "Our team is checking your last message." It is a status line on the parcel slip, not a message.
+
+**Taking an opt-out back.** Only a manager can, with a written reason, if the customer asked for it (`conversations.undo_stop`). It frees this one chat for people. The bot never writes in it again, and the person's other chats stay closed. The row in `stop_undo` is kept for good. The TMS has no call for it, so it still refuses changes to the parcel. A new STOP counts as always.
 
 **Other parcels.** With `OPT_OUT_SCOPE=person`, a STOP also closes the same person's other live chats and is sent to the TMS for each parcel. While a pop-up is open, nobody can write to that person about any parcel. After an override, the bot never writes to them again: their other open chats and any new failed delivery go to the desk.
 
@@ -384,6 +396,8 @@ Each job checks the state again before acting: still the bot's chat, no reply si
 
 An override is meant for a misread STOP. It does not change the client's rule: if the customer really meant STOP, messaging them still breaks it.
 
+**Passing on and opening again.** `console/teamwork.py` gives a case to a colleague, or back to the list. A closed case can be opened again with a reason, but never after a STOP, in this chat or another one of the same person. A chat with a STOP override cannot be passed on.
+
 **Takeover.** One update sets `owner='human:<name>'` and adds 1 to the epoch, only if the epoch is what the operator saw. If two people click, one wins. Reminders are cancelled. A write already sent is finished and shown as in progress. A write that was never sent is cancelled (`taken_over`). **Hand-back** is a button: it voids the open proposal and calls `chat.resume()`, which reads the shipment again and sends one fresh list. After a possible STOP it sends nothing and waits for the customer. If it fails, the chat is a case again (`bot_failed`). **Neither hand-back nor Close** is possible while a change is unconfirmed, and both ask the operator what happened. Both are refused if the customer has written something that is not on the operator's page yet.
 
 ## 12. Web routes
@@ -398,10 +412,13 @@ An override is meant for a misread STOP. It does not change the client's rule: i
 | `POST /api/chat/{token}/call`, `/call/{id}/beat`, `/call/{id}/end` | Chat | The customer rings, stays on the call, hangs up |
 | `GET /look.css`, `GET /call.js` | Core | The style and the audio call code that the customer's page and the console share |
 | `POST /hooks/tms/{secret}` | Courier | Webhook: save, answer 200, wake the poller |
-| `GET /ops`, `POST /ops/login`, `POST /ops/logout` | Ops | Console. One shared password plus a name for operators, another for managers. `GET /` leads here |
+| `GET /ops`, `POST /ops/login`, `POST /ops/logout` | Ops | Console. An address that ends in `@dellivery.com` plus one shared password for operators, another for managers. `GET /` leads here |
 | `GET /ops/static/{name}` | Ops | The console's own files: `app.css`, `app.js`, `icon.svg` |
 | `GET /ops/api/conversations`, `/{id}`, `/{id}/timeline` | Ops | List, view, timeline |
 | `POST /ops/api/conversations/{id}/takeover`, `/handback`, `/messages`, `/actions`, `/recheck`, `/opt-out`, `/stop-override`, `/close`, `/flag` | Ops | Operator actions |
+| `POST /ops/api/conversations/{id}/notes`, `/pass`, `/reopen`, `/phone` | Ops | Notes, passing on, opening again, and the full phone number |
+| `POST /ops/api/conversations/{id}/undo-opt-out` | Ops | Takes an opt-out back. Manager login only |
+| `GET /ops/api/people`, `POST /ops/api/people` | Ops | Who may use the desk. Admins only |
 | `GET /ops/api/metrics` | Ops | All numbers |
 | `GET /ops/api/overrides`, `POST /ops/api/overrides/{id}/seen` | Ops | The override report. Manager login only |
 | `POST /ops/api/override-switch` | Ops | Allow or forbid overriding. Manager login only |
@@ -438,17 +455,17 @@ POST /api/eval/conversations/{id}/messages
 - **Small screens.** From 1,100 pixels there are three columns. Below that the chat and its case take turns beside the list, and on a phone one part shows at a time. The STOP pop-up is always on top and never covers the customer's last message.
 - **Trouble.** A yellow band on every page names what is wrong with the app itself: work that failed for good in the last day, a STOP that the courier system still does not have after a day, and no new failed deliveries read for 10 minutes. "Numbers" shows the count of failed work and the last read.
 - **Timeline.** One list per AWB, oldest first: our `event` rows and the TMS's own entries, each marked with its source. Every write shows its tries, the key's last 4 characters and the proof.
-- **Privacy.** Phones show the last 4 digits only. Customer text is inserted as text, never as HTML.
-- **Login.** The same name in other capitals is the same person. Logging out ends that login for good, also for a copy of the cookie. Too many wrong passwords slow the next try down, by 30 seconds at most.
+- **Privacy.** Phones show the last 4 digits only. **Show number** asks the TMS for the full one, for whoever has the case. It is not saved, and each look is an event. Customer text is inserted as text, never as HTML.
+- **Login.** An address in other capitals is the same person. Logging out ends that login for good, also for a copy of the cookie. Too many wrong passwords slow the next try down, by 30 seconds at most.
 - **Place.** The open page, chat and tab are in the address, so the back button and a reload keep them. A half-written message stays in that browser tab.
 
 | Event kinds | Written by |
 |---|---|
-| `ndr_received`, `customer_message`, `bot_message`, `operator_message`, `handed_to_desk`, `opted_out`, `stop_requested`, `stop_overridden`, `taken_over`, `handed_back`, `closed` | Core, inside its own functions |
+| `ndr_received`, `customer_message`, `bot_message`, `operator_message`, `handed_to_desk`, `opted_out`, `stop_requested`, `stop_overridden`, `stop_undone`, `taken_over`, `handed_back`, `closed`, `freed` | Core, inside its own functions |
 | `call_started`, `call_answered`, `call_ended` | Core, inside its own functions |
 | `write_prepared`, `write_attempt`, `write_result`, `pincode_checked` | Courier |
 | `first_contact`, `read_back`, `customer_yes`, `reminder_sent`, `stop_check` | Chat |
-| `operator_action`, `flagged`, `labelled`, `chat_opened` | Ops |
+| `operator_action`, `flagged`, `labelled`, `chat_opened`, `note_added`, `passed_on`, `reopened`, `phone_seen`, `person_blocked`, `person_admin` | Ops |
 
 | Metric | Formula (live chats only) |
 |---|---|
@@ -526,7 +543,7 @@ Tests run on Python 3.14 and a real Postgres. Each run creates its own database 
 
 `tools/fake_tms/` copies the courier system's behaviour ([tms-replies.md](tms-replies.md)), and can lose a reply, return 500 or 429, or be slow. It runs inside tests and as a small server for local use.
 
-**Fakes.** With `FAKES` set, a part can be tested without the others. The fake reader knows 34 phrases and can be given exact answers. The fake courier saves the same rows as the real one and can be told to fail. The fake chat gives fixed replies. `seed.py` fills 46 invented chats that cover every state.
+**Fakes.** With `FAKES` set, a part can be tested without the others. The fake reader knows 34 phrases and can be given exact answers. The fake courier saves the same rows as the real one and can be told to fail. The fake chat gives fixed replies. `seed.py` fills 54 invented chats that cover every state.
 
 **Limits of the 300 chats.** The rules were built from them and 170 repeat another, so report the 130 different ones too. Lost replies have never been seen on the real sandbox; we only test them on the fake.
 
@@ -548,7 +565,8 @@ Tests run on Python 3.14 and a real Postgres. Each run creates its own database 
 - **Templates need a native reader.** No native speaker has checked the wording in any of the five languages. The Tamil and Tanglish return read-back is the least sure.
 - **The STOP override is a legal risk if it is switched on.** It is off by default, because the client's brief allows no exceptions. Switch it on only if the client's legal team agrees.
 - **Calls between two networks are untested.** They need https and `ICE_SERVERS`. Only Chrome was tested, not an iPhone.
-- **All operators share one password.** The name in a report is the name they typed, not a proven identity.
+- **The login proves nobody's identity.** Any address that ends in `@dellivery.com` works with the shared password, and nobody checks that it belongs to the person. A blocked person who still knows the password can type another one. Real sign-on is needed before real customer data.
+- **Taking back an opt-out needs a yes from the client's legal team**, like the override. So does keeping checked messages.
 - **Accuracy on real customers is unknown.** No real reply has ever been tested.
 - **A changed pincode can leave the old city in the TMS.** The console shows a warning when the first three digits change.
 - **The customer's link is not sent anywhere.** The console opens it. Real sending needs WhatsApp approval.

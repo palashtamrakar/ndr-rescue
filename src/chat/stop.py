@@ -38,7 +38,7 @@ def _gate(ctx, conn: Connection, conv: dict, reading: Reading, now: datetime) ->
     if conv["stop_check"]:
         return TurnResult([], conv["phase"])
     if status != "pause":
-        return None
+        return _only_people(ctx, conn, conv, now) if conversations.stop_undone(conn, conv) else None
     proposals.void_current(conn, conversation_id)
     conversations.update(conn, conversation_id, open_question=None)
     handoffs.open(conn, conversation_id, "stop_check", now)
@@ -56,9 +56,20 @@ def _while_a_person_runs_it(ctx, conn: Connection, conv: dict, reading: Reading,
         return TurnResult([], conv["phase"], "paused")
     if conv["mode"] != "eval" or held(conn, conv["id"]):
         return TurnResult([], conv["phase"])
-    text = templates.FILES[conv["language"]].TEXT[messages.HOLDING]
+    text = templates.handover(conv["language"], messages.HOLDING, ctx.settings.desk_hours)
     sent = messages.send(conn, conv["id"], text, now, template_id=messages.HOLDING, language=conv["language"])
     return TurnResult([sent] if sent else [], conv["phase"])
+
+
+def _only_people(ctx, conn: Connection, conv: dict, now: datetime) -> TurnResult:
+    """A manager took a STOP back, and the courier refuses every change since. So a person answers, and we say that once."""
+    new = not handoffs.reasons(conn, conv["id"])
+    handoffs.open(conn, conv["id"], "asked_human", now)
+    if not new:
+        return TurnResult([], "NEEDS_DESK")
+    text = templates.handover(conv["language"], "desk_human", ctx.settings.desk_hours)
+    sent = messages.send(conn, conv["id"], text, now, template_id="desk_human", language=conv["language"])
+    return TurnResult([sent] if sent else [], "NEEDS_DESK", "handed_over")
 
 
 def held(conn: Connection, conversation_id: UUID) -> bool:

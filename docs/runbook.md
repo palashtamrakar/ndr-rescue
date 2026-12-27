@@ -31,7 +31,7 @@ Ctrl+C stops it. Stopping is safe at any moment: unfinished changes and reminder
 `render.yaml` describes one web service and one database on Render. Neither may be on a free plan, because free plans sleep and reminders would stop.
 
 1. All tests pass, and `python scripts/check_public.py` finds nothing private.
-2. Set `OPS_PASSWORD`, `MANAGER_PASSWORD` and `TMS_API_KEY` in Render. It makes the other secrets itself.
+2. Set `OPS_PASSWORD`, `MANAGER_PASSWORD`, `TMS_API_KEY` and `ADMIN_EMAIL` in Render. It makes the other secrets itself.
 3. For audio calls, set `ICE_SERVERS` (below).
 4. Deploy, then check `/healthz`.
 5. Hold one chat on a sandbox parcel and look at its timeline.
@@ -132,6 +132,18 @@ Do not blame the customer, the courier or "the AI". Do not offer money.
    Overriding only works if a manager switched it on. The same page shows who did, and switches it off.
 3. Press **Opt out** on the chat, and tell Legal.
 
+### A customer was opted out by mistake
+
+1. Read the chat. **Go on only if the customer asked to be contacted again**, in any channel. If in doubt, do nothing.
+2. Log in with the manager password, open the chat, press **Take the opt-out back** and write why.
+3. A person may now write in this chat. The bot stays silent, and the person's other chats stay closed.
+4. The courier system still has the opt-out, and we know no way to take it back there. Ask its team, or the parcel cannot be changed.
+
+### Somebody leaves the desk
+
+1. An admin opens **People** and blocks the address. That ends the session at once and frees their chats.
+2. Change `OPS_PASSWORD` too, and `MANAGER_PASSWORD` if they knew it. The login does not prove who somebody is, so they could type another address.
+
 ### The courier system answers 429
 
 The app counts its own calls and stops at 28 a minute. A 429 means something else uses the same key. Give each program its own key.
@@ -169,5 +181,7 @@ These steps come from reading the code. They have not been tried.
 ## Personal data
 
 - The database keeps the last 4 digits of a phone and a coded form of the number, never the number itself. It does keep names, addresses and messages.
-- Chats are deleted after `KEEP_DAYS` (365). The override report and the history of its switch are kept.
+- Chats are deleted after `KEEP_DAYS` (365), with the notes of the desk. The override report, the opt-outs taken back and the history of the switch are kept.
+- The full phone number is asked from the courier when an operator presses **Show number**. It is not saved. The timeline shows who looked and when.
+- Checked messages in `private/` are customer data. [The reader's page](reader.md#watching-the-reader) says when they go.
 - Never commit the organisers' pack or `.env`. `scripts/check_public.py` checks for this.

@@ -5,7 +5,7 @@ from psycopg import Connection
 
 from chat import templates
 
-SILENT = ("no_reply", "stop_check")  # desk reasons where nobody has promised the customer an answer
+SILENT = ("no_reply",)  # desk reasons where nobody has promised the customer an answer
 HINTS = {f.TEXT[key] for f in templates.FILES.values() for key in ("reply_number", "reply_yes_no")}
 
 
@@ -32,6 +32,8 @@ def _state(chat, conn: Connection, conv: dict) -> tuple[str, str | None, dict]:
         return "", None, {}  # after a STOP we say nothing more, not even here
     if conv["phase"] == "WRITING":
         return "amber", "still_writing", {}
+    if conv["owner"] == "bot" and (conv["stop_check"] or conv["desk_reason"] == "stop_check"):  # the chat itself stays silent, so at least say who looks at it
+        return "amber", "status_checking", {}
     if conv["outcome"] or conv["phase"] in ("BOOKED", "RETURNING"):
         if conv["outcome"] == "returned" or conv["phase"] == "RETURNING":
             return "green", "recorded_return", {}

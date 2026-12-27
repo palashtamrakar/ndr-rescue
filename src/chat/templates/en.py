@@ -4,6 +4,7 @@ SLOTS = {"morning": "morning", "afternoon": "afternoon", "evening": "evening"}
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December")  # fmt: skip
+DAY_PARTS = ("am", "pm", "pm", "pm")  # until 12, 16, 20 and 24 o'clock
 PARTS = {
     "line1": "house number and street",
     "landmark": "a nearby landmark",
@@ -104,6 +105,7 @@ TEXT = {
     "busy": "I am still working on your last message. Please send this again in a minute.",
     # where the parcel is
     "status_waiting": "Your parcel is not delivered yet, and no new delivery is booked.",
+    "status_checking": "Our team is checking your last message.",
     "status_cash": "₹{amount} is due in cash at delivery.",
     "status_cash_plain": "The amount is due in cash at delivery.",
     "status_link": "Your payment link was already sent: {link}",
@@ -113,10 +115,15 @@ TEXT = {
     "recorded_return": "Your return is recorded.",
     "nothing_open": "There is nothing to fix on this parcel right now.",
     # a person takes over
+    "clock": "{hour} {part}",
+    "desk_hours": "Our team is here every day from {opens} to {closes}.",
     "holding": "Our team has your message and will reply here.",
     "desk_human": "Our team will reply to you here.",
     "desk_change": "Our team will reply here about the change.",
     "desk_not_allowed": "Our team has to do this one. They will reply here.",
+    "desk_return": "Our team has to confirm a return of this parcel. They will reply here.",
+    "call_noted": "I will pass on to our team that you want a call before the delivery.",
+    "call_told": "I have told our team that you want a call before the delivery. I cannot promise the call.",
     "desk_unclear": "Sorry, I still did not understand. Our team will reply here.",
     "desk_no_slot": "Thank you. No delivery is booked. Our team will message you here.",
     "desk_unconfirmed": "The courier system has not confirmed your request. Our team will check it and reply here.",

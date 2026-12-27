@@ -150,6 +150,26 @@ CREATE TABLE IF NOT EXISTS stop_override (
   reviewed_at timestamptz, reviewed_by text);
 CREATE INDEX IF NOT EXISTS stop_override_time ON stop_override (override_at);
 
+-- A manager took back an opt-out, because the customer said it was a mistake. One row each time, never deleted by the
+-- clean-up job. The courier system keeps its own STOP, so from then on only people write about this parcel.
+CREATE TABLE IF NOT EXISTS stop_undo (
+  id uuid PRIMARY KEY, conversation_id uuid NOT NULL REFERENCES conversation,
+  tenant_ref text NOT NULL, awb text NOT NULL, mode text NOT NULL,
+  manager text NOT NULL, reason text NOT NULL,               -- human:<name>, and why in their words
+  stop_at timestamptz, stopped_by text, undone_at timestamptz NOT NULL);
+CREATE INDEX IF NOT EXISTS stop_undo_parcel ON stop_undo (tenant_ref, awb);
+
+-- What colleagues write to each other about a chat. The customer never sees it. Phone numbers are hidden before saving.
+CREATE TABLE IF NOT EXISTS desk_note (
+  id uuid PRIMARY KEY, conversation_id uuid NOT NULL REFERENCES conversation,
+  author text NOT NULL, body text NOT NULL, created_at timestamptz NOT NULL);
+CREATE INDEX IF NOT EXISTS desk_note_chat ON desk_note (conversation_id, created_at);
+
+-- Who logged in to the desk, and who may not. An address is typed at login and proves nothing.
+CREATE TABLE IF NOT EXISTS desk_person (
+  email text PRIMARY KEY, admin boolean NOT NULL DEFAULT false, blocked boolean NOT NULL DEFAULT false,
+  last_login_at timestamptz, changed_by text, changed_at timestamptz);
+
 -- May operators override a STOP? The newest row decides, and no row means no. Only a manager adds rows.
 CREATE TABLE IF NOT EXISTS override_switch (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -178,6 +198,11 @@ CREATE OR REPLACE TRIGGER stop_override_not_emptied BEFORE TRUNCATE ON stop_over
 CREATE OR REPLACE TRIGGER override_switch_not_emptied BEFORE TRUNCATE ON override_switch
   FOR EACH STATEMENT EXECUTE FUNCTION keep_forever();
 
+CREATE OR REPLACE TRIGGER stop_undo_kept BEFORE UPDATE OR DELETE ON stop_undo
+  FOR EACH ROW EXECUTE FUNCTION keep_forever();
+CREATE OR REPLACE TRIGGER stop_undo_not_emptied BEFORE TRUNCATE ON stop_undo
+  FOR EACH STATEMENT EXECUTE FUNCTION keep_forever();
+
 -- The daily clean-up deletes from the chat outwards. Without these it reads a whole table for each chat.
 CREATE INDEX IF NOT EXISTS job_conversation ON job (conversation_id);
 CREATE INDEX IF NOT EXISTS job_write ON job (write_id);
@@ -185,8 +210,6 @@ CREATE INDEX IF NOT EXISTS proposal_conversation ON proposal (conversation_id);
 CREATE INDEX IF NOT EXISTS handoff_conversation ON handoff (conversation_id);
 CREATE INDEX IF NOT EXISTS stop_override_conversation ON stop_override (conversation_id);
 CREATE INDEX IF NOT EXISTS conversation_ndr ON conversation (ndr_event_id);
--- At a login: has this name worked here before, in other capitals?
-CREATE INDEX IF NOT EXISTS event_actor ON event (lower(actor));
 
 -- Audio calls from the customer's page. No sound is ever stored. `offer` and `answer` hold network addresses, so
 -- they are emptied when the call ends.

@@ -176,7 +176,7 @@ def test_no_reply_is_only_said_when_it_is_true(desk, ctx, make_chat, world):
     cid = make_chat(ctx)
     to_desk(ctx, cid, "no_reply")
     card = desk.view(cid)["card"]
-    assert "reminder" not in card["why"] and "desk phone" not in card["next"] and "not kept here" in card["next"]
+    assert "reminder" not in card["why"] and "desk phone" not in card["next"] and "Show number" in card["next"]
     world.sql("UPDATE conversation SET reminder_sent_at = now()")
     assert "even after the reminder" in desk.view(cid)["card"]["why"]
     world.customer(cid, "hello?")

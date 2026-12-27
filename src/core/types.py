@@ -22,6 +22,7 @@ Phase = Literal[
 DeskReason = Literal[
     "stop_check", "serious", "write_unknown", "write_rejected", "fixed_no_slot", "asked_human",
     "change_after_booking", "action_not_allowed", "unclear", "no_reply", "bot_failed", "not_found",
+    "costly_return", "call_first", "reopened",
 ]  # fmt: skip
 Act = Literal[
     "confirm", "deny", "request_slot", "fix_address", "pay_online", "refuse_delivery",
@@ -46,10 +47,12 @@ OP_TO_ACT = {v: k for k, v in ACT_TO_OP.items()}
 EVENT_KINDS = {
     "ndr_received", "write_prepared", "write_attempt", "write_result", "pincode_checked",       # courier
     "first_contact", "read_back", "customer_yes", "reminder_sent", "opted_out", "stop_check",   # chat
-    "stop_requested", "stop_overridden",
+    "stop_requested", "stop_overridden", "stop_undone",
     "customer_message", "bot_message", "operator_message", "handed_to_desk",                    # core
-    "taken_over", "handed_back", "closed", "operator_action", "flagged", "labelled", "chat_opened",       # ops
+    "taken_over", "handed_back", "closed", "freed", "operator_action", "flagged", "labelled", "chat_opened",       # ops
     "call_started", "call_answered", "call_ended",                                              # core
+    "note_added", "passed_on", "reopened", "phone_seen",
+    "person_blocked", "person_admin",                                                           # ops, about no chat
 }  # fmt: skip
 
 

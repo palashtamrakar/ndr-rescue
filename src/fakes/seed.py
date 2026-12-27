@@ -33,7 +33,7 @@ STATES = [
     "NEW", "AWAITING_CUSTOMER", "COLLECTING", "AWAITING_CONFIRMATION", "WRITING", "SLOT_OFFERED", "BOOKED",
     "RETURNING", "CLOSED_POLITELY", "OPTED_OUT", "desk:stop_check", "desk:write_unknown", "desk:write_rejected",
     "desk:fixed_no_slot", "desk:asked_human", "desk:change_after_booking", "desk:unclear", "desk:no_reply",
-    "desk:bot_failed", "desk:not_found", "desk:serious", "human", "stop_popup",
+    "desk:costly_return", "desk:call_first", "desk:reopened", "desk:bot_failed", "desk:not_found", "desk:serious", "human", "stop_popup",
     "stop_overridden",
 ]  # fmt: skip
 
@@ -105,6 +105,7 @@ def _advance(ctx: Context, cid, state: str, lang: str, now) -> None:
         "desk:write_rejected": ("reattempt", WriteResult("rejected", "BAD_DATE")),
         "desk:fixed_no_slot": ("payment_mode", WriteResult("succeeded")),
         "desk:change_after_booking": ("reattempt", WriteResult("succeeded")),
+        "desk:call_first": ("reattempt", WriteResult("succeeded")),
     }.get(state)
     if write or state == "AWAITING_CONFIRMATION":
         op, result = write or ("reattempt", None)

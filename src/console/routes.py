@@ -2,7 +2,6 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import timedelta
 from html import escape
 from pathlib import Path
 from typing import Annotated
@@ -14,24 +13,36 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from console import actions, calling, labels, metrics, overrides, purge, queries, takeover, timeline, trouble
+from console import (
+    actions,
+    calling,
+    labels,
+    metrics,
+    overrides,
+    people,
+    purge,
+    queries,
+    takeover,
+    teamwork,
+    timeline,
+    trouble,
+)
 from console.auth import (
     COOKIE,
     LIFETIME,
     Session,
     Throttle,
     check_password,
-    clean_name,
+    clean_email,
     client_of,
     current,
     end,
     guards,
     is_local,
-    known_as,
     same_origin,
     sign,
 )
-from core import calls, events
+from core import calls, dates, events
 from core.context import Context
 from core.types import Op, WholeText
 
@@ -70,6 +81,30 @@ class Booking(Epoch):
     agreed: bool = False
 
 
+class Note(BaseModel):
+    text: str = Field(max_length=20_000)
+
+
+class PassOn(Epoch):
+    to: str | None = Field(None, max_length=100)  # a colleague's name. None: whoever takes it first
+    note: str = Field("", max_length=20_000)
+
+
+class Reopen(Epoch):
+    reason: str = Field(max_length=20_000)
+
+
+class Person(BaseModel):
+    email: str = Field(max_length=200)
+    blocked: bool | None = None
+    admin: bool | None = None
+
+
+class Undo(BaseModel):
+    reason: str = Field(max_length=300)
+    asked: bool = False  # the customer asked for it
+
+
 class Answer(BaseModel):
     sdp: str = Field(max_length=calls.MAX_TEXT)
 
@@ -95,13 +130,15 @@ class Label(BaseModel):
 
 def _page(page: str, status: int = 200, error: str = "", retry: int = 0, name: str = "") -> HTMLResponse:
     html = (WEB / page).read_text(encoding="utf-8").replace("<!--error-->", error)  # only fixed words go in
-    if name:  # a person who mistyped the password need not type the name again
-        html = html.replace('name="name"', f'name="name" value="{escape(name)}"', 1)
+    if name:  # a person who mistyped the password need not type the address again
+        html = html.replace('name="email"', f'name="email" value="{escape(name)}"', 1)
     headers = {**HEADERS, **({"Retry-After": str(retry)} if retry else {})}
     return HTMLResponse(html, status_code=status, headers=headers)
 
 
 def router(ctx: Context) -> APIRouter:
+    if ctx.settings.admin_email and clean_email(ctx.settings.admin_email) != ctx.settings.admin_email:
+        raise SystemExit("ADMIN_EMAIL must be one address that ends in @dellivery.com")
     logged_in, manager = guards(ctx)
     Who = Annotated[Session, Depends(logged_in)]  # the person asking
     Boss = Annotated[Session, Depends(manager)]
@@ -110,6 +147,7 @@ def router(ctx: Context) -> APIRouter:
     @asynccontextmanager
     async def lifespan(_) -> AsyncIterator[None]:
         await run_in_threadpool(purge.ensure_scheduled, ctx)  # the app has opened the database by now
+        await run_in_threadpool(takeover.ensure_scheduled, ctx)
         yield
 
     pages = APIRouter(lifespan=lifespan)
@@ -138,19 +176,26 @@ def router(ctx: Context) -> APIRouter:
             raise HTTPException(404, "Not found")
         return Response((WEB / name).read_bytes(), media_type=ASSETS[name], headers=HEADERS)
 
-    def try_password(address: str, name: str, password: str) -> tuple[str | None, int]:
+    def try_password(address: str, email: str, password: str) -> tuple[str | None, int]:
         """(role, seconds to wait). One at a time, so parallel guesses cannot slip past the count."""
         with throttle.lock:
             now = ctx.clock.now()
-            wait = throttle.wait(address, name, now)
+            wait = throttle.wait(address, email, now)
             if wait:
                 return None, wait
-            role = check_password(ctx, name, password)
+            role = check_password(ctx, password)
             if role:
-                throttle.passed(address, name)
+                throttle.passed(address, email)
             else:
-                throttle.failed(address, name, now)
+                throttle.failed(address, email, now)
             return role, 0
+
+    def may_enter(email: str) -> bool:
+        with ctx.db.tx() as conn:
+            if people.blocked(conn, email):
+                return False
+        people.seen(ctx, email)
+        return True
 
     @pages.post("/ops/login")
     async def login(request: Request) -> Response:
@@ -162,20 +207,21 @@ def router(ctx: Context) -> APIRouter:
             if len(body) > BODY_MAX:
                 raise HTTPException(413, "Too large")
         form = parse_qs(body.decode("utf-8", "replace"))
-        name, password = (form.get(k, [""])[0] for k in ("name", "password"))
-        name = clean_name(name)
-        if not name:
-            return _page("login.html", 422, "Type your name, using letters.")
-        role, wait = await run_in_threadpool(try_password, client_of(request), name, password)
+        email, password = (form.get(k, [""])[0] for k in ("email", "password"))
+        email = clean_email(email)
+        if not email:
+            return _page("login.html", 422, "Use your address that ends in @dellivery.com.")
+        role, wait = await run_in_threadpool(try_password, client_of(request), email, password)
         if wait:
-            return _page("login.html", 429, f"Too many wrong passwords. Try again in {wait} seconds.", wait, name)
+            return _page("login.html", 429, f"Too many wrong passwords. Try again in {wait} seconds.", wait, email)
         if not role:
-            return _page("login.html", 401, "That password is not right.", name=name)
-        name = await run_in_threadpool(known_as, ctx, name)
+            return _page("login.html", 401, "That password is not right.", name=email)
+        if not await run_in_threadpool(may_enter, email):  # said only to somebody who knows the password
+            return _page("login.html", 403, "This address is blocked. Ask an admin of the desk.", name=email)
         response = RedirectResponse("/ops", status_code=303)
         response.set_cookie(
             COOKIE,
-            sign(ctx, Session(name, role)),
+            sign(ctx, Session(email, role)),
             max_age=int(LIFETIME.total_seconds()),
             path="/ops",
             httponly=True,
@@ -218,12 +264,15 @@ def router(ctx: Context) -> APIRouter:
             "find": find.replace("\0", "").strip()[:60],
             "who": who if who in ("free", "mine", "waits") else "",
         }
-        late = ctx.clock.now() - timedelta(minutes=ctx.settings.desk_overdue_min)
+        late = dates.desk_minutes_ago(ctx.clock.now(), ctx.settings.desk_overdue_min, ctx.settings.desk_hours)
         with ctx.db.tx() as conn:
             return {
-                **queries.chat_list(conn, filters, page, session.actor, late),
+                **queries.chat_list(ctx, conn, filters, page, session.actor, late),
                 "options": queries.options(conn),
-                "me": {"name": session.name, "role": session.role},
+                "me": {
+                    "name": session.name, "role": session.role, "email": session.email,
+                    "admin": people.is_admin(ctx, conn, session),
+                },  # fmt: skip
                 "my_stops": queries.my_stops(conn, session),
                 "calls": queries.ringing(conn, session, ctx.clock.now()),
                 "unseen_overrides": overrides.unseen(conn) if session.manager else 0,
@@ -273,6 +322,10 @@ def router(ctx: Context) -> APIRouter:
     def opt_out(conversation_id: UUID, session: Who) -> dict:
         return takeover.opt_out(ctx, session, conversation_id)
 
+    @api.post("/conversations/{conversation_id}/undo-opt-out")
+    def undo_opt_out(conversation_id: UUID, body: Undo, session: Boss) -> dict:
+        return takeover.undo_stop(ctx, session, conversation_id, body.reason, body.asked)
+
     @api.post("/conversations/{conversation_id}/stop-override")
     def stop_override(conversation_id: UUID, session: Who, body: Override | None = None) -> dict:
         return takeover.override_stop(ctx, session, conversation_id, body.seen if body else None)
@@ -293,6 +346,24 @@ def router(ctx: Context) -> APIRouter:
     def flag(conversation_id: UUID, body: Flag, session: Who) -> dict:
         return actions.flag(ctx, session, conversation_id, body.seq, body.wrong)
 
+    # ---- among colleagues
+    @api.post("/conversations/{conversation_id}/notes")
+    def add_note(conversation_id: UUID, body: Note, session: Who) -> dict:
+        return teamwork.note(ctx, session, conversation_id, body.text)
+
+    @api.post("/conversations/{conversation_id}/pass")
+    def pass_on(conversation_id: UUID, body: PassOn, session: Who) -> dict:
+        return teamwork.pass_on(ctx, session, conversation_id, body.epoch, body.to, body.note)
+
+    @api.post("/conversations/{conversation_id}/reopen")
+    def reopen(conversation_id: UUID, body: Reopen, session: Who) -> dict:
+        return teamwork.reopen(ctx, session, conversation_id, body.epoch, body.reason)
+
+    @api.post("/conversations/{conversation_id}/phone")
+    def phone(conversation_id: UUID, session: Who, response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        return teamwork.phone(ctx, session, conversation_id)
+
     # ---- checking the reader
     @api.get("/readings")
     def readings() -> dict:
@@ -308,6 +379,15 @@ def router(ctx: Context) -> APIRouter:
     def override_report() -> dict:
         with ctx.db.tx() as conn:
             return overrides.report(conn)
+
+    # ---- who may use the desk, admins only
+    @api.get("/people")
+    def people_list(session: Who) -> dict:
+        return people.listed(ctx, session)
+
+    @api.post("/people")
+    def people_change(body: Person, session: Who) -> dict:
+        return people.change(ctx, session, body.email, body.blocked, body.admin)
 
     # ---- audio calls
     @api.get("/calls/{call_id}")

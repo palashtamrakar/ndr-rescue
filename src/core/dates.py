@@ -64,6 +64,40 @@ def quiet_until(now: datetime, hours: tuple[time, time] | None) -> datetime | No
     return morning if morning > local else morning + timedelta(days=1)
 
 
+Hours = tuple[time, time]
+
+
+def _open_day(day: date, hours: Hours) -> tuple[datetime, datetime]:
+    return datetime.combine(day, hours[0], IST), datetime.combine(day, hours[1], IST)
+
+
+def desk_minutes(start: datetime, end: datetime, hours: Hours) -> float:
+    """The minutes between two moments while the desk was open. A night in between does not count."""
+    day, last, total = start.astimezone(IST).date(), end.astimezone(IST).date(), timedelta()
+    if last - day > timedelta(days=2):  # whole days in between are all the same
+        opens, closes = _open_day(day, hours)
+        total += (closes - opens) * ((last - day).days - 1)
+        days = (day, last)
+    else:
+        days = tuple(day + timedelta(days=n) for n in range((last - day).days + 1))
+    for d in days:
+        opens, closes = _open_day(d, hours)
+        total += max(timedelta(), min(end, closes) - max(start, opens))
+    return total / timedelta(minutes=1)
+
+
+def desk_minutes_ago(now: datetime, minutes: float, hours: Hours) -> datetime:
+    """The moment after which only `minutes` of desk time have passed. What waits since before it waits longer."""
+    left, day = timedelta(minutes=minutes), now.astimezone(IST).date()
+    while True:
+        opens, closes = _open_day(day, hours)
+        end = min(now, closes)
+        if end - opens >= left:
+            return end - left
+        left -= max(timedelta(), end - opens)
+        day -= timedelta(days=1)
+
+
 def label_en(day: date, slot: str | None = None) -> str:
     """Thursday 24 December, evening. Other languages belong to the chat templates."""
     return f"{day:%A} {day.day} {day:%B}" + (f", {slot}" if slot else "")

@@ -61,6 +61,7 @@ def test_every_template_can_be_filled_in(lang):
     samples = {
         "when": (date(2026, 12, 24), "evening"), "day": date(2026, 12, 24), "last": date(2026, 12, 26), "slot": "evening",
         "count": 3, "missing": ("line1", "landmark", "pincode"),
+        "hour": "8", "part": "am", "opens": "8 am", "closes": "9 pm",
         "pincode": "560038", "line1": "14 {x} Street", "landmark": "tank", "link": "https://pay.example/1",
     }  # fmt: skip
     known = {"goods", "parcel", "amount", "last4"}

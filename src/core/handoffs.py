@@ -9,9 +9,9 @@ from core import events, jobs
 
 # The most urgent first. While a case is open, a later reason never hides a more urgent one. "asked_human" stays above
 # every reason where the bot may go on: who asked for a person must not get the bot back.
-STAYS = ("stop_check", "serious")  # a change made by the desk does not settle these
-RANK = ("stop_check", "serious", "write_unknown", "asked_human", "write_rejected", "change_after_booking",
-        "action_not_allowed", "fixed_no_slot", "bot_failed", "not_found", "unclear", "no_reply")  # fmt: skip
+STAYS = ("stop_check", "serious", "call_first")  # a change made by the desk does not settle these
+RANK = ("stop_check", "serious", "write_unknown", "asked_human", "reopened", "write_rejected", "change_after_booking", "costly_return",
+        "action_not_allowed", "fixed_no_slot", "bot_failed", "not_found", "unclear", "call_first", "no_reply")  # fmt: skip
 
 
 def open(
@@ -98,6 +98,13 @@ def take(conn: Connection, conversation_id: UUID, by: str, now: datetime) -> Non
         """UPDATE handoff SET taken_at = coalesce(taken_at, %s), taken_by = %s
            WHERE conversation_id = %s AND closed_at IS NULL""",
         (now, by, conversation_id),
+    )
+
+
+def let_go(conn: Connection, conversation_id: UUID) -> None:
+    """Nobody has the open case any more. When it was first taken stays saved, for the numbers."""
+    conn.execute(
+        "UPDATE handoff SET taken_by = NULL WHERE conversation_id = %s AND closed_at IS NULL", (conversation_id,)
     )
 
 

@@ -35,6 +35,45 @@ def unseen(conn: Connection) -> int:
     return conn.execute("SELECT count(*) AS n FROM stop_override WHERE reviewed_at IS NULL").fetchone()["n"]
 
 
+def _undone(conn: Connection) -> list[dict]:
+    """Every opt-out that a manager took back, newest first."""
+    return [
+        {
+            "conversation_id": str(r["conversation_id"]),
+            "awb": r["awb"],
+            "test": r["mode"] != "live",
+            "manager": words.person(r["manager"]),
+            "reason": r["reason"],
+            "stop_at": r["stop_at"].isoformat() if r["stop_at"] else None,
+            "undone_at": r["undone_at"].isoformat(),
+        }
+        for r in conn.execute("SELECT * FROM stop_undo ORDER BY undone_at DESC, id")
+    ]
+
+
+def _wrote_after(conn: Connection) -> list[dict]:
+    """Customers who wrote again after their opt-out. Nobody else sees that, and one of them may have been misread."""
+    rows = conn.execute(
+        """SELECT c.id, c.awb, c.mode, s.at AS stop_at, m.body, m.created_at FROM conversation c
+           JOIN LATERAL (SELECT max(e.at) AS at FROM event e
+             WHERE e.conversation_id = c.id AND e.kind = 'opted_out') s ON true
+           JOIN LATERAL (SELECT body, created_at FROM message m WHERE m.conversation_id = c.id
+             AND m.sender = 'customer' AND m.created_at > s.at ORDER BY m.seq DESC LIMIT 1) m ON true
+           WHERE c.suppressed ORDER BY m.created_at DESC LIMIT 50"""
+    )
+    return [
+        {
+            "conversation_id": str(r["id"]),
+            "awb": r["awb"],
+            "test": r["mode"] != "live",
+            "stop_at": r["stop_at"].isoformat(),
+            "wrote_at": r["created_at"].isoformat(),
+            "text": words.hide_phones(r["body"])[:200],
+        }
+        for r in rows
+    ]
+
+
 def report(conn: Connection) -> dict:
     """Newest first. "Messages after" counts operator messages from this override to the chat's next one."""
     rows = conn.execute(
@@ -51,6 +90,8 @@ def report(conn: Connection) -> dict:
     return {
         "switch": _switch(conn),
         "unseen": sum(1 for r in rows if r["reviewed_at"] is None),
+        "undone": _undone(conn),
+        "wrote_after": _wrote_after(conn),
         "overrides": [
             {
                 "id": str(r["id"]),

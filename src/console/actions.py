@@ -43,7 +43,7 @@ REFUSED = {
     "returned": "this shipment is already going back to the seller",
     "ndr_closed": "this failed delivery is already closed",
     "already_prepaid": "this shipment is already paid online",
-    "OPTED_OUT": "the courier system says this customer opted out, so the chat is now closed",
+    "OPTED_OUT": "the courier system says this customer opted out, so it takes no change for this parcel",
     "write_open": "another change on this shipment is still being confirmed",
 }
 
@@ -191,7 +191,7 @@ def _result_words(result) -> str:
         return "Done. The courier system confirmed it."
     if result.state == "rejected":
         if result.code == "OPTED_OUT":
-            return "The courier system says this customer opted out. Nothing changed, and the chat is closed."
+            return "The courier system says this customer opted out, so it takes no change for this parcel."
         why = words.REFUSAL.get(result.code)
         said = f"said no: {why}" if why else f"said no ({result.code})"
         return f"The courier system {said}. Nothing changed."

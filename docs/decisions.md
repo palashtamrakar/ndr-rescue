@@ -19,6 +19,11 @@
 | **Changes after a booking go to the desk** | The TMS has no way to move a booking, and we never book a parcel twice | The TMS adds a reschedule call |
 | **A return has two reasons:** not ordered, or refused | The reader cannot tell "I changed my mind" from the others | The reader learns to tell them apart |
 
+| **"Stop at the gate" and "I did not say stop" are no STOP.** A wish for silence in a script that the bot does not speak only pauses the chat | A wrong opt-out is final for the customer. A person can tell in a minute | The client's legal team wants every doubt treated as a STOP |
+| **A manager can take back a wrong opt-out**, only if the customer asked, with a written reason | Otherwise one misread word shuts a customer out for good. The bot still never writes there again | The client's legal team says no. They must agree before real customers |
+| **"Call me before coming" is booked, and the desk gets the wish** | The delivery is what matters. The TMS has no field for a call | The TMS takes delivery notes that drivers see |
+| **From ₹10,000 a person confirms a return** | A wrong return costs most there. The number is a guess | The client names an amount, or the TMS gives the price of prepaid parcels |
+
 ## What the bot says
 
 | Decision | Why | Change it when |
@@ -26,6 +31,14 @@
 | **Fixed texts, not text written by an AI model** | No wrong promises, no cost per message. We give up a warmer tone | Not planned. A native speaker can rewrite the texts at any time |
 | **A brand's tone changes only the opener and the closing lines** | Two full sets in five languages is more text than we can check | Native speakers can check a second set |
 | **The reader is hand-written rules plus a small classifier of our own** | Addresses and phone numbers in a message never go to an AI company. It is fast and costs nothing per message. We give up some understanding: it asks again more often | Real chats show too many "unclear" cases, and Legal agrees to an outside model |
+
+## The desk
+
+| Decision | Why | Change it when |
+|---|---|---|
+| **Login with a work email and one shared password** | Enough to show the product, and an admin can block an address. **It does not prove who somebody is** | Before real customer data. Then it needs real sign-on |
+| **Waiting times count desk hours only**, 08:00 to 21:00 | A case that came at night is not late at 8 am | The client confirms other hours |
+| **The full phone number only on request, and every look is logged** | The desk must be able to call. Nobody needs a list of numbers | The desk gets a phone system that hides the number |
 
 ## Numbers
 

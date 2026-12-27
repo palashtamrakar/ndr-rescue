@@ -135,6 +135,15 @@ def said_stop(conn: Connection, conv: dict) -> bool:
     )
 
 
+def stop_undone(conn: Connection, conv: dict) -> bool:
+    """Did a manager take back a STOP for this parcel, with no new STOP since? The courier system still refuses every
+    change to it, so the bot has nothing to offer and only people write."""
+    row = conn.execute(
+        "SELECT 1 FROM stop_undo WHERE tenant_ref = %s AND awb = %s LIMIT 1", (conv["tenant_ref"], conv["awb"])
+    ).fetchone()
+    return row is not None and not said_stop(conn, conv)
+
+
 def get(conn: Connection, conversation_id: UUID) -> dict | None:
     return conn.execute("SELECT * FROM conversation WHERE id = %s", (conversation_id,)).fetchone()
 
@@ -270,6 +279,10 @@ def suppress(conn: Connection, conversation_id: UUID, by: str, now: datetime, sc
     conv = lock(conn, conversation_id, person=True)
     if conv["suppressed"]:
         return False
+    if by == "tms" and stop_undone(conn, conv):  # it only repeats the STOP that a manager has taken back
+        if conv["owner"] == "bot" or conv["phase"] == "WRITING":
+            handoffs.open(conn, conversation_id, "write_rejected", now)
+        return False
     phone = ndr_of(conn, conversation_id)["phone_hash"]
     if conv["mode"] == "live":
         _person_turn(conn, phone)
@@ -307,6 +320,46 @@ def suppress(conn: Connection, conversation_id: UUID, by: str, now: datetime, sc
     return True
 
 
+def undo_stop(conn: Connection, conversation_id: UUID, by: str, reason: str, now: datetime) -> bool:
+    """A manager takes back an opt-out that the customer never meant. False if the chat is not opted out.
+
+    The manager gets the chat, and the bot stays out of it: the courier system keeps its STOP for this parcel, because
+    we know no call that takes it back. The person's other chats stay silent until somebody does the same there, but a
+    new parcel of theirs is handled as usual. A STOP after this counts like the first one."""
+    conv = lock(conn, conversation_id)
+    if conv is None or not conv["suppressed"]:
+        return False
+    phone, keys = ndr_of(conn, conversation_id)["phone_hash"], [f"{conv['tenant_ref']}:{conv['awb']}"]
+    if conv["mode"] == "live" and phone:
+        _person_turn(conn, phone)
+        keys.append(f"person:{phone}")
+    stopped = conn.execute(
+        "SELECT actor, at FROM event WHERE conversation_id = %s AND kind = 'opted_out' ORDER BY id DESC LIMIT 1",
+        (conversation_id,),
+    ).fetchone()
+    conn.execute("DELETE FROM opt_out WHERE scope_key = ANY(%s)", (keys,))
+    jobs.cancel(conn, conversation_id, ("opt_out_send", "opt_out_retry"))
+    conn.execute(
+        """UPDATE tms_write SET state = 'cancelled', error_code = 'stop_undone', settled_at = %s, lease_until = NULL
+           WHERE conversation_id = %s AND op = 'opt_out' AND state IN ('prepared', 'sending', 'unknown')""",
+        (now, conversation_id),
+    )
+    conn.execute(
+        """INSERT INTO stop_undo (id, conversation_id, tenant_ref, awb, mode, manager, reason, stop_at, stopped_by,
+             undone_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+        (uuid4(), conversation_id, conv["tenant_ref"], conv["awb"], conv["mode"], by, reason,
+         stopped and stopped["at"], stopped and stopped["actor"], now),
+    )  # fmt: skip
+    conn.execute(
+        "UPDATE conversation SET suppressed = false, owner = %s, owner_epoch = owner_epoch + 1 WHERE id = %s",
+        (by, conversation_id),
+    )
+    events.record(conn, "stop_undone", now, conversation_id, actor=by)
+    handoffs.open(conn, conversation_id, "asked_human", now)
+    handoffs.take(conn, conversation_id, by, now)
+    return True
+
+
 def change_owner(
     conn: Connection,
     conversation_id: UUID,
@@ -341,6 +394,52 @@ def change_owner(
         handoffs.take(conn, conversation_id, owner, now)
         events.record(conn, "taken_over", now, conversation_id, actor=owner)
     return True
+
+
+def free_quiet(conn: Connection, conversation_id: UUID, now: datetime, since: datetime) -> bool:
+    """The customer waits, and the operator who has the chat has done nothing since `since`. The case is free again, so
+    that somebody else can take it. False if that is no longer so, or if nobody else could go on: during a call, a STOP
+    pop-up, or after a STOP override."""
+    conv = lock(conn, conversation_id)
+    if conv["owner"] == "bot" or conv["suppressed"] or conv["stop_requested_at"] or conv["stop_override_by"]:
+        return False
+    if calls.current(conn, conversation_id) or not _operator_is_quiet(conn, conv, since):
+        return False
+    _free(conn, conv, now, "timer")
+    return True
+
+
+def free(conn: Connection, conversation_id: UUID, now: datetime, owner: str, by: str = "admin") -> bool:
+    """`owner` lets the chat go, or may not use the desk any more, so it is free for somebody else. During a STOP pop-up and after a
+    STOP override it stays: the first ends by itself, and in the second only a person may write."""
+    conv = lock(conn, conversation_id)
+    if conv["owner"] != owner or conv["suppressed"] or conv["stop_requested_at"] or conv["stop_override_by"]:
+        return False
+    _free(conn, conv, now, by)
+    return True
+
+
+def _free(conn: Connection, conv: dict, now: datetime, by: str) -> None:
+    conversation_id, was, epoch = conv["id"], conv["owner"], conv["owner_epoch"] + 1
+    conn.execute("UPDATE conversation SET owner = 'bot', owner_epoch = %s WHERE id = %s", (epoch, conversation_id))
+    _waiting_writes(conn, conversation_id, "bot", epoch, now)
+    handoffs.open(conn, conversation_id, "asked_human", now)
+    handoffs.let_go(conn, conversation_id)
+    events.record(conn, "freed", now, conversation_id, actor=by, had=was[:80])
+
+
+def _operator_is_quiet(conn: Connection, conv: dict, since: datetime) -> bool:
+    """Has the first unanswered message waited since then, with nothing done by the operator in between? That they
+    opened the chat is not enough."""
+    row = conn.execute(
+        """SELECT (SELECT min(m.created_at) FROM message m WHERE m.conversation_id = %(id)s
+                     AND m.seq > coalesce((SELECT max(a.seq) FROM message a
+                       WHERE a.conversation_id = %(id)s AND a.sender <> 'customer'), 0)) AS asked,
+                  (SELECT max(e.at) FROM event e WHERE e.conversation_id = %(id)s AND e.actor = %(who)s
+                     AND e.kind <> 'chat_opened') AS did""",
+        {"id": conv["id"], "who": conv["owner"]},
+    ).fetchone()
+    return row["asked"] is not None and row["asked"] <= since and (row["did"] is None or row["did"] <= since)
 
 
 def _waiting_writes(conn: Connection, conversation_id: UUID, owner: str, epoch: int, now: datetime) -> None:

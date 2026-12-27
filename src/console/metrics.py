@@ -10,6 +10,7 @@ from datetime import timedelta
 from psycopg import Connection
 
 from console import labels, trouble, words
+from core import dates
 from core.context import Context
 from core.jobs import MAX_TRIES
 
@@ -103,21 +104,31 @@ def _worked(conn: Connection, handoffs: list[dict]) -> dict:
     return {r["id"]: min(MOST_MINUTES, minutes(r)) for r in rows}
 
 
-def _waiting(handoffs: list[dict], now) -> tuple[list[dict], str]:
-    """The open cases, and the age of the oldest one."""
+def _desk_span(minutes: float) -> str:
+    """Desk time in hours, never in days: a day at the desk has fewer than 24 hours."""
+    total = round(minutes)
+    return f"{total} min" if total < 60 else f"{total // 60} h {total % 60} min"
+
+
+def _waiting(ctx: Context, handoffs: list[dict]) -> tuple[list[dict], str]:
+    """The open cases, and how much desk time the oldest one has waited."""
     still = [h for h in handoffs if h["closed_at"] is None]
     oldest = min((h["created_at"] for h in still), default=None)
-    return still, f", oldest {_span((now - oldest) / timedelta(minutes=1))}" if oldest else ""
+    if not oldest:
+        return still, ""
+    return still, f", oldest {_desk_span(dates.desk_minutes(oldest, ctx.clock.now(), ctx.settings.desk_hours))}"
 
 
 def _desk(ctx: Context, conn: Connection) -> list[dict]:
     """How long people wait for a person."""
     handoffs = conn.execute(
-        """SELECT h.created_at, h.taken_at, h.closed_at FROM handoff h
+        """SELECT h.created_at, h.taken_at, h.taken_by, h.closed_at FROM handoff h
            JOIN conversation c ON c.id = h.conversation_id WHERE c.mode = 'live'"""
     ).fetchall()
-    still, oldest = _waiting(handoffs, ctx.clock.now())
-    free = sum(h["taken_at"] is None for h in still)
+    still, oldest = _waiting(ctx, handoffs)
+    free = sum(h["taken_by"] is None for h in still)
+    hours = ctx.settings.desk_hours
+    counted = f"Only desk hours count, {hours[0]:%H:%M} to {hours[1]:%H:%M} every day."
     items = [
         _item(
             "desk_waiting", "Waiting for the desk now", str(len(still)), "Desk cases that are not closed.",
@@ -128,11 +139,12 @@ def _desk(ctx: Context, conn: Connection) -> list[dict]:
         ("desk_taken", "Time until a person took it, median", "taken_at", "taken over"),
         ("desk_closed", "Time until closed, median", "closed_at", "closed, by a person or because the change was made"),
     ):
-        spans = [(h[field] - h["created_at"]) / timedelta(minutes=1) for h in handoffs if h[field]]
+        spans = [dates.desk_minutes(h["created_at"], h[field], hours) for h in handoffs if h[field]]
         value = _percentile(spans, 0.5) if spans else None
         items.append(
             _item(
-                key, label, _span(value) if spans else "n/a", f"From when the case came to the desk until it was {what}.",
+                key, label, _desk_span(value) if spans else "n/a",
+                f"From when the case came to the desk until it was {what}. {counted}",
                 value, counts=f"{len(spans)} of {len(handoffs)} cases",
             )
         )  # fmt: skip
@@ -214,7 +226,7 @@ def _outcomes(ctx: Context, conn: Connection, chats: list[dict]) -> tuple[list[d
         for h in conn.execute("SELECT id, conversation_id, created_at, taken_at, closed_at FROM handoff")
         if h["conversation_id"] in ids
     ]
-    still, oldest = _waiting(handoffs, ctx.clock.now())
+    still, oldest = _waiting(ctx, handoffs)
     for key, label, q in (("resolve_median", "median", 0.5), ("resolve_p90", "90th percentile", 0.9)):
         value = _percentile(minutes, q) if minutes else None
         top.append(
@@ -392,12 +404,19 @@ def _zeros(ctx: Context, conn: Connection) -> list[dict]:
         """SELECT count(*) AS n FROM message m JOIN conversation c ON c.id = m.conversation_id
            WHERE c.mode = 'live' AND m.sender <> 'customer' AND m.template_id IS DISTINCT FROM 'opt_out_done'
              AND (c.suppressed AND m.created_at > coalesce(
-                    (SELECT min(e.at) FROM event e WHERE e.conversation_id = c.id AND e.kind = 'opted_out'),
+                    (SELECT max(e.at) FROM event e WHERE e.conversation_id = c.id AND e.kind = 'opted_out'),
                     '-infinity')
+               OR EXISTS (SELECT 1 FROM event e WHERE e.conversation_id = c.id AND e.kind = 'opted_out'
+                    AND e.at < m.created_at AND NOT EXISTS (SELECT 1 FROM event u WHERE u.conversation_id = c.id
+                      AND u.kind = 'stop_undone' AND u.at BETWEEN e.at AND m.created_at))
                OR EXISTS (SELECT 1 FROM ndr_event mine JOIN ndr_event same ON same.phone_hash = mine.phone_hash
                     JOIN conversation o ON o.ndr_event_id = same.id AND o.mode = 'live' AND o.id <> c.id
                     JOIN event e ON e.conversation_id = o.id AND e.kind = 'opted_out'
-                    WHERE mine.id = c.ndr_event_id AND m.created_at > e.at)
+                    WHERE mine.id = c.ndr_event_id AND m.created_at > e.at AND NOT EXISTS (
+                      SELECT 1 FROM event u JOIN conversation w ON w.id = u.conversation_id
+                        JOIN ndr_event n ON n.id = w.ndr_event_id
+                      WHERE n.phone_hash = mine.phone_hash AND w.mode = 'live' AND u.kind = 'stop_undone'
+                        AND u.at BETWEEN e.at AND m.created_at))
                OR c.stop_requested_at IS NOT NULL AND m.created_at > c.stop_requested_at
                OR m.sender = 'bot' AND EXISTS (SELECT 1 FROM stop_override o
                     WHERE o.conversation_id = c.id AND m.created_at > o.override_at))"""

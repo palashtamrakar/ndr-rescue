@@ -118,6 +118,7 @@ MEANS = [
     # "try again", and the payment link once more
     (_r(r"\b(?:try|attempt)(?: to deliver| delivery| delivering)?(?: it| this)? (?:again|once more|one more time)\b"), "deliver it again"),
     (_r(r"\b((?:re)?send|share|give) (?:me )?(?:the |my |that )?(?:payment )?link (?:again|once more|one more time)\b"), r"\1 the payment link"),
+    (_r(rf"\bwhy (?:did|do|are|r) (?:you|u) {_WRITE}(?:ing)?(?: me)? (?:so|this|that|very|too) late\b"), "why so late"),
     # days
     (_r(r"\b2 ?day\b"), "today"),
     (_r(r"\b2 ?(?:mrw|moro|morrow|mor)\b"), "tomorrow"),
@@ -146,12 +147,12 @@ def calm(text: str) -> str:
 _SMS = r"(?:message|msg|sms|text|number)"
 WHO = _r(
     r"^\W*(?:(?:hi|hello|sorry|ok|but|bhai|sir|excuse me)\W+)*(?:"
-    r"who (?:are|r) (?:you|u)|who(?:'s| is) (?:this|it|that)|who am i (?:talking|speaking|chatting) (?:to|with)"
+    r"who (?:are|r) (?:you|u)|who(?:'s| is) (?:this|it|that|(?:messaging|texting|contacting) me)|who am i (?:talking|speaking|chatting) (?:to|with)"
     r"|(?:which|what) (?:company|courier|service|brand|app) (?:is|are) (?:this|it|you|u)(?: from| with)?"
     r"|(?:who|where|how) (?:gave|did) (?:you|u) (?:get )?(?:my )?(?:number|phone number|contact)(?: from)?"
     rf"|why (?:am i|i am) (?:getting|receiving) (?:this|these|your) {_SMS}s?|why (?:are|r) (?:you|u) (?:messaging|texting|contacting) me"
     rf"|what is this {_SMS}(?: about)?|is (?:this|it) (?:a )?(?:spam|genuine|real|legit|official)(?: {_SMS})?|is this {_SMS} (?:real|genuine|fake|spam|legit|true)"
-    r"|(?:aap |tum |tu )?kaun (?:ho|hai|hain|hen|bol rah\w+)(?: (?:aap|tum|bhai|ho|hai|hain))*|kis company se (?:ho|hai|bol rahe ho)"
+    r"|(?:aap |tum |tu )?kaun (?:ho|hai|hain|hen|bol rah\w+)(?: (?:aap|tum|bhai|ho|hai|hain))*|(?:mujhe |muje )?kaun (?:mujhe )?(?:message|msg) (?:kar|bhej) rah\w+(?: (?:hai|ho|h))?|kis company se (?:ho|hai|bol rahe ho)"
     rf"|(?:ye|yeh) {_SMS} (?:kyu|kyun|kyon|kis\w*)(?: \w+){{0,4}}|(?:mera )?number kaha+n? se mila"
     r"|(?:neenga|ne+nga|nee) (?:yaa?ru?|yaaru|yaar)|yaa?ru?u? (?:neenga|idhu|ithu|pesuradhu)|endha company|indha message en varudhu"
     r"|(?:आप|तुम) कौन (?:हैं|है|हो)|कौन (?:है|हैं|हो|बोल रहा है)|(?:यह|ये) मैसेज (?:क्यों|किस)(?: \S+){0,4}|मेरा नंबर कहाँ से मिला"

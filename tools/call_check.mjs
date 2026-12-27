@@ -87,7 +87,7 @@ try {
   const [customer, missed, desk] = await Promise.all(
     [page(phones, new URL(first, site).href), page(phones, new URL(second, site).href), page(desks, `${site}/ops`)]);
   const status = await desk.run(`(await fetch('/ops/login', { method: 'POST', body: new URLSearchParams(
-    { name: 'Fatima', password: ${JSON.stringify(process.env.OPS_PASSWORD)} }) })).status`);
+    { email: 'fatima@dellivery.com', password: ${JSON.stringify(process.env.OPS_PASSWORD)} }) })).status`);
   check('the desk is logged in', status === 200, status);
   await desk.open(`${site}/ops`);
 

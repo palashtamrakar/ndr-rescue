@@ -2,13 +2,19 @@
 
 **Start at the top of the list. The bot handles the rest.** For you: chats where the bot is stuck, where somebody asked for a person, or where a message may mean STOP. This page says which buttons to press.
 
-**Open the desk** at `/ops`. Type your own name and the desk password. Your name shows on everything you do. You are logged out after 12 hours.
+**Open the desk** at `/ops`. Type your work email, which must end in `@dellivery.com`, and the desk password. Your name, taken from the email, shows on everything you do. You are logged out after 12 hours.
+
+**This is a demo login.** Nobody checks that the address is yours, so use invented customers only.
+
+**The desk is open every day from 8 am to 9 pm**, and the bot tells customers so. Waiting times and **Overdue** count only these hours. The hours are [a setting](settings.md#how-the-bot-behaves).
 
 ## The list
 
 Chats that need you come first, in this order: **STOP check**, **Serious report**, **Write unknown**, **Customer is waiting for an answer**, **Fixed, no slot**, **Asked for a person or a change**, **Other desk cases**, **No reply**. **Everything else** needs nothing from you.
 
 **Start with the first free case.** Free cases stand above those a colleague has. A red **Overdue** means that nobody has helped for too long. The page title counts them, and a new one makes a sound.
+
+**A quiet chat becomes free again.** If the customer waits for 15 minutes of desk time and you do nothing in the chat, anybody can take it.
 
 Search by shipment number or name, or press **Filters**. **Show all** clears both.
 
@@ -24,11 +30,28 @@ Search by shipment number or name, or press **Filters**. **Show all** clears bot
    - The words for the customer are then in the reply box. Read them and press **Send**. Nothing is sent without you.
 5. Finish: **Hand back to the bot** if something is still open, **Close case** if not. Say what happened. After a hand-back the bot sends the customer one fresh list.
 
+**Work together:**
+
+| Button | What it does |
+|---|---|
+| **Save the note**, on the **Card** tab | A note for colleagues. The customer never sees it, and it cannot be changed. Phone numbers in it are hidden |
+| **Pass on** | Gives your case to a colleague who logged in during the last 14 days, or to whoever takes it first. Say in the note what is left to do |
+| **Open the case again** | For a closed case. Write why. It is then yours. This never works for somebody who said STOP |
+| **Show number** | The customer's full number for one minute, once the case is yours. It comes from the courier and is not saved. **Every look is written down with your name** |
+
 **Never promise** a discount, a refund or an exact hour. If your message has such a word, you must press **Send** twice.
 
 ## "Serious report"
 
 The customer wrote about danger, fraud, the police or a court, a damaged parcel or lost money. **Answer these first**, and tell your manager.
+
+## "Wants a call before delivery"
+
+The bot has booked the slot. The customer also wants a call first, and the courier system has no field for that. Pass it on to the delivery branch, then take over and press **Close case**. The bot told the customer that it cannot promise the call.
+
+## "Return of a costly parcel"
+
+From ₹10,000 the bot does not record a return by itself. Take over, make sure the customer really wants it, and record it on the **Book** tab. A prepaid parcel has no price in the courier system, so the bot cannot see that it is costly.
 
 ## "Write unknown"
 
@@ -39,8 +62,11 @@ A change was sent, and we do not know if it arrived. **Do not book again.** Take
 **STOP is final.** The customer gets one confirmation and then nothing, from the bot or from you. This also happens while you run the chat: you see that the chat is closed, and there is nothing to do.
 
 - **"Maybe STOP":** the bot is silent until you have read the last message. If they meant stop, press **Opt out** twice. If not, take over and reply.
+- **While the bot is silent,** the customer's page shows one line: "Our team is checking your last message." It is not a message.
 - **They say it on a call:** press **Opt out**.
 - **A pop-up asks you to choose:** this happens only if a manager has allowed overriding. You have 10 seconds. Press **Opt out and close**. **Override and report** is only for a message that was clearly not a STOP, and a manager sees it with your name. With no click, the customer is opted out. After an override the bot never writes to them again, and handing back or closing opts them out.
+
+**A STOP that was a mistake.** Only a manager can take an opt-out back, and only if the customer asked for it. Open the chat, press **Take the opt-out back**, write why and tick that the customer asked. It frees this one chat for people, never for the bot. The courier system knows no way back, so it still refuses changes to that parcel. Every undo is in the **Override report**.
 
 ## Calls
 
@@ -66,5 +92,7 @@ Calls are not recorded. Nobody can ring the customer from here.
 | "The customer has just written" | Read the new message, then close or hand back again |
 | "You were logged out" | Log in with the same name. You go on where you were, with your half-written message |
 | A customer got the wrong slot | Take over and tell the person who runs the app. It is in the [runbook](runbook.md) |
+
+**Admins** see a **People** page. They can block an address, allow it again, and make somebody an admin. A blocked person is logged out at once, and their chats become free. They could type another address, so **change the desk password too**. The first admin's address is [a setting](settings.md#how-the-bot-behaves), and admins log in with the manager password.
 
 **Managers** log in with the manager password. They also see the **Override report**: every override, with name and time, and the switch that allows overriding.

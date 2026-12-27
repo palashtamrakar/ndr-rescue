@@ -67,6 +67,8 @@ class Writes:
         with self.ctx.db.tx() as conn:
             conv = conversations.lock(conn, conversation_id)
             self._lock_shipment(conn, conv["tenant_ref"], conv["awb"])
+            if not conv["suppressed"] and conversations.stop_undone(conn, conv):  # taken back a moment ago
+                return WriteResult("refused", "stop_undone")
             write = conn.execute(
                 """SELECT * FROM tms_write WHERE tenant_ref = %s AND awb = %s AND op = 'opt_out'
                    ORDER BY revision DESC LIMIT 1""",

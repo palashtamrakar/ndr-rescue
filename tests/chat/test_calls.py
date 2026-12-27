@@ -92,7 +92,7 @@ def test_nobody_answers_so_the_desk_writes_back(phone):
         p.beat()
     assert p.beat()["missed"] and not p.answer()
     assert (p.c.row["phase"], p.c.row["desk_reason"]) == ("NEEDS_DESK", "asked_human")
-    assert p.c.sent()[-1]["body"] == "No one could answer. Our team will reply here."
+    assert p.c.sent()[-1]["body"] == "No one could answer. Our team will reply here.\nOur team is here every day from 8 am to 9 pm."
     assert p.c.wait(seconds=30) == 0  # nothing keeps watching a call that is over
 
 

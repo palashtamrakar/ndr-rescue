@@ -1,7 +1,7 @@
-"""Logins. One shared password plus a name for operators, another shared password for managers.
+"""Logins. An email address at our domain plus a shared password for operators, another shared password for managers.
 
-`check_password` is the only place a password is checked, so each operator can get their own later by changing
-that one function. The name is typed by the person and is not proof of who they are.
+This is a login for a demo. The address is typed by the person, and nothing proves that it is theirs. Real sign-on is
+needed before real customer data. `check_password` is the only place a password is checked.
 """
 
 import base64
@@ -9,9 +9,9 @@ import binascii
 import hashlib
 import ipaddress
 import json
+import re
 import secrets
 import threading
-import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -25,13 +25,31 @@ from core.context import Context
 
 COOKIE = "ops_session"
 LIFETIME = timedelta(hours=12)
-NAME_MAX = 40
+# Plain letters only, so that a lookalike such as a Cyrillic "а" is refused. No "+": it would be a second address of the
+# same person, and blocking one would not block the other.
+EMAIL = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,48}[a-z0-9])?@dellivery\.com")
+
+
+def clean_email(raw: str) -> str | None:
+    """The address in small letters, or None if it does not end in exactly @dellivery.com."""
+    email = (raw or "").strip(" \t")
+    return email.lower() if email.isascii() and EMAIL.fullmatch(email.lower()) else None
+
+
+def name_of(email: str) -> str:
+    """fatima.k@dellivery.com is Fatima.k. No two addresses give the same name, so no two people share a chat."""
+    name = email.partition("@")[0]
+    return name[:1].upper() + name[1:]
 
 
 @dataclass(frozen=True, slots=True)
 class Session:
-    name: str
+    email: str
     role: str  # operator | manager
+
+    @property
+    def name(self) -> str:
+        return name_of(self.email)
 
     @property
     def actor(self) -> str:
@@ -43,8 +61,8 @@ class Session:
         return self.role == "manager"
 
 
-def check_password(ctx: Context, name: str, password: str) -> str | None:
-    """The role this name may log in with, or None. If both passwords are set to the same value, nobody gets
+def check_password(ctx: Context, password: str) -> str | None:
+    """The role that this password opens, or None. If both passwords are set to the same value, nobody gets
     the manager role, so operators can never open the override report by mistake."""
     s = ctx.settings
     if ctx.box.same(password, s.manager_password) and s.manager_password != s.ops_password:
@@ -52,13 +70,6 @@ def check_password(ctx: Context, name: str, password: str) -> str | None:
     if ctx.box.same(password, s.ops_password):
         return "operator"
     return None
-
-
-def clean_name(raw: str) -> str | None:
-    """Letters and digits of any script, spaces and . ' - _. None if nothing sensible is left."""
-    name = " ".join(unicodedata.normalize("NFC", raw or "").split())
-    ok = all(unicodedata.category(c)[0] in "LMN" or c in " .'-_" for c in name)
-    return name if ok and 0 < len(name) <= NAME_MAX else None
 
 
 class Throttle:
@@ -110,15 +121,6 @@ class Throttle:
         return [t for t in self._failed.get(key, []) if now - t < self.WINDOW]
 
 
-def known_as(ctx: Context, name: str) -> str:
-    """ "ritu" is "Ritu", if Ritu has worked here before: the same person must find their own chats again."""
-    with ctx.db.tx() as conn:
-        row = conn.execute(
-            "SELECT actor FROM event WHERE lower(actor) = lower(%s) ORDER BY id LIMIT 1", (f"human:{name}",)
-        ).fetchone()
-    return row["actor"].removeprefix("human:") if row else name
-
-
 def client_of(request: Request) -> str:
     """Who is trying. Behind a hosting proxy every request comes from the proxy, so the last forwarded address
     is used, but only when the direct caller is a private address. A public caller cannot fake it. The web server
@@ -151,12 +153,12 @@ def _signature(ctx: Context, body: str, role: str) -> str:
 
 def sign(ctx: Context, session: Session) -> str:
     data = {
-        "n": session.name,
+        "m": session.email,
         "r": session.role,
         "e": (ctx.clock.now() + LIFETIME).timestamp(),
         "i": secrets.token_urlsafe(9),  # so that logging out ends this login and no other
     }
-    body = base64.urlsafe_b64encode(json.dumps(data).encode()).decode()
+    body = base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
     return f"{body}.{_signature(ctx, body, session.role)}"
 
 
@@ -177,22 +179,16 @@ def ended(ctx: Context, cookie: str) -> bool:
         return notes.read(conn, _note(cookie)) is not None
 
 
-def current(ctx: Context, request: Request) -> Session | None:
-    cookie = request.cookies.get(COOKIE)
-    session = read(ctx, cookie)
-    return session if session and not ended(ctx, cookie) else None
-
-
 def read(ctx: Context, cookie: str | None) -> Session | None:
     body, _, signature = (cookie or "").partition(".")
     try:
-        data = json.loads(base64.urlsafe_b64decode(body.encode()))
-        name, role, expires = str(data["n"]), str(data["r"]), float(data["e"])
+        data = json.loads(base64.urlsafe_b64decode(body.encode() + b"=="))
+        email, role, expires = clean_email(str(data["m"])), str(data["r"]), float(data["e"])
     except binascii.Error, ValueError, KeyError, TypeError:
         return None
-    if role not in ("operator", "manager") or not ctx.box.same(signature, _signature(ctx, body, role)):
+    if email is None or role not in ("operator", "manager") or not ctx.box.same(signature, _signature(ctx, body, role)):
         return None
-    return Session(name, role) if ctx.clock.now().timestamp() < expires else None
+    return Session(email, role) if ctx.clock.now().timestamp() < expires else None
 
 
 def same_origin(request: Request) -> bool:
@@ -204,6 +200,17 @@ def same_origin(request: Request) -> bool:
         return site in ("same-origin", "none")
     origin = request.headers.get("origin")
     return origin in (None, "null") or urlsplit(origin).netloc == request.headers.get("host")
+
+
+def current(ctx: Context, request: Request) -> Session | None:
+    """Who is asking. None without a login, after logging out, and from the moment an admin blocks the address."""
+    cookie = request.cookies.get(COOKIE)
+    session = read(ctx, cookie)
+    if session is None or ended(ctx, cookie):
+        return None
+    with ctx.db.tx() as conn:
+        row = conn.execute("SELECT blocked FROM desk_person WHERE email = %s", (session.email,)).fetchone()
+    return None if row and row["blocked"] else session
 
 
 def guards(ctx: Context) -> tuple[Callable[..., Session], Callable[..., Session]]:

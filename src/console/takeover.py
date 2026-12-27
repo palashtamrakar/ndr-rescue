@@ -4,7 +4,7 @@ Ownership only changes through `conversations.change_owner`, and STOP only throu
 """
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -12,11 +12,13 @@ from psycopg import Connection
 
 from console import queries, words
 from console.auth import Session
-from core import conversations, events, handoffs, jobs, proposals
+from core import conversations, dates, events, handoffs, jobs, proposals
 from core.context import Context
 from core.types import OPEN_WRITES
 
 log = logging.getLogger("console")
+LOOK_EVERY = timedelta(minutes=1)  # for an operator who went quiet
+REASON_MIN = 10  # letters, so that nobody writes "ok"
 
 
 def locked_chat(conn: Connection, conversation_id: UUID) -> dict:
@@ -56,6 +58,29 @@ def take_over(ctx: Context, session: Session, conversation_id: UUID, epoch: int)
     if conv["owner"] != "bot":
         raise HTTPException(409, f"{words.person(conv['owner'])} has this chat.")
     raise HTTPException(409, "This chat changed while you were looking. Check it and try again.")
+
+
+def ensure_scheduled(ctx: Context) -> None:
+    """One `free_quiet` job for the whole app. It stays where it is if it is already there."""
+    with ctx.db.tx() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(7265)")  # two copies may start together
+        if not conn.execute("SELECT 1 FROM job WHERE kind = 'free_quiet' AND state <> 'done'").fetchone():
+            jobs.schedule(conn, "free_quiet", ctx.clock.now() + LOOK_EVERY, priority=6)
+
+
+def free_quiet(ctx: Context) -> datetime:
+    """Frees every chat whose operator went quiet while the customer waits. Only desk hours count."""
+    now, s = ctx.clock.now(), ctx.settings
+    since = dates.desk_minutes_ago(now, s.operator_quiet_min, s.desk_hours)
+    with ctx.db.tx() as conn:
+        taken = conn.execute(
+            """SELECT id FROM conversation WHERE owner <> 'bot' AND NOT suppressed AND last_customer_message_at IS NOT NULL
+               ORDER BY id"""
+        ).fetchall()
+    for row in taken:
+        with ctx.db.tx() as conn:
+            conversations.free_quiet(conn, row["id"], now, since)
+    return now + LOOK_EVERY
 
 
 def _nothing_open(conn: Connection, conv: dict, closing: bool) -> None:
@@ -103,6 +128,10 @@ def hand_back(
         must_run(conv, session, epoch)
         overridden = conversations.overridden_by(conn, conversation_id) is not None
         if not overridden:
+            if conversations.stop_undone(conn, conv):
+                raise HTTPException(
+                    409, "The courier refuses every change since the STOP, so the bot cannot help here. Close the case."
+                )
             _nothing_open(conn, conv, closing=False)
             _said(happened)
             _nothing_new(conn, conversation_id, seen)
@@ -167,6 +196,21 @@ def opt_out(ctx: Context, session: Session, conversation_id: UUID) -> dict:
     if conv["suppressed"]:
         return {"ok": True, "opted_out": True}
     return _opt_out(ctx, session, conversation_id, "opt_out")
+
+
+def undo_stop(ctx: Context, session: Session, conversation_id: UUID, reason: str, asked: bool) -> dict:
+    """A manager takes back a wrong opt-out. The manager gets the chat, and the reason is kept for good."""
+    reason = " ".join(words.hide_phones(reason).split())
+    if not asked:
+        raise HTTPException(422, "Only do this if the customer asked for it.")
+    if len(reason) < REASON_MIN:
+        raise HTTPException(422, "Write down how the customer asked for it.")
+    with ctx.db.tx() as conn:
+        if conversations.undo_stop(conn, conversation_id, session.actor, reason, ctx.clock.now()):
+            return {"ok": True}
+        if conversations.get(conn, conversation_id) is None:
+            raise HTTPException(404, "No such chat.")
+    raise HTTPException(409, "This customer is not opted out.")
 
 
 def override_stop(ctx: Context, session: Session, conversation_id: UUID, seen: int | None = None) -> dict:

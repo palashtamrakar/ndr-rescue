@@ -7,6 +7,7 @@ from datetime import timedelta
 import psycopg
 import pytest
 
+from console import checked
 from core import context, conversations
 from core.clock import FakeClock
 from core.db import Database
@@ -42,6 +43,12 @@ def db(database):
         conn.execute("SET LOCAL app.empty_all = 'on'")  # the override report is guarded against this
         conn.execute(f"TRUNCATE {tables.fetchone()['t']} RESTART IDENTITY CASCADE")
     return database
+
+
+@pytest.fixture(autouse=True)
+def no_real_export(monkeypatch, tmp_path):
+    """The clean-up job would empty the real file with checked messages: the clock in the tests runs years ahead."""
+    monkeypatch.setattr(checked, "FOLDER", tmp_path / "private")
 
 
 @pytest.fixture

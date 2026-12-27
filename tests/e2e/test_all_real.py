@@ -67,7 +67,7 @@ def test_the_console_shows_our_entries_and_the_couriers(world):
     _, web = world
     login = web.post(
         "/ops/login",
-        data={"name": "Fatima", "password": "test-password"},
+        data={"email": "fatima@dellivery.com", "password": "test-password"},
         headers={"Origin": "null", "Sec-Fetch-Site": "same-origin"},
         follow_redirects=False,
     )

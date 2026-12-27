@@ -6,7 +6,7 @@ from uuid import UUID
 from psycopg import Connection
 
 from console import words
-from console.auth import Session
+from console.auth import Session, name_of
 from console.card import UNSETTLED, card, guesses
 from core import calls, conversations, dates, handoffs
 from core.clock import IST
@@ -48,7 +48,7 @@ GROUP_SQL = """CASE
   WHEN c.desk_reason = 'write_unknown' THEN 2
   WHEN c.owner <> 'bot' AND wait.at IS NOT NULL AND NOT c.suppressed THEN 3
   WHEN c.desk_reason = 'fixed_no_slot' THEN 4
-  WHEN c.desk_reason IN ('asked_human', 'change_after_booking') THEN 5
+  WHEN c.desk_reason IN ('asked_human', 'change_after_booking', 'costly_return', 'reopened') THEN 5
   WHEN c.phase = 'NEEDS_DESK' AND c.desk_reason IS DISTINCT FROM 'no_reply' THEN 6
   WHEN c.desk_reason = 'no_reply' THEN 7
   ELSE 8 END"""
@@ -64,7 +64,7 @@ CHATS = """FROM conversation c JOIN ndr_event e ON e.id = c.ndr_event_id
 # A case nobody has taken, or a customer whose operator does not answer, for longer than DESK_OVERDUE_MIN
 OVERDUE = """(NOT c.suppressed AND CASE WHEN c.owner = 'bot' THEN h.id IS NOT NULL AND h.created_at <= %(late)s
   ELSE wait.at IS NOT NULL AND wait.at <= %(late)s END)"""
-
+LATELY = "14 days"  # who logged in since then can be given a case
 
 def options(conn: Connection) -> dict:
     """The filters, as [code, words] pairs."""
@@ -86,11 +86,12 @@ def options(conn: Connection) -> dict:
 
 
 def chat_list(
-    conn: Connection, filters: dict[str, str], page: int, me: str = "", late: datetime | None = None
+    ctx: Context, conn: Connection, filters: dict[str, str], page: int, me: str = "", late: datetime | None = None
 ) -> dict:
     """50 chats a page: the queue groups in order. Inside each, the free cases come before the taken ones, then the
     overdue ones, then the oldest. "Oldest" is how long it has waited: since the STOP, else since it came to the desk,
     else since the chat started. A case from before `late` is overdue."""
+    now, hours = ctx.clock.now(), ctx.settings.desk_hours
     used = {k: v for k, v in filters.items() if v and k in FILTERS}
     where = " AND ".join(["true", *(FILTERS[k] for k in used)])
     used |= {"me": me, "late": late}
@@ -157,6 +158,8 @@ def chat_list(
                 "maybe_stop": r["stop_check"],
                 "overridden": r["overridden"],
                 "since": r["since"].isoformat(),
+                # For a case the minutes the desk was open, so that a night does not look like a day of waiting
+                "waited": int(dates.desk_minutes(r["since"], now, hours)) if r["at_desk"] else None,
                 "last_from_customer": from_customer(r),
                 "last_text": words.hide_phones((r["body"] if from_customer(r) else r["last_text"]) or "")[:120],
             }
@@ -347,6 +350,35 @@ def untold(ctx: Context, conn: Connection, conv: dict) -> dict | None:
     return {"id": done["id"], "text": ctx.chat.result_words(conn, conv["id"], done["op"], body)}
 
 
+def notes(conn: Connection, conversation_id: UUID) -> list[dict]:
+    rows = conn.execute(
+        "SELECT * FROM desk_note WHERE conversation_id = %s ORDER BY created_at, id", (conversation_id,)
+    )
+    return [{"by": words.person(r["author"]), "at": r["created_at"].isoformat(), "text": r["body"]} for r in rows]
+
+
+def colleagues(ctx: Context, conn: Connection, session: Session) -> list[str]:
+    """Who can be given a case: everybody who logged in lately and is not blocked."""
+    rows = conn.execute(
+        f"""SELECT email FROM desk_person WHERE NOT blocked AND email <> %s AND last_login_at > %s - interval '{LATELY}'
+            ORDER BY email""",
+        (session.email, ctx.clock.now()),
+    )
+    return [name_of(r["email"]) for r in rows]
+
+
+def was_closed(conn: Connection, conv: dict) -> bool:
+    """A case that ended, and nothing new since."""
+    if conv["owner"] != "bot" or conv["phase"] not in ("BOOKED", "RETURNING", "CLOSED_POLITELY"):
+        return False
+    row = conn.execute(
+        """SELECT count(*) AS cases, count(*) FILTER (WHERE closed_at IS NULL) AS open FROM handoff
+           WHERE conversation_id = %s""",
+        (conv["id"],),
+    ).fetchone()
+    return row["cases"] > 0 and row["open"] == 0
+
+
 def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session) -> dict | None:
     conv = conversations.get(conn, conversation_id)
     if conv is None:
@@ -359,6 +391,7 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
         "SELECT op FROM proposal WHERE conversation_id = %s AND status = 'read_back'", (conversation_id,)
     ).fetchone()
     overrode = conversations.overridden_by(conn, conversation_id)
+    undone = not conv["suppressed"] and conversations.stop_undone(conn, conv)
     stopped = conn.execute(
         "SELECT actor FROM event WHERE conversation_id = %s AND kind = 'opted_out' ORDER BY id DESC LIMIT 1",
         (conversation_id,),
@@ -408,6 +441,7 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
             "opted_out_by": stopped["actor"] if stopped else None,
             "maybe_stop": _maybe_stop(conn, conv),
             "override_by": words.person(overrode) if overrode else None,
+            "stop_undone": undone,  # the courier still refuses every change, so there is no way back to the bot
             "customer_url": f"/c/{conv['public_token']}",
             "silent": not messages,  # nobody has written to this customer yet
             "older": max(0, messages[0]["seq"] - 1) if messages else 0,  # messages that are not on the page
@@ -430,8 +464,11 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
         "stop": stop,
         "call": call and {"by": call["answered_by"] and words.person(call["answered_by"])},
         "messages": messages,
+        "notes": notes(conn, conversation_id),
+        "colleagues": colleagues(ctx, conn, session),
+        "can_reopen": not conv["suppressed"] and was_closed(conn, conv),
         "untold": untold(ctx, conn, conv),
-        "card": card(conv, mine, read_back, overrode, also, about, last, waits),
+        "card": card(conv, mine, read_back, overrode, also, about, last, waits, undone),
         "reply_locked": why_locked(conn, conv, session),
         "booking": {
             "locked": why_no_booking(conv, session, writes),

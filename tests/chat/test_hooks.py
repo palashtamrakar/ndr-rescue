@@ -229,7 +229,7 @@ def test_a_person_runs_the_chat_one_holding_line_then_nothing(web, ctx, parcel, 
     clock.advance(seconds=5)
     with ctx.db.tx() as conn:
         assert conversations.change_owner(conn, cid, "human:Fatima", 0, clock.now())
-    assert say(web, cid, "hello") == ["Our team has your message and will reply here."]
+    assert say(web, cid, "hello") == ["Our team has your message and will reply here.\nOur team is here every day from 8 am to 9 pm."]
     assert say(web, cid, "hello") == [] and say(web, cid, "stop") == []
 
 

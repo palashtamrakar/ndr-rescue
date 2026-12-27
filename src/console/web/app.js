@@ -30,6 +30,9 @@ function age(iso, now) {
   return `${Math.floor(minutes / 1440)} d`;
 }
 
+// A case at the desk: minutes and hours while the desk is open, so never days.
+const waited = (minutes) => (minutes < 60 ? `${minutes} m` : `${Math.floor(minutes / 60)} h`);
+
 // The saved codes in plain words. The operator never has to know a code.
 const ACT = {
   confirm: 'said yes', deny: 'said no', request_slot: 'wants a delivery time', fix_address: 'wants to change the address',
@@ -236,6 +239,7 @@ function drawHeader(data) {
   $('who').textContent = `${data.me.name}, ${data.me.role}`;
   const manager = data.me.role === 'manager';
   document.querySelector('.manager-only').hidden = !manager;
+  $('nav-people').hidden = !data.me.admin;
   const unseen = data.unseen_overrides;
   $('unseen').textContent = unseen;
   $('unseen').hidden = !unseen;
@@ -278,7 +282,7 @@ function drawList(data) {
       ? `${waiting === 1 ? '1 chat needs' : `${waiting} chats need`} the desk. Start with the first free case.`
       : 'No chat needs the desk right now. Pick any chat to read it.';
   }
-  const chats = data.chats.map((c) => ({ ...c, age: age(c.since, data.now) }));
+  const chats = data.chats.map((c) => ({ ...c, age: c.waited === null ? age(c.since, data.now) : waited(c.waited) }));
   if (!changed('list', [chats, S.selected])) return;
   const rows = [];
   let group = null;
@@ -296,7 +300,7 @@ function drawList(data) {
       onclick: () => select(c.id),
     },
     el('div', { class: 'line' },
-      el('strong', {}, c.name || 'No name'), el('span', { class: 'code' }, c.awb), el('span', { class: 'age' }, c.age)),
+      el('strong', {}, c.name || 'No name'), el('span', { class: 'code' }, c.awb), el('span', { class: 'age', title: c.waited === null ? null : 'Waiting time while the desk is open' }, c.age)),
     el('div', { class: `said ${c.last_from_customer ? 'customer' : ''}` },
       c.last_text ? `${c.last_from_customer ? '' : 'Sent: '}${c.last_text}` : 'No messages yet'),
     // A coloured tag only for what somebody has to act on. The rest is plain text.
@@ -332,8 +336,11 @@ function select(id) {
   S.selected = id;
   S.chat = null;
   S.ending = null;
+  S.undoing = false;
   S.drawn = { options: S.drawn.options, numbers: S.drawn.numbers };
   $('reply').value = S.drafts.get(id) || '';
+  S.passing = S.reopening = null;
+  $('note-form').reset();
   $('booking').reset();
   showOp();
   $('book-result').replaceChildren();
@@ -376,6 +383,7 @@ async function loadChat() {
   drawUntold(data);
   drawComposer(data);
   drawCard(data);
+  drawNotes(data);
   drawBooking(data, first);
   drawPopup(data);
 }
@@ -418,15 +426,23 @@ function twice(label, question, run, props) {
 
 function drawHead(data) {
   const c = data.chat;
-  if (!c.mine || data.stop) S.ending = null;
-  if (!changed('head', [c, data.customer, Boolean(data.stop), data.call, S.ending])) return;
+  if (!c.mine || data.stop) S.ending = S.passing = null;
+  if (!data.can_reopen) S.reopening = false;
+  const mayCall = c.mine && !c.opted_out && !data.stop && data.customer.phone;
+  if (!mayCall || shownPhone?.id !== c.id) hidePhone();
+  if (!c.opted_out) S.undoing = false;
+  if (!changed('head', [c, data.customer, Boolean(data.stop), data.call, S.ending, S.undoing, S.passing, S.reopening,
+    data.colleagues, data.can_reopen, S.me?.role])) return;
   const button = (label, run, props) => el('button', { type: 'button', onclick: run, ...props }, label);
   const epoch = () => ({ epoch: S.chat.chat.epoch });
   const actions = [];
   if (!c.opted_out && !c.mine) {
     const takeOver = () => act('/takeover', epoch(), 'You have this chat.');
     const props = { class: 'primary', disabled: Boolean(data.stop) };
-    actions.push(c.owner
+    if (data.can_reopen) {
+      actions.push(button('Open the case again', () => { S.reopening = !S.reopening; drawHead(S.chat); },
+        { ...props, 'aria-expanded': String(Boolean(S.reopening)) }));
+    } else actions.push(c.owner
       ? twice(`Take over from ${c.owner}`, `Click again to take it from ${c.owner}`, takeOver, props)
       : button('Take over', takeOver, props));
   }
@@ -441,16 +457,22 @@ function drawHead(data) {
       actions.push(twice('Hand back (opts them out)', sure, back, props),
         twice('Close (opts them out)', sure, end, props));
     } else {
-      actions.push(
+      if (!c.stop_undone) actions.push( // the bot never writes there again
         c.unreadable // the bot would be stuck at the next message again
           ? twice('Hand back to the bot', 'The bot cannot read this language. Click again', ask('/handback'), props)
-          : button('Hand back to the bot', ask('/handback'), { ...props, 'aria-expanded': String(S.ending === '/handback') }),
+          : button('Hand back to the bot', ask('/handback'), { ...props, 'aria-expanded': String(S.ending === '/handback') }));
+      actions.push(
+        button('Pass on', () => { S.passing = !S.passing; drawHead(S.chat); }, { ...props, 'aria-expanded': String(Boolean(S.passing)) }),
         button('Close case', ask('/close'), { ...props, 'aria-expanded': String(S.ending === '/close') }));
     }
   }
   if (!c.opted_out) {
     actions.push(twice('Opt out', 'Click again to opt out for good',
       () => act('/opt-out', {}, 'Opted out.'), { class: 'danger' }));
+  }
+  if (c.opted_out && S.me?.role === 'manager') {
+    actions.push(button('Take the opt-out back', () => { S.undoing = !S.undoing; drawHead(S.chat); },
+      { 'aria-expanded': String(Boolean(S.undoing)) }));
   }
   actions.push(el('a', {
     class: 'link', href: c.customer_url, target: '_blank', rel: 'noopener noreferrer',
@@ -472,14 +494,96 @@ function drawHead(data) {
     el('div', { class: 'line' },
       el('h2', {}, data.customer.name || 'No name'),
       el('span', { class: 'code' }, c.awb),
-      el('span', {}, [c.brand, words('language', c.language), data.customer.phone].filter(Boolean).join(', '))),
+      el('span', {}, [c.brand, words('language', c.language), data.customer.phone].filter(Boolean).join(', ')),
+      mayCall && (shownPhone ? shownPhone.node : phoneButton())),
     el('div', { class: 'line' },
       c.test && chip('Test'),
       chip(c.desk_reason ? words('desk_reason', c.desk_reason) : words('state', c.phase),
         c.desk_reason ? 'amber' : ''),
       chip(c.owner ? (c.mine ? 'You have it' : `${c.owner} has it`) : 'Bot has it', c.owner ? 'blue' : ''),
       data.call && chip(data.call.by ? `On a call with ${data.call.by}` : 'Calling now', 'green')),
-    el('div', { class: 'actions' }, actions), ending || '');
+    el('div', { class: 'actions' }, actions), ending || '', c.opted_out && S.undoing ? undoForm() : '',
+    S.passing ? passForm(data) : '', S.reopening ? reopenForm() : '');
+}
+
+// Gives my case to a colleague, or back to the list for whoever is free.
+function passForm(data) {
+  const to = el('select', { 'aria-label': 'Who gets the case' }, el('option', { value: '' }, 'Whoever takes it first'),
+    data.colleagues.map((name) => el('option', { value: name }, name)));
+  const note = el('input', { maxlength: 1000, autocomplete: 'off' });
+  return el('form', {
+    class: 'undo',
+    onsubmit: async (event) => {
+      event.preventDefault();
+      const body = { epoch: S.chat.chat.epoch, to: to.value || null, note: note.value };
+      if (await act('/pass', body, to.value ? `Passed on to ${to.value}.` : 'Free for everybody.')) S.passing = null;
+    },
+  },
+  el('label', {}, 'Who gets the case? ', to), el('label', {}, 'What should they know? (a note, not for the customer)', note),
+  el('button', { class: 'primary' }, 'Pass on'));
+}
+
+function reopenForm() {
+  const reason = el('input', { maxlength: 300, autocomplete: 'off', required: true });
+  return el('form', {
+    class: 'undo',
+    onsubmit: async (event) => {
+      event.preventDefault();
+      if (await act('/reopen', { epoch: S.chat.chat.epoch, reason: reason.value }, 'Open again. You have this case.')) S.reopening = false;
+    },
+  },
+  el('label', {}, 'Why is the case open again?', reason), el('button', { class: 'primary' }, 'Open the case again'));
+}
+
+// The full number stays for a minute, for this chat only. Losing the chat, a STOP or another chat takes it away.
+let shownPhone = null;
+
+function hidePhone() {
+  if (!shownPhone) return;
+  clearTimeout(shownPhone.timer);
+  shownPhone.node.replaceWith(phoneButton());
+  shownPhone = null;
+}
+
+function phoneButton() {
+  return el('button', {
+    type: 'button', class: 'link', onclick: showPhone, title: 'Every look is written down with your name',
+  }, 'Show number');
+}
+
+async function showPhone() {
+  const id = S.selected;
+  try {
+    const { phone } = await api(`/conversations/${id}/phone`, {});
+    if (id !== S.selected) return; // another chat was picked meanwhile
+    hidePhone();
+    shownPhone = { id, node: el('a', { class: 'code', href: `tel:${phone}` }, phone), timer: setTimeout(hidePhone, 60000) };
+    S.drawn.head = null;
+    drawHead(S.chat);
+  } catch (error) { toast(error.message, true); }
+}
+
+function drawNotes(data) {
+  if (!changed('notes', data.notes)) return;
+  $('notes').replaceChildren(...data.notes.map((n) => el('li', {},
+    el('div', { class: 'meta' }, el('span', {}, n.by), el('span', {}, when(n.at))), el('div', { class: 'body' }, n.text))));
+}
+
+// Managers only. An opt-out by mistake: the chat becomes theirs, and the reason stays in the report.
+function undoForm() {
+  const reason = el('input', { name: 'reason', maxlength: 300, autocomplete: 'off', required: true });
+  const asked = el('input', { type: 'checkbox', name: 'asked', required: true });
+  return el('form', {
+    class: 'undo',
+    onsubmit: async (event) => {
+      event.preventDefault();
+      if (await act('/undo-opt-out', { reason: reason.value, asked: asked.checked }, 'Taken back. You have this chat.')) S.undoing = false;
+    },
+  },
+  el('label', {}, 'How did the customer ask for it?', reason),
+  el('label', { class: 'tick' }, asked, ' The customer asked us to write to them again'),
+  el('p', { class: 'note' }, 'The courier system keeps its own STOP and refuses every change for this parcel. The bot stays out of this chat.'),
+  el('button', { class: 'danger' }, 'Take the opt-out back'));
 }
 
 function optedOutBy(actor) {
@@ -590,7 +694,7 @@ function drawCard(data) {
     ['Payment', cash ? '' : { PREPAID: 'Paid online', PREPAID_PENDING: 'Online, payment link sent' }[s.payment_mode] ||
       s.payment_mode],
   ].filter(([, value]) => value);
-  $('tab-card').replaceChildren(...[
+  $('card').replaceChildren(...[
     el('div', { class: 'next' }, el('h3', {}, 'Next step'), el('p', {}, card.next), el('p', { class: 'why' }, card.why),
       card.also.length > 0 && el('p', { class: 'why' }, `Also: ${card.also.map((r) => words('desk_reason', r)).join(', ')}`)),
     c.desk_reason && card.heard && el('div', { class: 'heard' }, el('h3', {}, 'The customer wrote'),
@@ -776,7 +880,7 @@ function drawPopup(data) {
     tick();
   } else if (S.popup === c.id && c.opted_out) {
     finishPopup(optedOutBy(c.opted_out_by));
-  } else if (wasMine && c.opted_out_by === 'customer') { // overriding is off, so nobody was asked
+  } else if (wasMine && c.opted_out && c.opted_out_by === 'customer') { // overriding is off, so nobody was asked
     S.popup = c.id;
     $('popup').hidden = false;
     $('popup-chat').textContent = [data.customer.name, c.awb].filter(Boolean).join(', ');
@@ -1040,7 +1144,57 @@ async function loadOverrides() {
       'Rows are never edited or deleted. Operator names are the ones typed at login.'),
     rows.length
       ? el('div', { class: 'wide' }, el('table', {}, el('tr', {}, head.map((h) => el('th', {}, h))), rows))
-      : el('p', {}, 'No overrides. Nobody has chatted on after a STOP.'));
+      : el('p', {}, 'No overrides. Nobody has chatted on after a STOP.'),
+    el('h2', {}, 'Wrote again after an opt-out'),
+    el('p', { class: 'note' }, 'We send them nothing. If one of them says the STOP was a mistake, open the chat and take the opt-out back.'),
+    table(['Shipment', 'Live or test', 'STOP at', 'Wrote at', 'What they wrote', 'Chat'], data.wrote_after.map((r) => [
+      el('span', { class: 'code' }, r.awb), r.test ? 'Test' : 'Live', when(r.stop_at), when(r.wrote_at), r.text, openChat(r)]),
+    'Nobody has written after an opt-out.'),
+    el('h2', {}, 'Opt-outs taken back'),
+    table(['Manager', 'Shipment', 'Live or test', 'STOP at', 'Taken back at', 'Why', 'Chat'], data.undone.map((r) => [
+      r.manager, el('span', { class: 'code' }, r.awb), r.test ? 'Test' : 'Live', when(r.stop_at), when(r.undone_at), r.reason, openChat(r)]),
+    'None.'));
+}
+
+const openChat = (row) => el('button', { type: 'button', class: 'link', onclick: () => select(row.conversation_id) }, 'Open the chat');
+
+function table(head, rows, none) {
+  if (!rows.length) return el('p', {}, none);
+  return el('div', { class: 'wide' }, el('table', {}, el('tr', {}, head.map((h) => el('th', {}, h))),
+    rows.map((cells) => el('tr', {}, cells.map((cell) => el('td', {}, cell))))));
+}
+
+/* ---------- who may use the desk, admins only ---------- */
+
+async function loadPeople() {
+  const data = await api('/people');
+  const change = async (body, done) => {
+    try {
+      await api('/people', body);
+      toast(done);
+    } catch (error) { toast(error.message, true); }
+    loadPeople();
+  };
+  const email = el('input', { name: 'email', type: 'email', maxlength: 100, required: true, placeholder: 'name@dellivery.com', 'aria-label': 'Email address' });
+  $('view-people').replaceChildren(
+    el('h2', {}, 'Who may use the desk'),
+    el('p', { class: 'note' }, 'Everybody with an address that ends in @dellivery.com and the desk password may enter. Nobody checks that an ' +
+      'address belongs to the person. After you block somebody, also change the password: they could type another address.'),
+    el('form', {
+      class: 'actions',
+      onsubmit: (event) => {
+        event.preventDefault();
+        change({ email: email.value, blocked: true }, 'Blocked.');
+      },
+    }, email, el('button', { class: 'danger' }, 'Block this address')),
+    table(['Address', 'Role', 'Last login', 'Last change', ''], data.people.map((p) => [
+      p.email, p.blocked ? chip('Blocked', 'red') : p.admin ? 'Admin' : 'Desk', when(p.last_login_at) || 'Never',
+      p.changed_by ? `${p.changed_by}, ${when(p.changed_at)}` : '',
+      p.fixed ? '' : el('div', { class: 'actions' }, p.blocked
+        ? el('button', { type: 'button', onclick: () => change({ email: p.email, blocked: false }, 'Allowed again.') }, 'Allow again')
+        : [twice('Block', 'Click again to block', () => change({ email: p.email, blocked: true }, 'Blocked. They are logged out.'), { class: 'danger' }),
+          el('button', { type: 'button', onclick: () => change({ email: p.email, admin: !p.admin }, 'Saved.') }, p.admin ? 'No longer an admin' : 'Make an admin')]),
+    ]), 'Nobody has logged in yet.'));
 }
 
 /* ---------- checking the reader ---------- */
@@ -1083,7 +1237,7 @@ async function loadCheck() {
 
 /* ---------- views and events ---------- */
 
-const PAGES = { numbers: loadNumbers, overrides: loadOverrides, check: loadCheck };
+const PAGES = { numbers: loadNumbers, overrides: loadOverrides, check: loadCheck, people: loadPeople };
 let pageTimer;
 
 function show(view) {
@@ -1092,13 +1246,13 @@ function show(view) {
   for (const button of document.querySelectorAll('[data-view]')) {
     button.setAttribute('aria-current', button.dataset.view === view ? 'page' : 'false');
   }
-  for (const name of ['chats', 'numbers', 'check', 'overrides']) $(`view-${name}`).hidden = name !== view;
+  for (const name of ['chats', 'numbers', 'check', 'overrides', 'people']) $(`view-${name}`).hidden = name !== view;
   clearInterval(pageTimer);
   if (view === 'chats') refreshChat();
   else {
     const load = () => PAGES[view]().catch((error) => toast(error.message, true));
     load();
-    if (view !== 'check') pageTimer = setInterval(load, 15000);
+    if (view !== 'check' && view !== 'people') pageTimer = setInterval(load, 15000);
   }
 }
 
@@ -1176,6 +1330,11 @@ function openTab(name) {
 for (const tab of document.querySelectorAll('[data-tab]')) {
   tab.addEventListener('click', () => openTab(tab.dataset.tab));
 }
+$('note-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const field = $('note-form').elements.text;
+  if (await act('/notes', { text: field.value }, 'Note saved.')) field.value = '';
+});
 $('side-back').addEventListener('click', () => pane('chat'));
 $('timeline-refresh').addEventListener('click', loadTimeline);
 $('booking').addEventListener('submit', book);

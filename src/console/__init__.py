@@ -3,7 +3,7 @@ metrics. `build(ctx)` is the only thing the rest of the app uses."""
 
 from fastapi import APIRouter
 
-from console import purge, routes
+from console import purge, routes, takeover
 from core.context import Context
 from core.types import JobHandler
 
@@ -19,7 +19,10 @@ class OpsConsole:
         return self._router
 
     def job_handlers(self) -> dict[str, JobHandler]:
-        return {"purge": lambda job: purge.purge(self.ctx)}
+        return {
+            "purge": lambda job: purge.purge(self.ctx),
+            "free_quiet": lambda job: takeover.free_quiet(self.ctx),
+        }
 
 
 def build(ctx: Context) -> OpsConsole:

@@ -14,7 +14,7 @@ The app does not start without them, and names the ones that are missing. Passwo
 |---|---|---|
 | `DATABASE_URL` | The Postgres address | For a new or a test database |
 | `APP_SECRET` | Long random text. It encrypts courier keys, signs logins, and turns phone numbers into the codes that remember a STOP | **Not without reading the [runbook](runbook.md#two-settings-you-must-not-just-change).** The app does not start with a new one until `ID_SECRET` holds the old one |
-| `OPS_PASSWORD` | The desk's shared password | When somebody leaves the desk. It logs all operators out |
+| `OPS_PASSWORD` | The desk's shared password. With it, any address that ends in `@dellivery.com` may enter | When somebody leaves the desk or is blocked. It logs all operators out |
 | `MANAGER_PASSWORD` | Opens the override report and its switch. It must differ from `OPS_PASSWORD`, or the app does not start | When a manager leaves. It logs all managers out |
 | `HOOK_SECRET` | Random text at the end of the webhook address, `/hooks/tms/...` | If the address got out. Give the courier the new one |
 | `TMS_BASE_URL` | The address of the TMS | To use the fake one: `http://127.0.0.1:8020` |
@@ -41,7 +41,11 @@ The app does not start without them, and names the ones that are missing. Passwo
 | `REMINDER_MIN` | `45` | Minutes of silence before the one reminder | If the client wants another time |
 | `HANDOFF_MIN` | `45` | Minutes of silence after the reminder before the desk gets the chat | The same |
 | `QUIET_HOURS` | `21:00-08:00` | India time in which the bot sends no first message and no reminder. They go out in the morning. Answers go out at once, at any hour. `off`: at any hour | When the client or their legal team wants other hours |
-| `DESK_OVERDUE_MIN` | `60` | Minutes until a desk case that nobody has taken, or a customer whose operator does not answer, counts as overdue. A guess of ours | When the client says how fast the desk must be |
+| `DESK_OVERDUE_MIN` | `60` | Minutes of desk time until a desk case that nobody has taken, or a customer whose operator does not answer, counts as overdue. A guess of ours | When the client says how fast the desk must be |
+| `DESK_HOURS` | `08:00-21:00` | India time in which the desk works, every day. The bot names these hours when it hands a chat over, and waiting times count only them. A guess of ours | When the client confirms the real hours |
+| `OPERATOR_QUIET_MIN` | `15` | Minutes of desk time after which a chat is free again, if its customer waits and its operator does nothing | If operators need longer |
+| `RETURN_PERSON_FROM` | `10000` | From this cash amount in rupees, a person confirms a return. `0` switches it off. It cannot work for prepaid parcels, because the TMS gives no price for them. A guess of ours | When the client names an amount |
+| `ADMIN_EMAIL` | empty | The first admin of the desk, ending in `@dellivery.com`. Nobody can block this one. **Empty means that there is no admin**, so nobody can block an address | Before the desk is used |
 | `SLOT_STARTS` | `09:00,13:00,17:00` | India time at which morning, afternoon and evening start. A slot that has started cannot be booked | When the client confirms the real hours. Always give three |
 | `OPT_OUT_SCOPE` | `person` | A STOP covers all of a person's parcels. `shipment`: only that one. Test-route chats always use `shipment` | Only if the client's legal team agrees |
 | `STOP_POPUP_S` | `10` | Seconds an operator has to answer the STOP pop-up. It appears only if a manager has [switched overriding on](desk-guide.md#when-a-customer-says-stop) | Not expected |

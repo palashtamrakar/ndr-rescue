@@ -4,6 +4,7 @@ SLOTS = {"morning": "kaalai", "afternoon": "madhiyam", "evening": "maalai"}
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December")  # fmt: skip
+DAY_PARTS = ("kaalai", "madhiyam", "maalai", "iravu")  # until 12, 16, 20 and 24 o'clock
 PARTS = {
     "line1": "veetu number, theru",
     "landmark": "pakkathula irukkura landmark",
@@ -97,6 +98,7 @@ TEXT = {
     "sorry_trouble": "Siramathukku sorry.",
     "busy": "Unga munnadi message ah paathuttu irukkom. Oru nimisham kazhichu idha marubadiyum anuppunga.",
     "status_waiting": "Unga parcel innum deliver aagala, pudhu delivery yum book aagala.",
+    "status_checking": "Enga team unga kadaisi message-a paakuranga.",
     "status_cash": "Delivery appo ₹{amount} cash kudukkanum.",
     "status_cash_plain": "Delivery appo cash kudukkanum.",
     "status_link": "Payment link already anuppiyachu: {link}",
@@ -105,10 +107,15 @@ TEXT = {
     "recorded_booked": "Unga delivery book aagi irukku: {when}.",
     "recorded_return": "Unga return note aagi irukku.",
     "nothing_open": "Indha parcel la ippo sari panna edhuvum illa.",
+    "clock": "{part} {hour} mani",
+    "desk_hours": "Enga team dhinamum {opens} mudhal {closes} varai inga irukkum.",
     "holding": "Unga message enga team ku kedachiduchu. Avanga inga ye reply pannuvanga.",
     "desk_human": "Enga team ungalukku inga ye reply pannuvanga.",
     "desk_change": "Indha change pathi enga team inga ye reply pannuvanga.",
     "desk_not_allowed": "Idha enga team dhaan pannanum. Avanga inga ye reply pannuvanga.",
+    "desk_return": "Indha parcel return a enga team confirm pannanum. Avanga inga ye reply pannuvanga.",
+    "call_noted": "Delivery ku munnadi call pannanum nu enga team kitta solrom.",
+    "call_told": "Delivery ku munnadi call pannanum nu enga team kitta sollittom. Call varum nu enga promise panna mudiyadhu.",
     "desk_unclear": "Sorry, innum engalukku puriyala. Enga team inga ye reply pannuvanga.",
     "desk_no_slot": "Nandri. Endha delivery yum book aagala. Enga team inga ye message pannuvanga.",
     "desk_unconfirmed": "Courier system unga request ah confirm pannala. Enga team check panni inga ye reply pannuvanga.",

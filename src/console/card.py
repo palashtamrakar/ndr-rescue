@@ -31,6 +31,9 @@ WHY = {
     "asked_human": "The customer asked for a person.",
     "change_after_booking": "The customer wants to change something already recorded.",
     "action_not_allowed": "The customer asked for something this brand does not let the bot do.",
+    "reopened": "A colleague opened this closed case again. The notes say why.",
+    "costly_return": "The customer wants to return a costly parcel, so a person confirms it.",
+    "call_first": "The customer wants a call before the delivery.",
     "unclear": "The bot could not understand the customer twice in a row.",
     "no_reply": "The customer did not reply.",
     "bot_failed": "Something went wrong in the app, so the bot did not do its part in this chat.",
@@ -45,8 +48,11 @@ NEXT = {
     "asked_human": "Take over and reply.",
     "change_after_booking": "Say what is recorded now. Do not promise a change the courier cannot make.",
     "action_not_allowed": "Decide with the brand, then take over and reply.",
+    "reopened": "Read the notes, then take over.",
+    "costly_return": "Take over, ask if they are sure, then record the return or book a new slot.",
+    "call_first": "Pass it on to the delivery branch, then take over and close the case. The customer was promised no call.",
     "unclear": "Take over, ask what they want, then book it.",
-    "no_reply": "Call them, or take over and close the chat. The full number is not kept here.",
+    "no_reply": "Take over, then press Show number and call them, or close the case.",
     "bot_failed": "Read the chat, then take over and carry on from there.",
     "not_found": "Check the shipment number with the courier. Then take over and write, or close the chat.",
 }
@@ -56,8 +62,11 @@ TAKEN = {  # the same steps once a person has the chat, so the card never says "
     "write_unknown": "Open Book and choose Check with the courier. Do not book again before that.",
     "asked_human": "Reply, then book what they want.",
     "action_not_allowed": "Decide with the brand, then reply.",
+    "reopened": "Read the notes, then do what is still open.",
+    "costly_return": "Ask if they are sure, then record the return or book a new slot.",
+    "call_first": "Pass it on to the delivery branch, then close the case. The customer was promised no call.",
     "unclear": "Ask what they want, then book it.",
-    "no_reply": "Call them, or close the chat. The full number is not kept here.",
+    "no_reply": "Press Show number and call them, or close the case.",
     "bot_failed": "Read the chat, then carry on from there.",
     "not_found": "Check the shipment number with the courier. Then write to the customer, or close the chat.",
 }
@@ -141,10 +150,11 @@ def card(
     about: str | None = None,
     last: dict | None = None,
     waits: bool = False,
+    undone: bool = False,
 ) -> dict:
     """`writes` are this chat's writes, oldest first. `override_by` is who kept chatting after a STOP. `also` are the
     other reasons of the case, `about` says what a serious report is about, `last` is the customer's message to look at
-    with its reading, and `waits` is true if nobody has answered the customer."""
+    with its reading, and `waits` is true if nobody has answered the customer. `undone`: a manager took a STOP back."""
     owner, reason = conv["owner"], conv["desk_reason"]
     open_write = any(w["state"] in UNSETTLED for w in writes)
     stuck_write = any(w["state"] == "needs_human" for w in writes)
@@ -165,6 +175,10 @@ def card(
     else:
         why = "Not with the desk. The bot is handling it."
         step = "Nothing to do unless you want to jump in."
+    if undone:  # a manager took the STOP back
+        why = "The customer's opt-out was taken back. The courier system still refuses every change for this parcel."
+        step = "Write to them, and arrange the rest with the courier yourself. Then close the case."
+        step = step if owner != "bot" else f"Take over. {step}" if reason else "Nothing to do."
     if override_by and not conv["suppressed"]:
         why = f"{words.person(override_by)} kept chatting after a STOP. {why}"
         step = f"{step} The bot will never message them again: handing back or closing opts them out."

@@ -63,7 +63,7 @@ Fill in `.env`. The app names any setting that is missing. For `APP_SECRET` and 
 
 | Address | What it is |
 |---|---|
-| `http://localhost:8010/ops` | The desk's console. Log in with any name and `OPS_PASSWORD`, or `MANAGER_PASSWORD` for the override report and its switch |
+| `http://localhost:8010/ops` | The desk's console. Log in with any address that ends in `@dellivery.com` and `OPS_PASSWORD`, or `MANAGER_PASSWORD` for the override report and its switch |
 | `http://localhost:8010/healthz` | Health check |
 | `POST /api/eval/conversations` | The organisers' test routes, open when `EVAL_ENABLED=true`. Examples: [docs/test-routes.md](docs/test-routes.md) |
 

@@ -89,3 +89,25 @@ def test_the_test_hook_takes_short_names_only(web, ctx, monkeypatch):
     begin = lambda awb, key: web.post("/api/eval/conversations", json={"awb": awb, "tms_api_key": key})
     assert begin("A" * 65, "key").status_code == 422 and begin("A1", "k" * 513).status_code == 422
     assert begin("A" * 64, "k" * 512).status_code == 404
+
+
+MILD, FILL = "do not bother me so much", "The gate is next to the big water tank and the guard knows us. "
+
+
+@pytest.mark.parametrize("where, paused", [("start", True), ("end", True), ("middle", False)])
+def test_a_long_message_pauses_for_a_hint_only_at_its_start_or_end(chat, ctx, where, paused):
+    """A mere hint in the middle of a long story is not a wish for silence. A person reads it either way."""
+    c, body = chat(), FILL * 25
+    real = ctx.reader.read
+    ctx.reader.read = lambda text, *a: {**real("hello", *a), "stop_hint": MILD in text, "status": "pause" if MILD in text else "ok"}
+    r = c.say({"start": MILD + ". " + body, "end": body + MILD, "middle": FILL * 12 + MILD + ". " + FILL * 12}[where])
+    assert (r.action_taken == "paused", c.row["phase"]) == (paused, "NEEDS_DESK")
+    assert bool(r.messages) is not paused
+
+
+@pytest.mark.parametrize("where", ["start", "middle", "end"])
+def test_a_clear_stop_anywhere_in_a_long_message_pauses(chat, ctx, where):
+    c, real = chat(), ctx.reader.read
+    ctx.reader.read = lambda text, *a: real("stop" if "STOP NOW" in text else "hello", *a)
+    n = {"start": 0, "middle": 12, "end": 24}[where]
+    assert c.say(FILL * n + "STOP NOW. " + FILL * (24 - n)).action_taken == "paused"

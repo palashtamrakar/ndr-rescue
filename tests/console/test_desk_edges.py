@@ -132,10 +132,10 @@ def test_a_copied_login_ends_with_the_logout(desk, app):
 
 def test_the_login_page_says_what_is_wrong(app):
     web = Desk(app, "", "").web
-    wrong = web.post("/ops/login", data={"name": 'Asha "A"', "password": "guess"})
-    assert wrong.status_code == 422  # quotes are no part of a name
-    wrong = web.post("/ops/login", data={"name": "Asha", "password": "guess"})
-    assert 'value="Asha"' in wrong.text and "guess" not in wrong.text
+    wrong = web.post("/ops/login", data={"email": 'asha"a"@dellivery.com', "password": "guess"})
+    assert wrong.status_code == 422  # quotes are no part of an address
+    wrong = web.post("/ops/login", data={"email": "asha@dellivery.com", "password": "guess"})
+    assert 'value="asha@dellivery.com"' in wrong.text and "guess" not in wrong.text
     assert "You were logged out" in web.get("/ops?again=1").text and "logged out" not in web.get("/ops").text
     assert web.get("/ops/login").headers["location"] == "/ops"
     plain = TestClient(app, base_url="http://desk.example")

@@ -4,7 +4,7 @@ Customer text only ever goes in as a value, never as a template. Money words are
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, time
 from functools import partial
 from typing import Any
 
@@ -14,6 +14,10 @@ from core.types import Question, QuestionOption
 FILES = {"en": en, "hi": hi, "hinglish": hinglish, "ta": ta, "tanglish": tanglish}
 OPTIONS = {"fix_address": "opt_fix_address", "pay_online": "opt_pay_online", "refuse_delivery": "opt_return",
            "ask_human": "opt_human", "confirm": "opt_yes", "deny": "opt_no"}  # fmt: skip
+
+# Lines that promise an answer from a person. The desk's hours follow them, so nobody waits for one all night
+HANDOVER = {"holding", "desk_human", "desk_change", "desk_not_allowed", "desk_return", "desk_unclear", "desk_no_slot",
+            "desk_unconfirmed", "desk_rejected", "closed_politely"}  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,6 +30,7 @@ class Facts:
     amount: int | float = 0  # 0: not known, and then no text names one
     cod: bool = True
     tone: str = "formal"
+    hours: tuple[time, time] | None = None  # when the desk is open
 
 
 def render(
@@ -39,6 +44,8 @@ def render(
 
 def _block(lang: str, say: tuple, question: Question | None, facts: Facts) -> str:
     lines = [line(lang, s.key, facts, s.params) for s in say]
+    if facts.hours and any(s.key in HANDOVER for s in say):
+        lines.append(desk_hours(lang, facts.hours))
     if question and _numbered(question):
         lines += [f"{n}. {_label(lang, o, question)}" for n, o in enumerate(question.options, 1)]
         lines.append(FILES[lang].TEXT["reply_yes_no" if _yes_no(question) else "reply_number"])
@@ -63,6 +70,22 @@ def line(lang: str, key: str, facts: Facts, params: Mapping[str, Any] | None = N
     parcel = t[cash].format(goods=goods, amount=amount) if facts.cod else goods
     values = {"goods": goods, "parcel": parcel, "amount": amount, "last4": facts.last4}
     return t[key].format(**values, **{k: _word(lang, k, v) for k, v in params.items()})
+
+
+def handover(lang: str, key: str, hours: tuple[time, time]) -> str:
+    """A line about the desk that is sent without the engine, with its hours."""
+    return f"{FILES[lang].TEXT[key]}\n{desk_hours(lang, hours)}"
+
+
+def desk_hours(lang: str, hours: tuple[time, time]) -> str:
+    return FILES[lang].TEXT["desk_hours"].format(opens=clock(lang, hours[0]), closes=clock(lang, hours[1]))
+
+
+def clock(lang: str, at: time) -> str:
+    """8 am, and in the other languages the part of the day with it."""
+    f, hour = FILES[lang], f"{at.hour % 12 or 12}" + (f":{at.minute:02}" if at.minute else "")
+    part = f.DAY_PARTS[(at.hour >= 12) + (at.hour >= 16) + (at.hour >= 20)]
+    return f.TEXT["clock"].format(hour=hour, part=part)
 
 
 def rupees(amount: float) -> str:

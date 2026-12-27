@@ -36,6 +36,10 @@ class Settings:
     reminder_min: float = 45
     handoff_min: float = 45
     desk_overdue_min: float = 60  # assumed. A desk case that waits longer is marked, and comes first
+    operator_quiet_min: float = 15  # a customer waits and their operator does nothing: the chat is free again
+    desk_hours: tuple[time, time] = (time(8), time(21))  # assumed. Every day, India time. Customers are told
+    admin_email: str = ""  # the desk's first admin, who may block and allow addresses. Empty: nobody can
+    return_person_from: int = 10_000  # assumed. Rupees. A return from here on needs a person. 0 switches it off
     stop_popup_s: float = 10
     slot_starts: dict[str, time] = field(
         default_factory=lambda: {"morning": time(9), "afternoon": time(13), "evening": time(17)}
@@ -92,6 +96,8 @@ NUMBERS = {  # smallest and largest value that makes sense
     "reminder_min": (1, 7 * 24 * 60),
     "handoff_min": (1, 7 * 24 * 60),
     "desk_overdue_min": (1, 7 * 24 * 60),
+    "operator_quiet_min": (1, 7 * 24 * 60),
+    "return_person_from": (0, 10_000_000),
     "stop_popup_s": (1, 300),
     "cost_chat_inr": (0, 100_000),
     "cost_handoff_inr": (0, 100_000),
@@ -150,7 +156,8 @@ def load(env: dict[str, str] | None = None) -> Settings:
             kw[name] = text in ON
     for name in NUMBERS:
         if env.get(name.upper()):
-            kw[name] = _number(name, env[name.upper()], whole=name == "keep_days")
+            kw[name] = _number(name, env[name.upper()], whole=name in ("keep_days", "return_person_from"))
+    kw["admin_email"] = env.get("ADMIN_EMAIL", "").strip().lower()
     kw["id_secret"] = env.get("ID_SECRET") or None
     if env.get("ICE_SERVERS"):
         kw["ice_servers"] = _ice_servers(env["ICE_SERVERS"])
@@ -159,6 +166,10 @@ def load(env: dict[str, str] | None = None) -> Settings:
         good = lambda t: len(t) == 3 and t[0] < t[1] < t[2]
         hours = _times("SLOT_STARTS", env["SLOT_STARTS"], ",", how, good)
         kw["slot_starts"] = dict(zip(("morning", "afternoon", "evening"), hours, strict=True))
+    if env.get("DESK_HOURS"):
+        good = lambda t: len(t) == 2 and t[0] < t[1]
+        how = "08:00-21:00, the earlier time first"
+        kw["desk_hours"] = tuple(_times("DESK_HOURS", env["DESK_HOURS"], "-", how, good))
     if quiet := env.get("QUIET_HOURS", "").strip().lower():
         good = lambda t: len(t) == 2 and t[0] != t[1]
         how = "21:00-08:00, or off"

@@ -92,7 +92,6 @@ OPEN = {
     "who sent it": "P19: questions have no answers of their own yet",
 
     "will they call": "P19",
-    "yes, and a wish": "P20: only a plain yes books",
     "asks for a person": "P21: no promised time from the client yet",
     "change after booking": "the two readers disagree",
 }

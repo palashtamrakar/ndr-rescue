@@ -4,6 +4,7 @@ SLOTS = {"morning": "subah", "afternoon": "dopahar", "evening": "shaam"}
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December")  # fmt: skip
+DAY_PARTS = ("subah", "dopahar", "shaam", "raat")  # until 12, 16, 20 and 24 o'clock
 PARTS = {
     "line1": "ghar ka number aur gali",
     "landmark": "paas ka koi landmark",
@@ -98,6 +99,7 @@ TEXT = {
     "sorry_trouble": "Pareshani ke liye sorry.",
     "busy": "Aapke pichhle message par kaam chal raha hai. Please ek minute baad ise phir bhejiye.",
     "status_waiting": "Aapka parcel abhi deliver nahi hua hai, aur koi nayi delivery book nahi hai.",
+    "status_checking": "Hamari team aapka pichhla message dekh rahi hai.",
     "status_cash": "Delivery par ₹{amount} cash dena hai.",
     "status_cash_plain": "Delivery par cash dena hai.",
     "status_link": "Payment link pehle hi bheja ja chuka hai: {link}",
@@ -106,10 +108,15 @@ TEXT = {
     "recorded_booked": "Aapki delivery book hai: {when}.",
     "recorded_return": "Aapka return note ho chuka hai.",
     "nothing_open": "Is parcel mein abhi kuch theek karne ki zaroorat nahi hai.",
+    "clock": "{part} {hour} baje",
+    "desk_hours": "Hamari team har din {opens} se {closes} tak yahan hoti hai.",
     "holding": "Aapka message hamari team ko mil gaya hai. Woh yahin reply karenge.",
     "desk_human": "Hamari team aapko yahin reply karegi.",
     "desk_change": "Is badlav ke baare mein hamari team yahin reply karegi.",
     "desk_not_allowed": "Yeh kaam hamari team karegi. Woh yahin reply karenge.",
+    "desk_return": "Is parcel ki wapsi hamari team confirm karegi. Woh yahin reply karenge.",
+    "call_noted": "Delivery se pehle call wali baat hum apni team ko bata denge.",
+    "call_told": "Humne apni team ko bata diya hai ki aap delivery se pehle call chahte hain. Call ka promise hum nahi kar sakte.",
     "desk_unclear": "Sorry, hum ab bhi samajh nahi paaye. Hamari team yahin reply karegi.",
     "desk_no_slot": "Dhanyavaad. Koi delivery book nahi hui hai. Hamari team aapko yahin message karegi.",
     "desk_unconfirmed": "Courier system ne aapki request confirm nahi ki hai. Hamari team check karke yahin reply karegi.",

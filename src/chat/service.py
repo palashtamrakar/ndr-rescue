@@ -1,5 +1,6 @@
 """One customer message, step by step: docs/system-design.md, section 8. The step numbers below are its steps."""
 
+import re
 import threading
 import time
 from collections.abc import AsyncIterator
@@ -238,7 +239,7 @@ class ChatService:
             state = conversations.watch_call(conn, cid, now)
             if state == "missed":
                 lang = conversations.get(conn, cid)["language"]
-                text = templates.FILES[lang].TEXT["page_call_missed"]
+                text = templates.handover(lang, "page_call_missed", self.ctx.settings.desk_hours)
                 messages.send(conn, cid, text, now, template_id="call_missed", language=lang)
         return now + calls.WATCH if state == "open" else None
 
@@ -305,6 +306,8 @@ class ChatService:
             text = spoken.with_weekdays(text, today, len(q.options) if q else 0)
         asked = questions.to_asked(q, today, p["op"] if p else None, text)
         reading = self.ctx.reader.read(text, asked, conv["language"])
+        if words.wants_call_first(row["body"]) and not (reading["stop_hint"] or reading["status"] in ("stop", "pause")):
+            reading = self._read_rest(words.without_call_first(text), asked, conv["language"], reading)
         if len(text) > limits.READ_MAX:
             reading = self._read_long(text, conv["language"], reading)
         if reading["status"] == "pause" and words.is_thanks(
@@ -324,15 +327,23 @@ class ChatService:
                 conversations.update(conn, conv["id"], language=language)
         return reading
 
+    def _read_rest(self, text: str, asked: dict | None, language: str, whole: Reading) -> Reading:
+        """ "Tomorrow evening, and call me before coming": the wish is known, so only the rest is read."""
+        if re.search(r"[^\W_]", text):
+            return self.ctx.reader.read(text, asked, language)
+        return {**whole, "status": "ok", "acts": [], "choice": None, "day": None, "slot": None, "address": None,
+                "why": "call_first"}  # fmt: skip
+
     def _read_long(self, text: str, language: str, whole: Reading) -> Reading:
-        """More than the reader understands. It is read in parts, only to find a STOP. Without one a person reads it,
-        and the customer hears that."""
+        """More than the reader understands. It is read in parts, only to find a STOP. A clear one counts anywhere, and a
+        mere hint at the start or the end, where people say what they want. Without one a person reads it, and the
+        customer hears that."""
         parts = limits.parts(text)
         found = [self.ctx.reader.read(part, None, language) for part in parts]
         for r in found:
             if r["status"] == "stop":
                 return {**r, "status": "pause", "acts": [], "stop_hint": True, "why": "too_long"}
-        if any(r["stop_hint"] or r["status"] == "pause" for r in found):
+        if any(r["stop_hint"] or r["status"] == "pause" for r in (found[0], found[-1])):
             return whole
         return {**whole, "status": "unsure", "acts": [], "stop_hint": False, "why": "too_long"}
 
@@ -395,6 +406,7 @@ class ChatService:
                     house.unit(row["body"]), serious.kind(row["body"]),
                     serious.is_it_real(row["body"]) or reading["why"] == "who_are_you",
                     bot=serious.is_it_a_bot(row["body"]), stale=self._stale(row), wants_link=words.wants_link(row["body"]), why=words.asks_why(row["body"]),
+                    call_first=words.wants_call_first(row["body"]),
                 )  # fmt: skip
                 self._look_after_the_slot(conv, deadline)
                 mine.result = self._run(cid, heard, deadline, answers=row["id"])
@@ -437,6 +449,8 @@ class ChatService:
                 kind = serious.kind(heard[0]["body"])
                 if kind or "ask_human" in heard[1]["acts"]:
                     conversations.remember_person(conn, conv, "serious" if kind else "asked_human", kind)
+                elif words.wants_call_first(heard[0]["body"]):
+                    conversations.update(conn, conversation_id, draft=conv["draft"] | {"call_first": True})
         d = Decision(conv["phase"], (engine.S("still_writing" if conv["phase"] == "WRITING" else key),))
         sent = self._send_only(conversation_id, conv["owner_epoch"], d)
         return TurnResult([sent] if sent else [], conv["phase"])
@@ -494,7 +508,7 @@ class ChatService:
                 return TurnResult([], conv["phase"])  # a person or a STOP came first
             epoch = conv["owner_epoch"] if epoch is None else epoch
             if draft is not None:  # somebody may have asked for a person since this turn began
-                kept = {k: x for k, x in conv["draft"].items() if k == "wants_person"}
+                kept = {k: x for k, x in conv["draft"].items() if k in ("wants_person", "call_first")}
                 view = replace(view, draft=draft | kept)
             d = engine.decide(view, event)
             if isinstance(d.action, CheckPincode):
@@ -643,13 +657,17 @@ class ChatService:
         ship, s = conv["shipment"] or {}, self.ctx.settings
         mode = ship.get("payment_mode") or ndr["payment_mode"] or "COD"
         settled = conv["phase"] in ("BOOKED", "RETURNING") or bool(conv["outcome"])
+        # The desk only has to pass on a wish for a call. For the customer nothing changed, so the bot still answers
+        booked = conv["desk_reason"] == "call_first" and conv["outcome"] == "booked"
+        worth = max(ndr["cod_amount"] or 0, ship.get("cod_amount") or 0)  # all we ever know about the price
         stuck = conn.execute(
             """SELECT 1 FROM tms_write WHERE tenant_ref = %s AND awb = %s AND op <> 'opt_out'
                  AND state = 'needs_human' LIMIT 1""",
             (conv["tenant_ref"], conv["awb"]),
         ).fetchone()
         return View(
-            phase=conv["phase"], now=self.ctx.clock.now(), starts=s.slot_starts, desk_reason=conv["desk_reason"],
+            phase="BOOKED" if booked else conv["phase"], now=self.ctx.clock.now(), starts=s.slot_starts,
+            desk_reason=None if booked else conv["desk_reason"], costly=0 < s.return_person_from <= worth,
             question=Question.from_json(conv["open_question"]), draft=conv["draft"],
             proposal=p if p and p["status"] == "read_back" else None, unsure_count=conv["unsure_count"],
             reason_code=ndr["reason_code"] or "", allowed=self.ctx.brands.get(ndr["brand"]).allowed_actions,
@@ -684,6 +702,7 @@ class ChatService:
             brand=ndr["brand"] or "", item=(ndr["item_name"] or "") if brand.show_item else "",
             last4=conv["awb"][-4:], amount=ship.get("cod_amount", ndr["cod_amount"]) or 0,
             cod=(ship.get("payment_mode") or ndr["payment_mode"] or "COD") == "COD", tone=brand.tone,
+            hours=self.ctx.settings.desk_hours,
         )  # fmt: skip
 
     def _languages(self, conv: dict, ndr: dict) -> tuple[str, ...]:

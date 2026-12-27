@@ -13,8 +13,8 @@
     <h1 class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2 2h10.5a10 10 0 0 1 0 20H2zM6 10.4v3.2h6v3.1l5.4-4.7L12 7.3v3.1z"/></svg>NDR desk</h1>
     <p class="error" role="alert"><!--error--></p>
     <form method="post" action="/ops/login">
-      <label>Your name
-        <input name="name" autocomplete="username" required maxlength="40" autofocus>
+      <label>Your work email
+        <input name="email" type="email" autocomplete="username" required maxlength="100" placeholder="name@dellivery.com" autofocus>
       </label>
       <label>Password
         <input name="password" type="password" autocomplete="current-password" required>
@@ -22,6 +22,7 @@
       <button class="primary">Log in</button>
     </form>
     <p class="hint">Use the desk password. Managers use the manager password to open the override report.</p>
+    <p class="hint"><strong>This is a demo login.</strong> Nobody checks that the address is yours. Use invented customers only.</p>
   </main>
 </body>
 </html>

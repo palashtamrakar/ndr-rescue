@@ -17,7 +17,7 @@ REQUESTS = ("request_slot", "fix_address", "pay_online", "refuse_delivery")
 BOT_MAY_RESUME = ("no_reply", "unclear", "fixed_no_slot")  # desk reasons where the bot still answers
 # Here it still takes a clear new request, and is silent otherwise. Who asked for a person keeps their place in the
 # desk's queue meanwhile. Never add "write_unknown": a second action could book the parcel twice.
-STILL_HELPS = ("write_rejected", "action_not_allowed", "asked_human")
+STILL_HELPS = ("write_rejected", "action_not_allowed", "costly_return", "asked_human")
 # Going in circles: how often the same answer may come, and how many messages may pass without a recorded change,
 # before a person takes over.
 SAME_ANSWER, MESSAGES = 3, 8
@@ -46,12 +46,13 @@ class View:
     desk_reason: str | None = None
     question: Question | None = None
     proposal: dict | None = None  # id, op, payload, readback_seq, while it waits for a yes
-    # address, date, slot, also, fixed, return_shown, closed, offer, loop, wants_person
+    # address, date, slot, also, fixed, return_shown, closed, offer, loop, wants_person, call_first
     draft: dict = field(default_factory=dict)
     unsure_count: int = 0
     reason_code: str = ""
     allowed: tuple[str, ...] = tuple(ACT_TO_OP.values())
     cod: bool = True  # cash is still due at the door
+    costly: bool = False  # worth so much that a person confirms its return
     link: str | None = None  # the payment link, if one was sent
     link_sent: bool = False
     recorded: dict | None = None  # what the TMS has now: {"op": "reattempt", "date", "slot"} or {"op": "rto"}
@@ -79,6 +80,7 @@ class Heard:
     stale: bool = False  # an older question was on the screen when this was sent
     wants_link: bool = False  # asks for the payment link
     why: bool = False  # asks why the parcel did not come
+    call_first: bool = False  # "call me before coming". The reading is of the rest of the message
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,11 +207,31 @@ def _checked(v: View, e: Heard) -> Decision:
     if len(acts) > 1:
         acts = [a for a in acts if a not in ("confirm", "deny", "off_topic")]
     if not r["stop_hint"]:
-        return _reported(v, e) if e.report else _heard(v, e, acts)
+        if e.report:
+            return _reported(v, e)
+        return _call_first(v, e, acts) if e.call_first else _heard(v, e, acts)
     # A hint of stop: one reply that needs no answer, then silence until a person has looked.
     last = _heard(v, e, acts[:1]) if acts[:1] == ["abuse"] else _d(v, "NEEDS_DESK", S("desk_human"))
     more = {"also": "serious", "about": e.report} if e.report else {}
     return replace(last, phase="NEEDS_DESK", question=None, desk="stop_check", stop_check=True, **more)
+
+
+def _call_first(v: View, e: Heard, acts: list[str]) -> Decision:
+    """ "Call me before coming". The courier has no field for it, so the parcel is booked and then the desk gets the wish.
+    It never stops the chat, and the bot promises no call."""
+    known = v.draft.get("call_first")
+    if v.phase == "BOOKED" and not slot_over(v):
+        d = _settled(v, e, acts)
+        if d.desk:
+            return replace(d, also="call_first")
+        return _d(v, "NEEDS_DESK", *_recorded(v), S("call_told"), desk="call_first", taken="handed_over")
+    if v.phase not in ("RETURNING", "BOOKED") and not v.draft.get("closed"):
+        v = replace(v, draft=v.draft | {"call_first": True})
+    open_ = v.phase in WAITING or v.phase == "NEW" or v.phase == "NEEDS_DESK" and v.desk_reason in BOT_MAY_RESUME
+    if open_ and not acts and not v.stuck and not v.draft.get("unchecked"):
+        return _repeat(v, S("call_noted"))
+    d = _heard(v, e, acts)
+    return d if known or not open_ or not d.question or d.desk else replace(d, say=(S("call_noted"), *d.say))
 
 
 def _reported(v: View, e: Heard) -> Decision:
@@ -235,9 +257,10 @@ def _then_a_person(v: View, d: Decision) -> Decision:
         return d
     if v.desk_reason == "asked_human" and d.question and not d.desk:  # the case is open, and the bot still helps
         return replace(d, draft=d.draft | {"wants_person": wish})
-    results = tuple(s for s in d.say if s.key.startswith(("done_", "tip_", "not_booked", "desk_", "recorded_")))
+    results = tuple(s for s in d.say if s.key.startswith(("done_", "tip_", "not_booked", "desk_", "recorded_", "call_")))
+    told = d.desk and d.desk != "call_first"  # that somebody will answer
     return Decision(
-        "NEEDS_DESK", results if d.desk else (*results, S("desk_human")), draft=_without(d.draft, "wants_person"),
+        "NEEDS_DESK", results if told else (*results, S("desk_human")), draft=_without(d.draft, "wants_person"),
         desk=d.desk or wish["reason"], also=wish["reason"] if d.desk else None, about=wish["about"],
         taken="handed_over",
     )  # fmt: skip
@@ -599,6 +622,8 @@ def _pay(v: View, e: Heard, acts: list[str]) -> Decision:
 
 
 def _refuse(v: View, e: Heard, acts: list[str]) -> Decision:
+    if v.costly:  # nothing brings a parcel back later
+        return _d(v, "NEEDS_DESK", S("desk_return"), desk="costly_return", taken="handed_over")
     reason = "not_ordered" if e.not_ordered or v.draft.get("not_ordered") else "customer_refused"
     return _propose(v, "rto", {"reason": reason})
 
@@ -801,6 +826,8 @@ def result_words(op: str, body: dict, link: str | None, cod: bool, booked: bool)
 
 def _done(v: View, e: Written) -> Decision:
     said = result_words(e.op, e.payload, e.result.payment_link, v.cod, booked=False)
+    if e.op == "reattempt" and v.draft.get("call_first"):
+        return Decision("NEEDS_DESK", (*said, S("call_told")), desk="call_first", taken="handed_over")
     if e.op == "reattempt":
         return replace(_d(v, "BOOKED", *said, S("closing")), draft={})
     if e.op == "rto":

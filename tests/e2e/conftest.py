@@ -34,11 +34,12 @@ def world(real_ctx, clock, monkeypatch):
 class Customer:
     """Plays one customer and remembers the bot's last answer in `heard`."""
 
-    def __init__(self, ctx, tms, web, awb, reason="CUSTOMER_NOT_REACHABLE", lang="en", cod=True, known=True):
+    def __init__(self, ctx, tms, web, awb, reason="CUSTOMER_NOT_REACHABLE", lang="en", cod=True, known=True,
+                 amount=649):  # fmt: skip
         self.ctx, self.tms, self.web, self.awb = ctx, tms, web, awb
         tms.add(
             awb, brand="boAt", reason_code=reason, payment_mode="COD" if cod else "PREPAID",
-            cod_amount=649 if cod else 0,
+            cod_amount=amount if cod else 0,
             customer={"name": "Test Person", "phone": "0000000001", "preferred_language": lang},
         )  # fmt: skip
         r = web.post("/api/eval/conversations", json={"awb": awb, "tms_api_key": KEY})

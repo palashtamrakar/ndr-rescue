@@ -49,7 +49,7 @@ The acts: `confirm`, `deny`, `request_slot`, `fix_address`, `pay_online`, `refus
 | `ok` | Understood | Goes on. Any change is read back first |
 | `unsure` | Not understood | Asks again. The second time in a row, the desk takes over |
 | `stop` | A clear STOP | Opts the customer out at once |
-| `pause` | Maybe a STOP, or over 500 characters | Says nothing until a person has looked |
+| `pause` | Maybe a STOP, or over 500 characters. The chat part then reads a long message piece by piece, and pauses only for a clear STOP in it or a hint at its start or end | Says nothing until a person has looked |
 
 ## Examples
 
@@ -69,6 +69,8 @@ The acts: `confirm`, `deny`, `request_slot`, `fix_address`, `pay_online`, `refus
 ## How it decides
 
 Before anything else, `harmless.py` puts plain words in the place of phrases that only look like a STOP, such as "bus stop" or "my phone was off". It also undoes letters that only look like ours. A real STOP in the same message is still found.
+
+Then comes a small list, `silence.py`. "I did not say stop" is no STOP. "Podhum", "leave me", and "do not message me" in Bengali, Telugu, Kannada, Malayalam, Gujarati and Urdu script give `pause`. **No native speaker has checked those words.**
 
 1. **A plain answer to the bot's question** wins, if the rules see no STOP in it.
 2. **Both see a STOP:** `stop`. **Only one does, or the classifier sees a small chance of it:** `pause`. If both agree on abuse or on asking for a person, it is `ok` with `stop_hint`.
@@ -113,6 +115,12 @@ The first red level is the point where a rescue costs more than INR 10, at INR 0
 | All others | 10% |
 
 Anything an operator marked "Bot got this wrong" comes first. These were picked because they looked wrong, so they are not part of the numbers above. The page shows what the bot understood only after the person has answered.
+
+**Checked messages as tests.** `tools/export_checked.py` saves the messages that a person has checked to `private/checked_messages.jsonl`, with what they mean, so the reader can be tested on them. Git ignores that folder.
+
+- Phone and card numbers are hidden. There is no name, no shipment number and no chat number. But a customer may have typed a name or an address, so **the file is still customer data**.
+- A message leaves the file 90 days after it was written. The app does that once a day on the computer it runs on. Anywhere else, run the tool with `--forget`.
+- **Ask the client before the first export of real messages.** It has only been run on invented ones.
 
 ## How it is tested
 

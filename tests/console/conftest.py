@@ -17,7 +17,7 @@ class Desk:
         self.name = name
         self.web = TestClient(app, base_url=base_url, follow_redirects=False)
         if name:
-            response = self.web.post("/ops/login", data={"name": name, "password": password})
+            response = self.web.post("/ops/login", data={"email": f"{name}@dellivery.com", "password": password})
             assert response.status_code == 303, response.text
 
     def get(self, path: str, **params):

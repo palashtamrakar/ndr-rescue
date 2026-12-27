@@ -1,13 +1,15 @@
 """Deletes chats older than KEEP_DAYS, once a day, and the testers' keys that no chat uses any more.
 
-Kept, whatever their age: the override report and the whole of any chat in it, opt-outs (so a STOP is never
-forgotten), chats with a write that is not settled, and chats that still wait for a person or that a person has.
+Kept, whatever their age: the override report, the opt-outs taken back, and the whole of any chat in them, opt-outs
+(so a STOP is never forgotten), chats with a write that is not settled, and chats that still wait for a person or that
+a person has.
 """
 
 import logging
 from datetime import datetime, timedelta
 from uuid import uuid4
 
+from console import checked
 from core import notes
 from core.context import Context
 from core.secrets import forget_keys
@@ -19,6 +21,7 @@ OLD_CHATS = """SELECT c.id FROM conversation c WHERE c.created_at < %(cutoff)s
   AND (c.owner = 'bot' OR c.suppressed)
   AND NOT EXISTS (SELECT 1 FROM handoff h WHERE h.conversation_id = c.id AND h.closed_at IS NULL)
   AND NOT EXISTS (SELECT 1 FROM stop_override o WHERE o.conversation_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM stop_undo u WHERE u.conversation_id = c.id)
   AND NOT EXISTS (SELECT 1 FROM tms_write w WHERE w.conversation_id = c.id
                   AND w.state IN ('prepared', 'sending', 'unknown', 'needs_human'))
   FOR UPDATE SKIP LOCKED"""
@@ -39,6 +42,10 @@ def purge(ctx: Context) -> datetime:
     """Returns when to run again."""
     now = ctx.clock.now()
     again = now + timedelta(days=1)
+    try:
+        checked.forget(now)
+    except (OSError, ValueError, KeyError):  # a broken file must not stop the clean-up of the chats
+        log.exception("the file with checked messages could not be cleaned")
     if ctx.settings.keep_days < 1:  # a wrong setting must not empty the database
         return again
     cutoff = now - timedelta(days=ctx.settings.keep_days)
@@ -54,6 +61,7 @@ def purge(ctx: Context) -> datetime:
             for table in (
                 "message_reading",
                 "voice_call",
+                "desk_note",
                 "tms_write",
                 "proposal",
                 "message",

@@ -22,7 +22,7 @@ from pathlib import Path
 
 from core.types import LANGS, Asked, Reading
 
-from . import classifier, details, everyday, harmless, validate
+from . import classifier, details, everyday, harmless, silence, validate
 from .language import Language
 from .rules import base
 from .rules import checks as rules
@@ -437,15 +437,17 @@ class Reader:
     # ---- the reader
     def _answer(self, text: str, asked: dict, language: str) -> Reading:
         kind = asked.get("kind")
-        calm = harmless.calm(text)
+        calm = harmless.calm(silence.without_denial(text)) if silence.DENIAL.search(text) else harmless.calm(text)
         clean = _swap(calm)
         m = base.Msg(clean)
         p = rules.predict(clean)
         c = self.classify(clean)
-        out = None
+        out, threat = None, False
         if harmless.asks_who(text):
             out = _ok("off_topic", "who_are_you")
-        elif not harmless.threat(text):
+        elif silence.denies(text):  # "I did not say stop"
+            out = _ok("off_topic", "not_a_stop")
+        elif not (threat := harmless.threat(text) or silence.wanted(text)):
             if _whole_address(text):
                 out = _ok("fix_address", "whole_address")
             elif kind:
@@ -454,7 +456,7 @@ class Reader:
                 out = _ok("request_slot", "another_time", day="UNCLEAR")
         if out is None:
             out = self._open(clean, m, p, c)
-            if out["status"] not in ("stop", "pause") and harmless.threat(text):
+            if out["status"] not in ("stop", "pause") and threat:
                 out = dict(status="pause", acts=[], why="stop_hint")
             # Asked something, and a short reply of known words with no stop word in it:
             # ask again instead of pausing.
@@ -462,6 +464,7 @@ class Reader:
                 out = _unsure("harmless_words")  # what looked like a STOP was "bus stop" or "my phone was off"
             if (
                 kind
+                and not threat
                 and out["status"] == "pause"
                 and p["act"] != "opt_out"
                 and (c[0] != "opt_out" or THINKING.search(text))
@@ -495,7 +498,7 @@ class Reader:
         returning = pending == "refuse_delivery"
         if out["acts"] == ["confirm"] and returning and not _yes_to_return(m, text):
             out = _unsure("keep_or_return")
-        if "opt_out" not in (p["act"], c[0]) and out["why"] != "who_are_you" and out["status"] != "pause":
+        if "opt_out" not in (p["act"], c[0]) and out["why"] not in ("who_are_you", "not_a_stop") and out["status"] != "pause":
             out = everyday.second_look(clean, m, out, asked, _wants(m)) or out
         # One known word in it, such as "ok", says little. An address is read back, so that may stay.
         if out["status"] in ("ok", "unsure") and "fix_address" not in out["acts"] and _unreadable(text):

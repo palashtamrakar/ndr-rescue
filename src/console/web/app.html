@@ -19,6 +19,7 @@
       <button type="button" data-view="numbers">Numbers</button>
       <button type="button" data-view="check">Check readings</button>
       <button type="button" data-view="overrides" class="manager-only" hidden>Override report <span id="unseen" class="count-badge" hidden></span></button>
+      <button type="button" data-view="people" id="nav-people" hidden>People</button>
     </nav>
     <span id="offline" class="chip red" hidden>Not connected. Retrying…</span>
     <span id="who" class="who"></span>
@@ -79,7 +80,17 @@
         <button type="button" role="tab" data-tab="book" aria-selected="false">Book</button>
         <button type="button" role="tab" data-tab="timeline" aria-selected="false">Timeline</button>
       </div>
-      <div id="tab-card" class="tab"></div>
+      <div id="tab-card" class="tab">
+        <div id="card"></div>
+        <section class="block notes" aria-label="Notes">
+          <h3>Notes for colleagues</h3>
+          <ol id="notes"></ol>
+          <form id="note-form">
+            <textarea name="text" rows="2" maxlength="1000" required aria-label="A note for colleagues" placeholder="Only the desk sees this"></textarea>
+            <button>Save the note</button>
+          </form>
+        </section>
+      </div>
       <div id="tab-book" class="tab" hidden>
         <p id="book-locked" class="note"></p>
         <button type="button" id="recheck" hidden>Check with the courier</button>
@@ -133,6 +144,7 @@
   <main id="view-numbers" class="page" hidden></main>
   <main id="view-check" class="page" hidden></main>
   <main id="view-overrides" class="page" hidden></main>
+  <main id="view-people" class="page" hidden></main>
 
   <div id="popup" class="popup" role="alertdialog" aria-labelledby="popup-title" aria-describedby="popup-text" tabindex="-1" hidden>
     <div class="popup-head">
