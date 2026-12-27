@@ -13,7 +13,8 @@ files is named in [classifier/MODEL_CARD.md](classifier/MODEL_CARD.md).
 | 922 HINT3 gaming-chat messages, used only for a test | `tests/nlu/hint3_offtopic/` | ODbL 1.0, contents DbCL 1.0 |
 
 **Our rows and tests** were written for this project, the rows and replies by an AI model. No Hindi or Tamil
-speaker has checked them. None is a real customer's message.
+speaker has checked them. None is a real customer's message. 44 of the 4,028 rows are the same as one of the organisers'
+sample messages, if capitals and punctuation are ignored. We do not offer those rows under our licence.
 
 **HINT3**, by Haptik: <https://github.com/hellohaptik/HINT3>. We selected 611 rows from its training files,
 gave them our own types and hid links, emails, handles and long numbers. The test messages come from its

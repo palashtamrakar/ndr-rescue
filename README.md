@@ -4,7 +4,44 @@
 
 It was built for the Dellivery pilot in the India AI Open hackathon. *NDR* means a failed delivery attempt.
 
-> **Status:** works, and tested on one Mac. Not deployed yet, so there is no live link. Some faults must be fixed before it goes online: see [Known limits](#known-limits).
+**Live: <https://independent-dream-production-7a2521d7.up.railway.app>**
+
+## Try it in two minutes
+
+No password is needed. The parcels come from the courier's sandbox, and the changes you book are saved there.
+
+1. Open the live link and press **Skip login (hackathon reviewers)**.
+2. Choose **Customer**. You are now a customer whose delivery failed. Pick a time, then say `yes`. Or write in your own words, in English, Hindi, Hinglish, Tamil or Tanglish.
+3. For the desk's side, write `I want to talk to a person`.
+4. Click **Customer** in the top right corner, and choose **Ops worker**. Your chat is waiting there, marked "Test". Take it over and answer.
+5. **Manager** also sees the report on STOP overrides.
+
+The bot sends no *first* message from 21:00 to 08:00 India time, so many chats are empty at night. The customer in step 2 works at any hour.
+
+## Test logins
+
+| Who | On the live link | On your own computer |
+|---|---|---|
+| Ops worker | **Skip login**, then Ops worker | Any address ending in `@dellivery.com`, with your `OPS_PASSWORD` |
+| Manager | **Skip login**, then Manager | The same, with your `MANAGER_PASSWORD` |
+| Customer | **Skip login**, then Customer | Open a chat on the desk, and press **Open the customer page** |
+
+**Skip login** is there only when `REVIEWER_LOGIN=true`. It is off by default.
+
+## What works, and what does not
+
+| Feature | Status |
+|---|---|
+| New time, new address, online payment, return | Works, and is saved in the courier system after a yes |
+| STOP | Works. One confirmation, then silence |
+| English, Hindi, Hinglish, Tamil, Tanglish | Works. No native speaker has checked the texts |
+| One reminder, then the desk | Works |
+| Desk: every chat, takeover, timeline, notes, numbers | Works |
+| The organisers' [test routes](docs/test-routes.md) | Work, with the exact names from the brief |
+| Audio calls from the chat page | Partly. Tested between two browsers on one Mac only |
+| WhatsApp | **Not built.** Customers do not get the link by themselves |
+| Real sign-on for the desk | **Not built.** Shared passwords |
+| Showing that a parcel was really delivered | **Not possible yet.** The courier system has not shown us that status |
 
 ## Results
 
@@ -17,7 +54,7 @@ It was built for the Dellivery pilot in the India AI Open hackathon. *NDR* means
 | Automatic tests | All pass, except 9 of those short chats, which are marked as known failures |
 | A real call between two Chrome windows | Sound measured both ways |
 
-**Accuracy with real customers is unknown.** The rules were built from the sample chats, and no real reply has been tested. Exact counts and dates are in [docs/eval-results.md](docs/eval-results.md).
+**Accuracy with real customers is unknown.** The rules were built from the sample chats, and 44 of the 4,028 training rows are the same as a sample message. So 300 of 300 shows that everything works together, not how well the bot understands new wording. No real reply has been tested. Counts and dates are in [docs/eval-results.md](docs/eval-results.md).
 
 ## How it works
 
@@ -33,7 +70,26 @@ It was built for the Dellivery pilot in the India AI Open hackathon. *NDR* means
 - **No AI company sees customer text.** The reader is a set of rules and a small model that run inside the app.
 - **The bot cannot promise money.** Every message is a fixed template.
 
-It handles English, Hindi, Hinglish, Tamil and Tanglish.
+It handles English, Hindi, Hinglish, Tamil and Tanglish. The diagram, the data model and the trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## AI usage log
+
+**The code, tests and documents were written with Claude, Anthropic's AI coding tool.** Every commit names the model that helped.
+
+| Work | AI? | How it was checked |
+|---|---|---|
+| Code, tests and documents | Yes, Claude | Automatic tests, a fake courier system that fails on purpose, and five whole chats on the real sandbox |
+| Reviews and stress tests | Yes, in separate sessions that tried to break the app | Each fault had to be shown, not guessed |
+| The 4,028 training rows and 602 test replies | Yes, written by an AI model | No Hindi or Tamil speaker has checked them |
+| Reading a customer's message in the app | **No language model.** Rules and a small model of our own | Scores are in [RESULTS.md](classifier/RESULTS.md) |
+| Deciding, booking and STOP | **No AI.** Plain code | Tests |
+| What the bot says | **Nothing is written live.** Fixed texts | Tests for all five languages |
+
+| What went wrong | What we did |
+|---|---|
+| A stress test on 26 December ran 470 tests, and 155 failed | Fixed the causes. For example, a STOP that was saved just before a crash is now always finished |
+| Unclear words could count as a yes to a return | A return now needs a clearer yes |
+| Only 4 of 36 short, normal chats went well | 27 do now. The other 9 are marked in `tests/e2e/test_short_chats.py` |
 
 ## Run it on a Mac
 
@@ -133,7 +189,8 @@ It makes its own database and removes it afterwards. The reader's tests take abo
 | To learn | Read |
 |---|---|
 | The problem, scope, risks and open questions | [Discovery note](docs/discovery.md) |
-| How it works today | [System design](docs/system-design.md) |
+| The diagram, data model and trade-offs | [Architecture](ARCHITECTURE.md) |
+| How it works today, in full | [System design](docs/system-design.md) |
 | Why it is built this way | [Decisions](docs/decisions.md) |
 | What the reader takes and returns | [Reader](docs/reader.md) |
 | How good it is | [Test results](docs/eval-results.md), the [model card](classifier/MODEL_CARD.md) and the [classifier's scores](classifier/RESULTS.md) |
@@ -146,9 +203,11 @@ It makes its own database and removes it afterwards. The reader's tests take abo
 
 ## Known limits
 
-### Fix before it goes online
+### Fix before real customers use it
 
 Each of these was checked in the code on 27 December 2026 and is still open.
+
+- **Anybody can enter the live desk**, because `REVIEWER_LOGIN` is on for the contest. Switch it off afterwards.
 
 - **Some harmless messages may still look like a STOP.** "Don't call me, I am in a meeting" gets no reply until a person looks. The common ones, such as "why am I getting this message", are fixed.
 - **Nobody is told outside the console when something breaks.** The console shows failed work at the top of every page, but nothing is sent by email or phone.

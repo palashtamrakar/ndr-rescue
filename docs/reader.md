@@ -132,7 +132,7 @@ Anything an operator marked "Bot got this wrong" comes first. These were picked 
 
 | Never in git | Why |
 |---|---|
-| The client's pack, and anything copied from it | Customer data |
+| The client's pack, and anything copied from it. One exception is known: 44 of our training rows are the same as a short sample message ([details](../THIRD_PARTY_DATA.md)) | Customer data |
 | Messages from a pilot, masked or not | Customer data |
 | Swiggy, CoMuMDR and Customer_support text, and the old model trained on it (`classifier.json.gz`) | Restricted text. It is not ours to publish |
 | Rows fetched for training (`classifier/data/fetched/`) | Other people wrote them and keep their rights. `classifier/fetch_open.py` gets them again |

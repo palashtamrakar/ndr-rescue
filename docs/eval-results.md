@@ -98,7 +98,7 @@ More numbers are in [classifier/RESULTS.md](../classifier/RESULTS.md).
 - **Real customers.**
 - **The wording**, by a native speaker, in any of the five languages.
 - **Calls between two networks, on a phone, or in a browser other than Chrome.**
-- **The deployed app.** Everything ran on one Mac.
+- **The deployed app under load.** On 27 December we opened the live copy on Railway as customer, manager and ops worker. We did not book on it. All numbers above are from one Mac.
 - **Many operators at once.**
 - **A misspelt word inside an address.** It is saved as typed. The customer sees it in the read-back.
 

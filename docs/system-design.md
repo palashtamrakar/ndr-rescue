@@ -531,6 +531,8 @@ The customer's page is always light, like the console. Its text is larger, and e
 
 ## 16. Deployment
 
+The contest copy runs on Railway: see the [runbook](runbook.md#deploy). The plan for a pilot is Render:
+
 One Render web service in Singapore, always on, plus one Render Postgres: about $13 a month ($7 and $6, [Render pricing](https://render.com/pricing), to check again before paying). One process, three job threads, Python 3.14, which is [Render's default](https://render.com/docs/python-version). Free plans sleep, which would stop reminders and polling.
 
 `render.yaml` runs `uvicorn core.app:create_app --factory --app-dir src --workers 1` with `--no-proxy-headers` (the app reads the caller's address itself, so nobody can fake it) and checks `/healthz`. A weak or repeated password, or a setting that makes no sense, stops the start with one clear line. After a restart, any write left as `sending` goes to `recover_write`. To undo a release, redeploy the last good commit; tables only ever gain columns.

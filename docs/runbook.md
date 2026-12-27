@@ -1,6 +1,6 @@
 # Runbook
 
-For whoever keeps the app running. Commands assume you are in this folder on a Mac. The app is not deployed yet.
+For whoever keeps the app running. Commands assume you are in this folder on a Mac. The contest copy runs on Railway, in Singapore, with Postgres 18. **A push to `main` deploys it again.**
 
 ## Is it healthy?
 
@@ -27,6 +27,8 @@ LC_ALL=en_US.UTF-8 /opt/homebrew/opt/postgresql@17/bin/pg_ctl -D /opt/homebrew/v
 Ctrl+C stops it. Stopping is safe at any moment: unfinished changes and reminders are in the database, and the app picks them up at the next start.
 
 ## Deploy
+
+On Railway, the start command, the health check `/healthz` and the settings are in the service's own pages, not in a file. The trial ends about 26 January 2027, and then needs a paid plan.
 
 `render.yaml` describes one web service and one database on Render. Neither may be on a free plan, because free plans sleep and reminders would stop.
 
