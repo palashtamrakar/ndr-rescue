@@ -66,10 +66,6 @@ def _word(lang: str, name: str, value: Any) -> Any:
     f = FILES[lang]
     if name == "when":
         return when(lang, *value)
-    if name == "slots":
-        return _join(f.TEXT["or"], [f.SLOTS[s] for s in value])
-    if name == "days":
-        return _join(f.TEXT["or"], [day(lang, d) for d in value])
     if name == "missing":
         return _join(f.TEXT["and"], [f.PARTS[p] for p in value])
     if name == "slot":
@@ -91,11 +87,15 @@ def when(lang: str, d: date, slot: str) -> str:
 
 
 def _numbered(q: Question) -> bool:
-    return bool(q.options) and q.kind in ("choice", "confirm")
+    return bool(q.options)
 
 
 def _label(lang: str, o: QuestionOption, q: Question) -> str:
-    if o.date and o.slot:
+    if q.kind == "slot":
+        return FILES[lang].SLOTS[o.slot].capitalize()
+    if o.date and (q.kind == "day" or not o.slot):
+        return day(lang, o.date)
+    if o.date:
         return when(lang, o.date, o.slot)
     if o.act in OPTIONS:
         return FILES[lang].TEXT[OPTIONS[o.act]]
@@ -105,7 +105,7 @@ def _label(lang: str, o: QuestionOption, q: Question) -> str:
 
 def _buttons(langs: tuple[str, ...], q: Question | None) -> list[dict] | None:
     """A tap sends `send`, which is the same text a customer could type."""
-    if q is None or q.kind == "address":
+    if q is None:
         return None
     both = lambda say: " / ".join(dict.fromkeys(say(lang) for lang in langs))
     first = FILES[langs[0]]
@@ -113,12 +113,10 @@ def _buttons(langs: tuple[str, ...], q: Question | None) -> list[dict] | None:
         return [
             {"label": both(partial(_label, o=o, q=q)), "send": str(n)} for n, o in enumerate(q.options, 1)
         ]
-    if q.kind == "confirm":
-        t = first.TEXT
-        return [{"label": t["opt_yes"], "send": t["send_yes"]}, {"label": t["opt_no"], "send": t["send_no"]}]
-    if q.kind == "slot":
-        return [{"label": first.SLOTS[o.slot], "send": first.SLOTS[o.slot]} for o in q.options]
-    return [{"label": day(langs[0], o.date), "send": first.DAYS[o.date.weekday()]} for o in q.options]
+    if q.kind != "confirm":
+        return None
+    t = first.TEXT
+    return [{"label": t["opt_yes"], "send": t["send_yes"]}, {"label": t["opt_no"], "send": t["send_no"]}]
 
 
 def option_number(text: str, q: Question | None) -> int | None:

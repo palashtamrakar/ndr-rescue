@@ -210,7 +210,7 @@ class Console(Protocol):
 ## 8. One customer message, step by step
 
 1. Save the message with the next number. If already opted out, stop here and send nothing.
-2. Rebuild `asked`, call the reader, and save one `message_reading` row. Two small word lists in `chat/words.py` correct it: a plain thank-you is never a possible STOP, and a short first reply such as "kal shaam" sets the language to Hinglish.
+2. Rebuild `asked`, call the reader, and save one `message_reading` row. Two small word lists in `chat/words.py` correct it: a plain thank-you is never a possible STOP, and a short first reply such as "kal shaam" sets the language to Hinglish. Before the reader, `chat/spoken.py` turns a date of the next days ("25th", "25/12") into its weekday and a number word ("five") into the number, because only the chat knows today's date and the list it showed. The message is saved as typed.
 3. **`stop`:** if the bot owns the chat, opt out at once. If a person owns it, start the 10-second pop-up (section 11). Neither waits for the lease.
 4. **A person owns the chat:** send nothing. On `pause` or `stop_hint`, show a "maybe STOP" banner, with no timer. A test hook gets one holding line the first time, then an empty list.
 5. **`stop_check` is set:** send nothing.
@@ -228,30 +228,30 @@ class Console(Protocol):
 | # | State | Reading | Next state | What happens |
 |---|---|---|---|---|
 | 1 | `WRITING` | anything | same | "Still being confirmed" |
-| 2 | `NEEDS_DESK`, other reasons | anything | same | One holding line, then silence |
+| 2 | `NEEDS_DESK`, other reasons | anything | same | One holding line, then silence. After `write_rejected` or `action_not_allowed`, a clear new request goes on with rows 13 to 18, if nothing is recorded yet. Never after `write_unknown`, because a second action could book twice |
 | 3 | `BOOKED`, `RETURNING` | a different request, or `ask_human` | `NEEDS_DESK` | `change_after_booking` or `asked_human`. Say what is recorded now |
 | 4 | `BOOKED`, `RETURNING` | anything else | same | Repeat the result, or end politely after abuse. No write |
 | 5 | open | `abuse` | `CLOSED_POLITELY` | Polite end with the desk contact. No write |
 | 6 | open | `ask_human` | `NEEDS_DESK` | `asked_human`. Say the team will reply |
 | 7 | open | `ask_concession` | same | "We cannot offer that." Offer a new slot or a return |
-| 8 | open | `off_topic` | same | Steer back. Repeat the open question |
+| 8 | open | `off_topic` | same | Steer back. Repeat the open question. Hello, thanks and a complaint get a line of their own instead (the reader's `why`: `greeting`, `thanks`, `trouble`) |
 | 9 | open | `delivery_question` | same | Answer from the saved shipment. Repeat the open question |
 | 10 | `AWAITING_CONFIRMATION` | a valid yes (below) | `WRITING` | Commit the proposal |
 | 11 | `AWAITING_CONFIRMATION` | `deny` | `COLLECTING` | Void it. Ask what to change |
 | 12 | `SLOT_OFFERED` | `deny` | `NEEDS_DESK` | `fixed_no_slot`. Thank them. Book nothing |
 | 13 | open | `request_slot`, legal | `AWAITING_CONFIRMATION` | New proposal. Read back weekday, date and slot |
-| 14 | open | `request_slot`, part missing or not legal | `COLLECTING` | Ask for that part, or offer two legal slots |
+| 14 | open | `request_slot`, part missing or not legal | `COLLECTING` | Ask for that part with a numbered list, or offer two legal slots. For "any time", read back the first legal slot after today |
 | 15 | open | `fix_address`, complete, pincode served | `AWAITING_CONFIRMATION` | New proposal. Read back the address |
-| 16 | open | `fix_address`, part missing or pincode refused | `COLLECTING` | Ask for that part only. Keep the rest in `draft`. If the TMS did not answer the pincode check, say so, and check the same pincode again on the customer's next message |
+| 16 | open | `fix_address`, part missing or pincode refused | `COLLECTING` | Ask for that part only. Keep the rest in `draft`, also when the next message is not clear. For "there is no landmark", say once why we ask; the second time the desk takes over. If the TMS did not answer the pincode check, say so, and check the same pincode again on the customer's next message |
 | 17 | open | `pay_online` | `AWAITING_CONFIRMATION` | New proposal. If a link was already sent, say so instead |
 | 18 | open | `refuse_delivery` | `AWAITING_CONFIRMATION` | Read back the item, the amount and "Shall I return it?" Once only |
-| 19 | open | `confirm` with nothing to confirm, other `deny`, or `unsure` | same | First time: numbered question. Second time in a row: `NEEDS_DESK`, `unclear` |
+| 19 | open | `confirm` with nothing to confirm, other `deny`, or `unsure` | same | First time: the question again. A read-back is repeated with Yes and No only, never with numbers, because "1" could be meant for an older list. Second time in a row: `NEEDS_DESK`, `unclear` |
 
 - **A valid yes** needs all of these: `acts` is exactly `["confirm"]`, the open question is a read-back, its proposal is still current, and this message came after it.
 - **Several requests at once:** take the first in `acts`. Keep the slot in `draft` and read it back next.
 - **The brand does not allow the action:** `NEEDS_DESK`, `action_not_allowed`.
 - **`stop_hint` with `ok`:** send this one reply, then set `stop_check` and hand to the desk. 15 of the 20 abusive sample chats do this with today's reader.
-- **`maybe`** adds choices to the next numbered question. It is never acted on.
+- **`maybe`** adds choices to the next numbered question, but not to a read-back. It is never acted on.
 - **`READER_MODE=ask_only`:** only a picked number is acted on. STOP and pause still work.
 - **`AI_FALLBACK`:** off. If switched on later, it runs just before row 19.
 

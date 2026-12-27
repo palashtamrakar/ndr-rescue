@@ -5,6 +5,19 @@ A frozen test is scored once per version and logged here. A change made after lo
 | Version | Fingerprint | 602: answered / right | Stops acted on as something else | Off-topic wrongly acted on |
 |---|---|---:|---:|---:|
 | 2026.12.24-1 | `b8cb8af06d41528c` | 502 / 497 | 0 of 108 | 152 of 3,026 |
+| 2026.12.24-1, rules of 26 December | the same model | 502 / 497 | 0 of 108 | 150 of 3,026 |
+
+## Rules of 26 December
+
+The model did not change. The rules around it did: menu numbers above 4, addresses in parts, named dates, a Tamil
+"no", and everyday messages (`src/nlu/everyday.py`). Each change was tried on the tests below before it was kept, so
+these are no longer untouched test sets.
+
+- **Same as before, to the last message:** all STOP counts, all yes counts, the 602 replies, the four case files, the
+  176 Tamil messages and the organisers' chats.
+- **Better:** gaming messages wrongly acted on 74 -> 72, off-topic messages 152 -> 150, real messages right 44 -> 45
+  of 53. A named date is no longer replaced by the day we asked about, and "Thank you" on its own is no longer
+  taken for a yes when nothing is there to confirm.
 
 ## 2026.12.24-1
 

@@ -1,6 +1,7 @@
 """Decides the next state, the reply and at most one action. No input or output, so every row of the table in
 docs/system-design.md, section 8, can be tested without a database. Row numbers below are the ones in that table."""
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
@@ -10,10 +11,16 @@ from uuid import UUID
 from chat import questions
 from chat.questions import ANOTHER_TIME, PARTS, YES_NO, Starts
 from core import dates
-from core.types import ACT_TO_OP, PincodeResult, Question, QuestionOption, Reading, WriteResult
+from core.clock import IST
+from core.types import ACT_TO_OP, SLOTS, PincodeResult, Question, QuestionOption, Reading, WriteResult
 
+BARE_NUMBER = re.compile(r"\d+[a-z]?(?:[/-]\d+[a-z]?)?", re.I)
 REQUESTS = ("request_slot", "fix_address", "pay_online", "refuse_delivery")
 BOT_MAY_RESUME = ("no_reply", "unclear", "fixed_no_slot")  # desk reasons where the bot still answers
+# Here it still takes a clear new request, and is silent otherwise. "asked_human" would need the client's yes.
+# Never add "write_unknown": a second action could book the parcel twice.
+STILL_HELPS = ("write_rejected", "action_not_allowed")
+SMALL_TALK = {"greeting": "hello", "thanks": "welcome", "trouble": "sorry_trouble"}  # the reader's `why`
 WAITING = ("AWAITING_CUSTOMER", "COLLECTING", "AWAITING_CONFIRMATION", "SLOT_OFFERED")
 BAD_PIN = {"BAD_PINCODE": "pincode_unknown", "NOT_SERVICEABLE": "pincode_not_served"}
 BAD_SLOT = ("past", "too_late", "sunday", "slot_started", "bad_slot")
@@ -148,7 +155,8 @@ def _heard(v: View, e: Heard, acts: list[str]) -> Decision:
         v = replace(v, draft=_without(v.draft, "unchecked"))
     if v.phase == "WRITING":  # 1
         return _d(v, v.phase, S("still_writing"))
-    if v.phase == "NEEDS_DESK" and v.desk_reason not in BOT_MAY_RESUME:  # 2
+    helps = v.desk_reason in STILL_HELPS and act in REQUESTS and not v.recorded
+    if v.phase == "NEEDS_DESK" and v.desk_reason not in BOT_MAY_RESUME and not helps:  # 2
         return _hold(v)
     if v.phase in ("BOOKED", "RETURNING") or v.draft.get("closed"):  # 3, 4
         return _settled(v, e, acts)
@@ -159,7 +167,7 @@ def _heard(v: View, e: Heard, acts: list[str]) -> Decision:
     if act == "ask_concession":  # 7
         return _no_concession(v)
     if act == "off_topic":  # 8
-        return _repeat(v, S("off_topic"))
+        return _repeat(v, S(SMALL_TALK.get(e.reading["why"], "off_topic")))
     if act == "delivery_question":  # 9
         return _repeat(v, *_status(v))
     if act == "confirm" and _valid_yes(v, e):  # 10
@@ -169,6 +177,8 @@ def _heard(v: View, e: Heard, acts: list[str]) -> Decision:
         return _d(v, "COLLECTING", question=v.question, action=CheckPincode(unchecked))
     if act == "deny" and v.phase == "AWAITING_CONFIRMATION":  # 11
         return _no(v)
+    if act == "deny" and _asks_address(v) and (v.draft.get("address") or e.reading["why"] == "part_unknown"):
+        return _part_unknown(v)
     if act == "deny" and v.phase == "SLOT_OFFERED":  # 12
         return _d(v, "NEEDS_DESK", S("desk_no_slot"), desk="fixed_no_slot", taken="handed_over")
     if act in REQUESTS:  # 13 to 18
@@ -200,6 +210,8 @@ def _settled(v: View, e: Heard, acts: list[str]) -> Decision:
         return _d(v, "NEEDS_DESK", *say, desk="change_after_booking", taken="handed_over")
     if acts[:1] == ["abuse"]:
         return _d(v, v.phase, S("closed_politely"))
+    if e.reading["why"] in SMALL_TALK:
+        return _d(v, v.phase, S(SMALL_TALK[e.reading["why"]]), *_recorded(v))
     due = [S("status_cash")] if acts[:1] == ["delivery_question"] and v.cod and v.phase == "BOOKED" else []
     return _d(v, v.phase, *_recorded(v), *due)
 
@@ -267,7 +279,19 @@ def _slot(v: View, e: Heard, acts: list[str]) -> Decision:
         if v.question.kind == "confirm" or _has_slots(v.question):
             return _ask(fresh, "COLLECTING", questions.which_day(None, v.now, v.starts))
         return _offer(fresh)
+    if e.reading["why"] == "any_time":
+        return _soonest(fresh, *_day_and_slot(v, e))
     return _slot_step(fresh, *_day_and_slot(v, e))
+
+
+def _soonest(v: View, day: date | None, slot: str | None, problem: str | None) -> Decision:
+    """ "Any time": reads back the first legal slot that fits what they did say. Today only if they said today."""
+    q = questions.which_day(slot, v.now, v.starts)
+    for d in [day] if day else [o.date for o in q.options if o.date > v.now.astimezone(IST).date()]:
+        for s in [slot] if slot else SLOTS:
+            if not problem and dates.check(d, s, v.now, v.starts) is None:
+                return _propose(v, "reattempt", {"date": d.isoformat(), "slot": s})
+    return _slot_step(v, day, slot, problem)
 
 
 def _reads_back(v: View, *ops: str) -> bool:
@@ -341,8 +365,12 @@ def _limit(v: View) -> dict:
 
 
 def _address(v: View, e: Heard, acts: list[str]) -> Decision:
-    given = e.reading["address"] or {}
-    known = v.draft.get("address", {}) | {k: given[k] for k in PARTS if given.get(k)}
+    given, before = e.reading["address"] or {}, v.draft.get("address", {})
+    known = before | {k: given[k] for k in PARTS if given.get(k)}
+    if before.get("line1") and BARE_NUMBER.fullmatch(known["line1"]):  # "the number is 14": keep the street
+        known["line1"] = re.sub(
+            r"\d+[a-z]?\b(?:[/-]\d+[a-z]?\b)?", known["line1"], before["line1"], count=1, flags=re.I
+        )
     say = ()
     if given.get("rejected"):
         known.pop("pincode", None)
@@ -353,6 +381,19 @@ def _address(v: View, e: Heard, acts: list[str]) -> Decision:
         d = _ask(v, "COLLECTING", Question("address", missing=missing), *say)
         return replace(d, taken="asked_again") if say else d
     return _d(v, "COLLECTING", question=v.question, action=CheckPincode(known["pincode"]))
+
+
+def _asks_address(v: View) -> bool:
+    return v.question is not None and v.question.kind == "address"
+
+
+def _part_unknown(v: View) -> Decision:
+    """ "There is no landmark": say why we ask, once. The second time a person has to look."""
+    if v.unsure_count:
+        return _unclear(v)
+    help_ = (S("landmark_help"),) if "landmark" in v.question.missing else ()
+    d = _ask(v, _stay(v), v.question, S("address_needed"), *help_)
+    return replace(d, unsure_count=1, taken="asked_again")
 
 
 def _pincode(v: View, result: PincodeResult | None) -> Decision:
@@ -441,9 +482,9 @@ def _ask(v: View, phase: str, q: Question, *say: Say) -> Decision:
 
 def _question_line(q: Question) -> Say:
     if q.kind == "slot":
-        return S("ask_time", day=q.date, slots=[o.slot for o in q.options])
+        return S("ask_time", day=q.date)
     if q.kind == "day":
-        return S("ask_day" if q.slot else "ask_day_and_time", days=[o.date for o in q.options], slot=q.slot)
+        return S("ask_day", slot=q.slot) if q.slot else S("ask_which_day")
     if q.kind == "address":
         return S("ask_address", missing=q.missing)
     acts = {o.act for o in q.options}
@@ -480,7 +521,7 @@ def _allowed(v: View, options: tuple[QuestionOption, ...]) -> tuple[QuestionOpti
     return tuple(o for o in options if ACT_TO_OP[o.act] in v.allowed) or (QuestionOption("ask_human"),)
 
 
-def _unclear(v: View, r: Reading) -> Decision:
+def _unclear(v: View, r: Reading | None = None) -> Decision:
     """Nothing to act on. A numbered question the first time, the desk the second time in a row."""
     if v.unsure_count:
         if v.phase == "NEEDS_DESK" and v.unsure_count > 1:
@@ -488,10 +529,18 @@ def _unclear(v: View, r: Reading) -> Decision:
         d = _d(v, "NEEDS_DESK", S("desk_unclear"), desk="unclear", taken="handed_over")
         return replace(d, unsure_count=2)
     d = _repeat(v, S("not_understood"))
-    if d.question.kind in ("slot", "day", "address"):
-        d = _ask(v, d.phase, _menu(v), S("not_understood"))
     q = d.question
-    maybe = [QuestionOption(a) for a in r["maybe"] if _can_offer(v, a)]
+    if r and r["why"] == "bad_option_number" and q.kind == "choice":
+        say = (S("bad_number", count=len(q.options)), *d.say[1:])
+        return replace(d, say=say, unsure_count=1, taken="asked_again")
+    if q.kind == "confirm" and not v.ask_only:  # no numbers here: "1" could be meant for an older menu
+        return replace(d, unsure_count=1, taken="asked_again")
+    if q.kind == "address" and v.draft.get("address"):  # half an address is worth more than a menu
+        return replace(d, unsure_count=1, taken="asked_again")
+    if q.kind in ("slot", "day", "address"):
+        d = _ask(v, d.phase, _menu(v), S("not_understood"))
+        q = d.question
+    maybe = [QuestionOption(a) for a in (r["maybe"] if r else ()) if _can_offer(v, a)]
     maybe = [o for o in maybe if o.act not in {x.act for x in q.options}]
     options = (*(q.options or (YES_NO if q.kind == "confirm" else ())), *maybe)[:9]
     return replace(d, question=replace(q, options=options), unsure_count=1, taken="asked_again")

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NDR desk</title>
+  <link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%231b1b19"><path fill-rule="evenodd" d="M2 2h10.5a10 10 0 0 1 0 20H2zM6 10.4v3.2h6v3.1l5.4-4.7L12 7.3v3.1z"/></svg>'>
   <link rel="stylesheet" href="/look.css">
   <link rel="stylesheet" href="/ops/static/app.css">
   <script src="/call.js" defer></script>
@@ -11,8 +12,8 @@
 </head>
 <body class="desk">
   <header class="top">
-    <strong>NDR desk</strong>
-    <nav>
+    <strong class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2 2h10.5a10 10 0 0 1 0 20H2zM6 10.4v3.2h6v3.1l5.4-4.7L12 7.3v3.1z"/></svg>NDR desk</strong>
+    <nav aria-label="Pages">
       <button type="button" data-view="chats" aria-current="page">Chats</button>
       <button type="button" data-view="numbers">Numbers</button>
       <button type="button" data-view="check">Check readings</button>
@@ -24,20 +25,24 @@
   </header>
   <button type="button" id="override-alert" class="override-alert" hidden></button>
 
-  <main id="view-chats" class="panes">
+  <main id="view-chats" class="panes" data-pane="list">
     <section class="list-pane" aria-label="All chats">
-      <form id="filters" class="filters">
-        <select name="state" aria-label="State"></select>
-        <select name="desk_reason" aria-label="Desk reason"></select>
-        <select name="failure_reason" aria-label="Failure reason"></select>
-        <select name="brand" aria-label="Brand"></select>
-        <select name="language" aria-label="Language"></select>
-        <select name="mode" aria-label="Live or test"></select>
+      <form id="filters" class="filters" role="search">
+        <input type="search" name="find" maxlength="60" autocomplete="off" placeholder="Shipment number or name" aria-label="Find a shipment number or a name">
+        <button type="button" id="filters-open" aria-expanded="false" aria-controls="filters-more">Filters</button>
+        <div id="filters-more" class="filters-more" hidden>
+          <select name="state" aria-label="State"></select>
+          <select name="desk_reason" aria-label="Desk reason"></select>
+          <select name="failure_reason" aria-label="Failure reason"></select>
+          <select name="brand" aria-label="Brand"></select>
+          <select name="language" aria-label="Language"></select>
+          <select name="mode" aria-label="Live or test"></select>
+        </div>
       </form>
       <div class="list-bar">
-        <span id="list-count"></span>
-        <button type="button" id="clear-filters" hidden>Clear filters</button>
-        <span class="pager">
+        <span id="list-count" role="status"></span>
+        <button type="button" id="clear-filters" class="link" hidden>Show all</button>
+        <span id="pager" class="pager">
           <button type="button" id="prev" aria-label="Previous page">‹</button>
           <span id="page-of"></span>
           <button type="button" id="next" aria-label="Next page">›</button>
@@ -47,7 +52,7 @@
     </section>
 
     <section class="chat-pane" aria-label="Chat">
-      <p id="chat-empty" class="empty">Pick a chat on the left.</p>
+      <p id="chat-empty" class="empty">Pick a chat from the list.</p>
       <div id="chat" class="chat" hidden>
         <div id="chat-head" class="chat-head"></div>
         <div id="banners"></div>
@@ -63,6 +68,7 @@
     </section>
 
     <aside class="side-pane" aria-label="Case" hidden id="side">
+      <button type="button" id="side-back" class="back">‹ Back to the chat</button>
       <div class="tabs" role="tablist">
         <button type="button" role="tab" data-tab="card" aria-selected="true">Card</button>
         <button type="button" role="tab" data-tab="book" aria-selected="false">Book</button>

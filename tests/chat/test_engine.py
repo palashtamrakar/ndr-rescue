@@ -68,12 +68,31 @@ def test_row_1_writing_says_still_being_confirmed(act):
         assert (d.phase, keys(d), d.action, d.propose) == ("WRITING", ["still_writing"], None, None)
 
 
-@pytest.mark.parametrize("reason", sorted(set(DESK_REASONS) - set(OPEN_AT_DESK)))
+@pytest.mark.parametrize("reason", sorted(set(DESK_REASONS) - set(OPEN_AT_DESK) - set(engine.STILL_HELPS)))
 def test_row_2_desk_gets_one_holding_line_then_silence(reason):
     first = hear(view("NEEDS_DESK", desk_reason=reason), **SLOT)
     assert (first.phase, keys(first), first.propose) == ("NEEDS_DESK", ["holding"], None)
     then = hear(view("NEEDS_DESK", desk_reason=reason, held=True), **SLOT)
     assert (then.phase, keys(then), then.propose) == ("NEEDS_DESK", [], None)
+
+
+@pytest.mark.parametrize("reason", engine.STILL_HELPS)
+def test_row_2_after_a_refused_change_a_clear_new_request_goes_on(reason):
+    v = view("NEEDS_DESK", desk_reason=reason, question=None, held=True)
+    d = hear(v, **SLOT)
+    assert (d.phase, d.propose, keys(d)) == (
+        "AWAITING_CONFIRMATION",
+        ("reattempt", EVENING),
+        ["readback_slot"],
+    )
+    for r in (reading("unsure"), reading(acts=["confirm"]), reading(acts=["delivery_question"])):
+        assert keys(hear(v, r)) == [] and keys(hear(replace(v, held=False), r)) == ["holding"]
+    booked = replace(v, recorded={"op": "reattempt", "date": THU, "slot": "evening"})
+    assert hear(booked, **SLOT).propose is None  # something is booked: only a person may change it
+
+
+def test_row_2_nothing_new_starts_after_an_unconfirmed_write_or_a_possible_stop():
+    assert not {"write_unknown", "stop_check", "asked_human"} & {*engine.STILL_HELPS, *engine.BOT_MAY_RESUME}
 
 
 BOOKED = dict(recorded={"op": "reattempt", "date": THU, "slot": "evening"}, question=None)
@@ -288,7 +307,7 @@ def test_row_14_answers_fill_the_missing_part():
 
 def test_row_14_another_time_asks_for_the_day():
     d = hear(view(), acts=["request_slot"], choice=3)
-    assert (d.phase, keys(d), d.question.kind) == ("COLLECTING", ["ask_day_and_time"], "day")
+    assert (d.phase, keys(d), d.question.kind) == ("COLLECTING", ["ask_which_day"], "day")
     want_or_return = Question("choice", (questions.ANOTHER_TIME, QuestionOption("refuse_delivery")))
     assert keys(hear(view(question=want_or_return), acts=["request_slot"], choice=1)) == ["ask_slot"]
 
@@ -312,6 +331,26 @@ def test_row_16_only_the_missing_part_is_asked_for(v):
     assert d.draft["address"] == {"line1": "14 Example Street", "pincode": "560038"}
     d = hear(replace(v, draft=d.draft), acts=["fix_address"], address=address(landmark="water tank"))
     assert d.action == CheckPincode("560038") and d.draft["address"] == HOME
+
+
+def test_row_16_an_address_in_parts_is_not_dropped():
+    v = view("COLLECTING", question=Question("address", missing=("landmark", "pincode")),
+             draft={"address": {"line1": "12 MG Road"}})  # fmt: skip
+    d = hear(v, reading("unsure"))
+    assert (keys(d), d.question, d.draft) == (["not_understood", "ask_address"], v.question, v.draft)
+    d = hear(v, acts=["deny"], why="part_unknown")
+    assert keys(d) == ["address_needed", "landmark_help", "ask_address"] and d.question == v.question
+    again = hear(replace(v, unsure_count=d.unsure_count), acts=["deny"], why="part_unknown")
+    assert (again.phase, again.desk, again.draft) == ("NEEDS_DESK", "unclear", v.draft)
+
+
+@pytest.mark.parametrize(
+    ("before", "said", "after"),
+    [("12 MG Road", "14", "14 MG Road"), ("Flat 3B, Lake View", "4", "Flat 4, Lake View"), ("12 MG Road", "9 Hill Street", "9 Hill Street")],
+)  # fmt: skip
+def test_row_16_a_new_house_number_keeps_the_street(before, said, after):
+    v = view(draft={"address": {**HOME, "line1": before}})
+    assert hear(v, acts=["fix_address"], address=address(line1=said)).draft["address"]["line1"] == after
 
 
 @pytest.mark.parametrize(
@@ -380,7 +419,11 @@ def test_row_19_a_numbered_question_then_the_desk(v, r):
         return  # rows 10 to 12
     d = hear(v, r)
     assert (d.phase, keys(d)[0], d.unsure_count, d.taken) == (same(v), "not_understood", 1, "asked_again")
-    assert d.question.options and d.propose is None and d.action is None
+    assert d.propose is None and d.action is None
+    if v.phase == "AWAITING_CONFIRMATION":  # only Yes and No: a "1" could be meant for an older list
+        assert d.question == v.question and keys(d)[-1] == "readback_slot"
+    else:
+        assert d.question.options
     then = hear(replace(v, unsure_count=1, question=d.question), r)
     assert (then.phase, then.desk, keys(then)) == ("NEEDS_DESK", "unclear", ["desk_unclear"])
 
@@ -392,6 +435,27 @@ def test_row_19_nonsense_at_the_desk_is_not_answered_for_ever():
     assert keys(hear(replace(v, held=True), reading("unsure"))) == []
 
 
+def test_row_19_a_number_that_is_not_in_the_list():
+    d = hear(view(), reading("unsure", why="bad_option_number"))
+    assert d.say[0] == engine.S("bad_number", count=3) and d.question == OFFER and d.unsure_count == 1
+
+
+def test_row_8_hello_thanks_and_a_complaint_get_a_line_of_their_own():
+    for why, key in (("greeting", "hello"), ("thanks", "welcome"), ("trouble", "sorry_trouble")):
+        assert keys(hear(view(), acts=["off_topic"], why=why)) == [key, "ask_slot"]
+        assert keys(hear(view("BOOKED", **BOOKED), acts=["off_topic"], why=why)) == [key, "recorded_booked"]
+
+
+def test_any_time_reads_back_the_first_free_slot():
+    any_time = dict(acts=["request_slot"], why="any_time")
+    first = {"date": "2026-12-24", "slot": "morning"}
+    assert hear(view(), **any_time).propose == ("reattempt", first)
+    assert hear(view(), **any_time, day="FRI").propose[1] == {"date": "2026-12-25", "slot": "morning"}
+    assert hear(view(), **any_time, slot="evening").propose[1] == EVENING
+    assert hear(view(), **any_time, day="TODAY").propose[1] == {"date": "2026-12-23", "slot": "afternoon"}
+    assert keys(hear(view(), **any_time, day="SUN")) == ["too_late", "ask_slot"]
+
+
 def test_any_clear_answer_resets_the_count():
     assert hear(view(unsure_count=1), **SLOT).unsure_count == 0
 
@@ -400,11 +464,7 @@ def test_maybe_adds_choices_and_is_never_acted_on():
     d = hear(view(), reading("unsure", maybe=["refuse_delivery", "ask_human", "delivery_question"]))
     assert [o.act for o in d.question.options][-2:] == ["refuse_delivery", "ask_human"] and d.propose is None
     d = hear(confirming(), reading("unsure", maybe=["fix_address"]))
-    assert [o.act for o in d.question.options] == [
-        "confirm",
-        "deny",
-        "fix_address",
-    ] and d.question.proposal_id
+    assert not d.question.options and d.question.proposal_id  # a read-back never gets a list
 
 
 # ---- The rules under the table

@@ -3,12 +3,22 @@ import re
 import unicodedata
 
 NUM = re.compile(r"(?<!\d)\d(?:[ \-]?\d){3,}(?!\d)")
-BEFORE = r"near(?:by| to)?|opp(?:osite|\.)?|behind|beside|next to|landmark(?: is| hai)?[: ]*|in front of"  # cue, then the place
+BEFORE = r"near(?:by| to)?|\bnr|opp(?:osite|\.)?|behind|beside|next to|landmark(?: is| hai)?[: ]*|in front of"  # cue, then the place
 AFTER = r"ke (?:paas|pass|samne|saamne|peeche|bagal(?: me(?:in)?)?)|के (?:पास|सामने|पीछे|बगल में)|அருகில்|பக்கத்தில்|பக்கத்துல|எதிரில்|பின்னால்|(?:ku )?pakk?ath?(?:u)?la|arugil|kitta|(?:ku )?ethir(?:il|la)|ke near"  # place, then the cue
 LEAD = re.compile(
-    r"^(?:.*?\b(?:address|number|no)\b|\W*(?:मेरा |यह )?पता|\W*(?:என் )?முகவரி)[^.:।]*?(?:wrong|galat|गलत|தவறு|missing|incomplete|thappu|change|badal\w*|full address)[^.:।]*[.:।]\s*|^(?:it is|full address:?|new address:?|naya address:?|mera address:?|my address is|address:?|पूरा पता:?|முழு முகவரி:?)\s*",
+    r"^(?:.*?\b(?:address|number|no)\b|\W*(?:मेरा |यह )?पता|\W*(?:என் )?முகவரி)[^.:।]*?(?:wrong|galat|गलत|தவறு|missing|incomplete|thappu|change|badal\w*|full address)[^.:।]*[.:।]\s*|^(?:it is|(?:please |pls )?(?:send|deliver|bring|ship)(?: (?:it|this|(?:the |my )?parcel))? (?:to|at)|(?:(?:my|the|new|full|naya|mera) )*address\b(?: is\b| hai\b)?:?|पूरा पता:?|முழு முகவரி:?)\s*",
     re.I,
 )
+
+
+# The labels of our own question, copied back: "House number and street: 12 MG Road".
+LABEL = re.compile(
+    r"^(?:no|sorry|actually|nahi|नहीं|இல்லை)?\W*(?:my |the |new |correct )*"
+    r"(?:(?:house|flat|door|plot)(?: ?(?:number|no))?(?: (?:and|aur) street)?|street|ghar ka number|makaan number"
+    r"|मकान नंबर(?: और गली)?|வீட்டு எண்|veetu number)\s*(?::|=|\bis\b)\s*",
+    re.I,
+)
+FILLER = re.compile(r"^(?:no|sorry|actually|yes|ok|not \d+\w*|nahi|haan|नहीं|हाँ|இல்லை|ஆம்)$", re.I)
 
 
 def digits(t):
@@ -19,7 +29,8 @@ def digits(t):
 
 
 def extract(text):
-    t = re.sub(r"\s+", " ", digits(text)).strip()
+    t = re.sub(r"\s*\n\s*", ", ", digits(text).strip())
+    t = re.sub(r"\b(opp|nr|no)\.\s+", r"\1 ", re.sub(r"\s+", " ", t), flags=re.I).strip()
     out = dict(line1=None, landmark=None, pincode=None, rejected=None, problem=None)
     c = []
     for m in NUM.finditer(t):
@@ -45,7 +56,7 @@ def extract(text):
     for _ in range(3):
         s = LEAD.sub("", s.strip())
     P = [q.strip(" .।-:") for q in re.split(r"[,;\n]|\.\s", s)]
-    P = [q for q in P if q]
+    P = [LABEL.sub("", q) for q in P if q and not FILLER.match(q)]
     keep = []
     for q in P:
         a = re.search(rf"(?:^|\s)(?:{BEFORE})\s*(.+)$", q, re.I)

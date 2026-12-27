@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="robots" content="noindex">
   <title>Delivery help</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%231d5cb8"><path fill-rule="evenodd" d="M2 2h10.5a10 10 0 0 1 0 20H2zM6 10.4v3.2h6v3.1l5.4-4.7L12 7.3v3.1z"/></svg>'>
   <link rel="stylesheet" href="/look.css">
   <link rel="stylesheet" href="/chat-web/chat.css">
 </head>
 <body>
   <header class="top">
-    <strong>Dellivery</strong>
+    <strong class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2 2h10.5a10 10 0 0 1 0 20H2zM6 10.4v3.2h6v3.1l5.4-4.7L12 7.3v3.1z"/></svg>Dellivery</strong>
     <h1 id="title">Delivery help</h1>
     <button id="call" type="button" hidden>
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.3 0 .7-.2 1z"/></svg>
@@ -24,12 +24,16 @@
     <button id="call-end" class="danger" type="button"></button>
   </div>
   <div class="panes">
-    <section id="slip" class="slip" aria-labelledby="slip-goods" hidden>
-      <h2 id="slip-goods"></h2>
-      <p id="slip-due"></p>
-      <p id="slip-number"><span></span> <strong class="mono"></strong></p>
-      <p id="slip-state" role="status"></p>
-    </section>
+    <div class="slip">
+      <section id="slip" class="parcel" aria-labelledby="slip-goods" hidden>
+        <div class="parcel-what">
+          <h2 id="slip-goods"></h2>
+          <p id="slip-number"><span></span> <strong class="code"></strong></p>
+        </div>
+        <p id="slip-due" class="parcel-cash"><strong></strong> <span></span></p>
+        <p id="slip-state" role="status"></p>
+      </section>
+    </div>
     <section class="chat">
       <main id="scroll" tabindex="-1">
         <ol id="log" role="log" aria-live="polite"></ol>

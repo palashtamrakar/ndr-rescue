@@ -8,6 +8,7 @@ const $ = (id) => document.getElementById(id);
 const log = $("log"), box = $("box"), scroller = $("scroll");
 const pending = new Map(); // client_id -> list item, until the server has the message
 let last = 0, rest = 0, waiting = 0, polling = false, again = false, words = { failed: "Not sent. Tap to try again." };
+let lastRun = "";
 let asked = null; // the choices of the newest message from us, and where they are drawn
 
 function el(tag, name, text) {
@@ -46,13 +47,14 @@ function bubble(who, text, language, at) {
     time.dateTime = at;
     meta.append(time);
   }
-  item.append(meta);
+  if (!own) item.append(meta);
   for (const part of who === "bot" ? text.split("\n\n") : [text]) { // two languages: one part each
     const say = el("div", "body");
     if (!own) say.lang = speaks(part, language);
     fill(say, part, !own);
     item.append(say);
   }
+  if (own) item.append(meta); // only a time, so it goes under the words
   return item;
 }
 
@@ -61,6 +63,9 @@ function show(m) {
   last = m.seq;
   const sent = m.client_id && pending.get(m.client_id), own = m.from === "customer";
   const item = bubble(m.from, own ? meant(m.text) : m.text, m.language, m.at);
+  const run = m.from + m.at.slice(0, 16); // the same sender within the same minute
+  if (run === lastRun) item.classList.add("on");
+  lastRun = run;
   if (sent) {
     pending.delete(m.client_id);
     sent.remove();
@@ -70,7 +75,7 @@ function show(m) {
   else offer(item, m.options);
 }
 
-// ---- Choices. They belong to the newest message from us, and stay there afterwards as plain text.
+// ---- Choices. They belong to the newest message from us, and stay there afterwards as a small plain list.
 const numbered = (options) => options.every((o) => /^[1-9]$/.test(o.send));
 
 function lines(label) { // a label in two languages gets a line for each
@@ -117,8 +122,9 @@ function answered(text) {
     place.remove();
     return;
   }
+  place.className = "was";
   place.replaceChildren(...options.map((o) => {
-    const row = el("div", text && o.send === text.trim() ? "pick chosen" : "pick");
+    const row = el("div", text && o.send === text.trim() ? "chosen" : "");
     row.append(el("span", "nr", o.send), lines(o.label));
     return row;
   }));
@@ -177,10 +183,13 @@ function slip(parcel) {
   const [label, last4] = $("slip-number").children, state = parcel.state || {};
   $("slip").hidden = false;
   $("slip-goods").textContent = parcel.goods;
-  $("slip-due").textContent = parcel.due || "";
+  const cut = (parcel.due || "").indexOf(", "), [cash, how] = $("slip-due").children; // "₹649, cash on delivery"
+  $("slip-due").hidden = !parcel.due;
+  cash.textContent = cut < 0 ? parcel.due || "" : parcel.due.slice(0, cut);
+  how.textContent = cut < 0 ? "" : parcel.due.slice(cut + 2);
   label.textContent = parcel.number;
   last4.textContent = parcel.last4;
-  $("slip-state").className = "note " + (state.colour || "");
+  $("slip-state").className = "parcel-state " + (state.colour || "");
   $("slip-state").textContent = state.text || "";
 }
 

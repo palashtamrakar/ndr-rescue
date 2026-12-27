@@ -4,10 +4,12 @@
   color-scheme: light;
   --bg: #f4f4f1;
   --surface: #ffffff;
+  --sunk: #ebebe6;
   --line: #e2e2dd;
   --edge: #c9c9c3;
+  --field: #8b8b84; /* round a box to type in: 3 to 1 on white, so it can be seen in sunlight */
   --ink: #1b1b19;
-  --ink-2: #63635e;
+  --ink-2: #5c5c57;
   --accent: #1d5cb8;
   --accent-bg: #eaf1fc;
   --accent-line: #cbdcf4;
@@ -23,35 +25,61 @@
 body {
   margin: 0; background: var(--bg); color: var(--ink);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif;
-  line-height: 1.45;
+  line-height: 1.45; -webkit-text-size-adjust: 100%;
 }
 h1, h2, h3 { line-height: 1.25; margin: 0 0 8px; }
 p { margin: 0 0 8px; }
 button, input, select, textarea { font: inherit; color: inherit; }
-button, select, input, textarea { border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); padding: 4px 9px; }
+button, select, input, textarea { border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); padding: 4px 10px; }
+select, textarea, input { border-color: var(--field); }
 button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--ink-2); }
-button:disabled, select:disabled, input:disabled, textarea:disabled { opacity: .55; cursor: not-allowed; }
+button:disabled, select:disabled, input:disabled, textarea:disabled { background: var(--sunk); border-color: transparent; color: var(--ink-2); cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button.danger { color: var(--red); border-color: var(--red); }
+button.primary:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary:hover:not(:disabled) { background: #174c99; }
+button.danger:not(:disabled) { color: var(--red); border-color: var(--red); }
+button.danger:hover:not(:disabled) { background: var(--red-bg); }
 button.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; }
 a { color: var(--accent); }
 
-.chip { display: inline-block; border-radius: 4px; padding: 0 6px; font-size: 11.5px; background: #ececE7; color: var(--ink); white-space: nowrap; }
+.brand { display: flex; gap: 8px; align-items: center; font-weight: 700; white-space: nowrap; }
+.brand svg { flex: none; width: 22px; height: 22px; fill: currentColor; }
+.chip { display: inline-block; border-radius: 4px; padding: 1px 6px; font-size: 12px; background: var(--sunk); color: var(--ink); white-space: nowrap; }
 .chip.red { background: var(--red-bg); color: var(--red); font-weight: 600; }
 .chip.amber { background: var(--amber-bg); color: var(--amber); }
 .chip.green { background: var(--green-bg); color: var(--green); }
 .chip.blue { background: var(--accent-bg); color: var(--accent); }
-.note { color: var(--ink-2); font-size: 12.5px; }
-.note.amber { background: var(--amber-bg); color: var(--amber); border-radius: 6px; padding: 6px 8px; }
-.note.red { background: var(--red-bg); color: var(--red); border-radius: 6px; padding: 6px 8px; }
-.note.green { background: var(--green-bg); color: var(--green); border-radius: 6px; padding: 6px 8px; }
-.note.blue { background: var(--accent-bg); color: var(--accent); border-radius: 6px; padding: 6px 8px; }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.note { color: var(--ink-2); font-size: 13px; }
+.note.amber, .note.red, .note.green, .note.blue { border-radius: 6px; padding: 6px 9px; }
+.note.amber { background: var(--amber-bg); color: var(--amber); }
+.note.red { background: var(--red-bg); color: var(--red); }
+.note.green { background: var(--green-bg); color: var(--green); }
+.note.blue { background: var(--accent-bg); color: var(--accent); }
+.code { font-variant-numeric: tabular-nums slashed-zero; letter-spacing: .02em; } /* a number to compare, digit by digit */
+
+/* The parcel, drawn as the label that is stuck on it: black rules, and the cash to pay in a black box.
+   The customer and the desk see the same one. The band under it says how the delivery stands. */
+.parcel { display: grid; grid-template-columns: minmax(0, 1fr) auto; border: 1.5px solid var(--ink); border-radius: 5px; background: var(--surface); overflow: hidden; }
+.parcel p, .parcel h2 { margin: 0; }
+.parcel-what { padding: 9px 12px; }
+.parcel-what h2 { overflow-wrap: anywhere; }
+.parcel-what p { color: var(--ink-2); }
+.parcel-what strong { color: var(--ink); }
+.parcel-cash { display: grid; align-content: center; max-width: 136px; padding: 7px 12px; background: var(--ink); color: #fff; text-align: right; }
+.parcel-cash strong { font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }
+.parcel-cash span { font-size: 12px; line-height: 1.3; }
+.parcel-state { grid-column: 1 / -1; padding: 7px 12px; border-top: 1.5px solid var(--ink); transition: background-color .4s, color .4s; }
+.parcel-state:empty { display: none; }
+.parcel-state.amber { background: var(--amber-bg); color: var(--amber); }
+.parcel-state.green { background: var(--green-bg); color: var(--green); }
+.parcel-state.blue { background: var(--accent-bg); color: var(--accent); }
+.parcel-state.red { background: var(--red-bg); color: var(--red); }
 
 /* One message. White is what the other side wrote, blue is what a person on this side wrote. */
-.msg { max-width: 76%; margin: 0 0 8px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.msg { width: fit-content; max-width: min(76%, 62ch); margin: 0 0 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .msg.own { margin-left: auto; background: var(--accent-bg); border-color: var(--accent-line); }
-.msg .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--ink-2); font-size: 11.5px; }
+.msg .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--ink-2); font-size: 12px; }
 .msg .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

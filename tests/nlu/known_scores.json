@@ -23,7 +23,7 @@
     "fresh": {"right": 45, "asks_again": 0, "lost_part": 0, "wrong": 0},
     "landmark": {"right": 28, "asks_again": 1, "lost_part": 0, "wrong": 1}
   },
-  "hint3_gaming_922_wrongly_acted_on": 74,
+  "hint3_gaming_922_wrongly_acted_on": 72,
   "yes_checks_public": {"false_yes": 2, "not_yes": 4319, "yes_accepted": 285, "yes": 311},
   "stop_checks_public": {
     "stops": 3088,
@@ -38,13 +38,13 @@
   "laptop_only": {
     "real_139": {
       "answered": 53,
-      "right": 44,
-      "booking_wrong": 5,
+      "right": 45,
+      "booking_wrong": 4,
       "paused": 15,
       "stops": {"opted_out": 3, "paused": 1, "asked_again": 0, "acted_on_as_something_else": 0}
     },
     "tamil_176": {"answered": 113, "right": 108, "booking_wrong": 3, "paused": 4},
-    "off_topic_3026_wrongly_acted_on": 152,
+    "off_topic_3026_wrongly_acted_on": 150,
     "yes_checks_all": {"false_yes": 16, "not_yes": 8188, "yes_accepted": 305, "yes": 335},
     "stop_checks_all": {
       "stops": 3208,

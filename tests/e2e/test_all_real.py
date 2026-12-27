@@ -1,26 +1,8 @@
 """All four real parts together, through the test hooks and the ops console. Only the courier system is fake."""
 
 import pytest
-from fastapi.testclient import TestClient
-
-import courier
-from core import app as core_app
-from core.db import Database
-from core.settings import PARTS
-from tools.fake_tms import FakeTms
 
 KEY = "test-tms-key"
-
-
-@pytest.fixture
-def world(make_ctx, clock, monkeypatch):
-    monkeypatch.setattr(Database, "open", lambda self: None)  # the test run opened it, and still needs it
-    monkeypatch.setattr(Database, "close", lambda self: None)
-    ctx = make_ctx(real=PARTS)
-    tms = FakeTms(now=clock.now, sleep=clock.sleep)
-    ctx.courier = courier.build(ctx, transport=tms.transport())
-    with TestClient(core_app.create_app(ctx), base_url="http://localhost") as web:
-        yield tms, web
 
 
 def talk(world, awb, *said, **fields):

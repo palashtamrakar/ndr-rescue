@@ -30,6 +30,8 @@ FILTERS = {
     "brand": "e.brand = %(brand)s",
     "language": "c.language = %(language)s",
     "mode": "(c.mode = 'live') = (%(mode)s = 'live')",  # live, or test (test hooks and demo)
+    "find": """(strpos(upper(c.awb), upper(%(find)s)) > 0
+                OR strpos(lower(e.customer_name), lower(%(find)s)) > 0)""",  # part of the number or of the name
 }
 GROUP_SQL = """CASE
   WHEN NOT c.suppressed AND (c.stop_requested_at IS NOT NULL OR c.stop_check OR c.desk_reason = 'stop_check') THEN 0

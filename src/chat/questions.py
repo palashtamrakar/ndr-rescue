@@ -21,7 +21,7 @@ def to_asked(q: Question | None, today: date, op: str | None = None, text: str =
     if q is None:
         return None
     word = lambda d: dates.to_token(d, today) if d else None
-    if q.kind == "choice" or q.kind == "confirm" and q.options and NUMBER.match(text):
+    if q.kind == "choice" or _picks(q, text):
         return {"kind": "choice", "options": [_option(o, word(o.date)) for o in q.options]}
     if q.kind == "address":
         return {"kind": "address", "missing": list(q.missing)}
@@ -31,6 +31,11 @@ def to_asked(q: Question | None, today: date, op: str | None = None, text: str =
         pending = {"act": OP_TO_ACT[op]}
         return {"kind": "confirm", "pending": pending | _filled(day=word(q.date), slot=q.slot)}
     return {"kind": q.kind} | (_filled(day=word(q.date)) if q.kind == "slot" else _filled(slot=q.slot))
+
+
+def _picks(q: Question, text: str) -> bool:
+    """A number that is in the list we showed. "5" to three times of day is still five o'clock."""
+    return bool(NUMBER.match(text)) and 1 <= int(re.sub(r"\D", "", text)) <= len(q.options)
 
 
 def _option(o: QuestionOption, day: str | None) -> dict:

@@ -32,6 +32,14 @@ NEXT = {
     "unclear": "Take over, ask what they want, then book it.",
     "no_reply": "Call them on the desk phone, or take over and close the chat.",
 }
+TAKEN = {  # the same steps once a person has the chat, so the card never says "Take over" to the one who did
+    "stop_check": "Read the last message. If they meant stop, choose Opt out. If not, reply.",
+    "write_unknown": "Open Book and choose Check with the courier. Do not book again before that.",
+    "asked_human": "Reply, then book what they want.",
+    "action_not_allowed": "Decide with the brand, then reply.",
+    "unclear": "Ask what they want, then book it.",
+    "no_reply": "Call them on the desk phone, or close the chat.",
+}
 
 
 def _done(write: dict) -> str:
@@ -61,7 +69,7 @@ def card(conv: dict, writes: list[dict], read_back: dict | None, override_by: st
         why = f"The customer asked to stop while {words.person(owner)} runs the chat."
         step = "Answer the pop-up: opt out, or override only if this was not a real STOP."
     elif reason:
-        why, step = WHY[reason], NEXT[reason]
+        why, step = WHY[reason], NEXT[reason] if owner == "bot" else TAKEN.get(reason, NEXT[reason])
     elif owner != "bot":
         why = f"{words.person(owner)} took this chat over."
         step = "Reply or book, then hand it back or close it."

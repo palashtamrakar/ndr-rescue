@@ -30,6 +30,20 @@ function age(iso, now) {
   return `${Math.floor(minutes / 1440)} d`;
 }
 
+// The saved codes in plain words. The operator never has to know a code.
+const ACT = {
+  confirm: 'said yes', deny: 'said no', request_slot: 'wants a delivery time', fix_address: 'wants to change the address',
+  pay_online: 'wants to pay online', refuse_delivery: 'does not want the parcel', opt_out: 'wants us to stop',
+  abuse: 'is abusive', ask_concession: 'wants money off or a promise', ask_human: 'wants a person',
+  delivery_question: 'asks about the delivery', off_topic: 'talks about something else', unsure: 'not sure',
+};
+const DAY = {
+  TODAY: 'today', TOMORROW: 'tomorrow', DAY_AFTER: 'the day after tomorrow', PLUS_3: 'in 3 days', MON: 'Monday',
+  TUE: 'Tuesday', WED: 'Wednesday', THU: 'Thursday', FRI: 'Friday', SAT: 'Saturday', SUN: 'Sunday',
+  PAST: 'a day that has passed', UNCLEAR: 'day not clear', LATER_THAN_WINDOW: 'later than we can book',
+};
+const rupees = (amount) => `₹${Number(amount).toLocaleString('en-IN')}`;
+
 const S = {
   view: 'chats', page: 1, filters: {}, options: null, me: null,
   selected: null, chat: null, tab: 'card', drafts: new Map(), drawn: {},
@@ -136,7 +150,7 @@ async function loadList() {
 }
 
 function drawHeader(data) {
-  $('who').textContent = `${data.me.name} · ${data.me.role}`;
+  $('who').textContent = `${data.me.name}, ${data.me.role}`;
   const manager = data.me.role === 'manager';
   document.querySelector('.manager-only').hidden = !manager;
   const unseen = data.unseen_overrides;
@@ -149,10 +163,20 @@ function drawHeader(data) {
 
 function drawList(data) {
   $('list-count').textContent = `${data.total} ${data.total === 1 ? 'chat' : 'chats'}`;
-  $('page-of').textContent = `${data.page} / ${data.pages}`;
+  $('page-of').textContent = `Page ${data.page} of ${data.pages}`;
+  $('pager').hidden = data.pages < 2;
   $('prev').disabled = data.page <= 1;
   $('next').disabled = data.page >= data.pages;
-  $('clear-filters').hidden = !Object.values(S.filters).some(Boolean);
+  const used = Object.entries(S.filters).filter(([name, value]) => value && name !== 'find').length;
+  $('filters-open').textContent = used ? `Filters: ${used}` : 'Filters';
+  $('filters-open').classList.toggle('on', used > 0);
+  $('clear-filters').hidden = !used && !S.filters.find;
+  const waiting = data.chats.filter((c) => c.group < data.groups.length - 1).length; // the last group is not for the desk
+  if (!S.selected) {
+    $('chat-empty').textContent = waiting
+      ? `${waiting === 1 ? '1 chat needs' : `${waiting} chats need`} the desk. Start at the top of the list.`
+      : 'No chat needs the desk right now. Pick any chat to read it.';
+  }
   const chats = data.chats.map((c) => ({ ...c, age: age(c.since, data.now) }));
   if (!changed('list', [chats, S.selected])) return;
   const rows = [];
@@ -170,31 +194,39 @@ function drawList(data) {
       onclick: () => select(c.id),
     },
     el('div', { class: 'line' },
-      el('span', { class: 'mono' }, c.awb), el('span', {}, c.brand), el('span', { class: 'age' }, c.age)),
+      el('strong', {}, c.name || 'No name'), el('span', { class: 'code' }, c.awb), el('span', { class: 'age' }, c.age)),
     el('div', { class: `said ${c.last_from_customer ? 'customer' : ''}` },
-      c.last_text ? `${c.last_from_customer ? '' : '↳ '}${c.last_text}` : 'No messages yet'),
-    el('div', { class: 'chips' },
+      c.last_text ? `${c.last_from_customer ? '' : 'Sent: '}${c.last_text}` : 'No messages yet'),
+    // A coloured tag only for what somebody has to act on. The rest is plain text.
+    el('div', { class: 'facts' },
       stop && chip('STOP waiting', 'red'),
       !stop && c.maybe_stop && c.desk_reason !== 'stop_check' && chip('Maybe STOP', 'amber'),
       c.overridden && chip('STOP overridden', 'red'),
-      c.desk_reason ? chip(words('desk_reason', c.desk_reason), 'amber') : chip(words('state', c.phase)),
-      chip(words('failure_reason', c.failure_reason)),
-      chip(words('language', c.language)),
+      c.desk_reason && chip(words('desk_reason', c.desk_reason), 'amber'),
       c.owner && chip(c.owner, 'blue'),
-      c.test && chip('Test', 'blue'))));
+      c.test && chip('Test'),
+      el('span', {}, [!c.desk_reason && words('state', c.phase), words('failure_reason', c.failure_reason),
+        words('language', c.language), c.brand].filter(Boolean).join(', ')))));
   }
-  $('list').replaceChildren(...(rows.length ? rows : [el('p', { class: 'empty note' }, 'No chats match.')]));
+  const held = document.activeElement?.closest?.('#list .row')?.dataset.id; // the keyboard stays on its row
+  $('list').replaceChildren(...(rows.length ? rows : [el('p', { class: 'empty note' }, S.filters.find
+    ? `No chat has “${S.filters.find}” in its shipment number or name.` : 'No chat matches these filters.')]));
+  if (held) $('list').querySelector(`[data-id="${held}"]`)?.focus({ preventScroll: true });
 }
 
 /* ---------- one chat ---------- */
 
+// A narrow screen shows one part at a time: the list, the chat or the case. A wide one ignores this.
+function pane(name) { $('view-chats').dataset.pane = name; }
+
 function select(id) {
   if (S.view !== 'chats') show('chats');
+  pane('chat');
   if (id === S.selected) return;
   if (S.selected) S.drafts.set(S.selected, $('reply').value);
   S.selected = id;
   S.chat = null;
-  S.drawn = { options: S.drawn.options };
+  S.drawn = { options: S.drawn.options, numbers: S.drawn.numbers };
   $('reply').value = S.drafts.get(id) || '';
   $('booking').reset();
   showOp();
@@ -306,15 +338,17 @@ function drawHead(data) {
   }
   actions.push(el('a', {
     class: 'link', href: c.customer_url, target: '_blank', rel: 'noopener noreferrer',
-  }, 'Open the customer page ↗'));
+  }, 'Open the customer page'));
   $('chat-head').replaceChildren(
+    el('div', { class: 'ways' },
+      button('‹ All chats', () => pane('list'), { class: 'back' }),
+      button('Case and booking ›', () => pane('case'), { class: 'back case' })),
     el('div', { class: 'line' },
-      el('strong', { class: 'mono' }, c.awb),
-      el('span', {}, c.brand),
-      el('span', {}, data.customer.name || 'No name'),
-      data.customer.phone && el('span', { class: 'mono' }, data.customer.phone),
-      chip(words('language', c.language)),
-      c.test && chip('Test', 'blue'),
+      el('h2', {}, data.customer.name || 'No name'),
+      el('span', { class: 'code' }, c.awb),
+      el('span', {}, [c.brand, words('language', c.language), data.customer.phone].filter(Boolean).join(', '))),
+    el('div', { class: 'line' },
+      c.test && chip('Test'),
       chip(c.desk_reason ? words('desk_reason', c.desk_reason) : words('state', c.phase),
         c.desk_reason ? 'amber' : ''),
       chip(c.owner ? (c.mine ? 'You have it' : `${c.owner} has it`) : 'Bot has it', c.owner ? 'blue' : ''),
@@ -347,10 +381,11 @@ function drawBanners(data) {
 }
 
 function readingText(r) {
-  const what = r.status === 'ok' ? (r.acts.join(', ') || 'nothing') : r.status;
-  const slot = [r.day, r.slot].filter(Boolean).join(' ');
-  const checked = r.checked ? (r.right ? ' · checked, right' : ' · checked, wrong') : '';
-  return `Reader: ${what}${slot ? ` · ${slot}` : ''}${checked}`;
+  const what = r.status === 'ok' ? (r.acts.map((a) => ACT[a] || a).join(', ') || 'nothing')
+    : { stop: ACT.opt_out, pause: 'may want us to stop', unsure: ACT.unsure }[r.status] || r.status;
+  const slot = [DAY[r.day] || r.day, r.slot].filter(Boolean).join(' ');
+  const checked = r.checked ? (r.right ? ' (checked: right)' : ' (checked: wrong)') : '';
+  return `Understood: ${what}${slot ? `, ${slot}` : ''}${checked}`;
 }
 
 function drawMessages(data, first) {
@@ -360,16 +395,15 @@ function drawMessages(data, first) {
   box.replaceChildren(...data.messages.map((m) => {
     const who = m.from === 'customer' ? 'Customer' : m.from === 'bot' ? 'Bot' : m.name;
     const under = [];
-    if (m.buttons.length) under.push(...m.buttons.map((label) => chip(label)));
+    const listed = m.buttons.every((label) => label.split(' / ').every((part) => m.text.includes(part)));
+    if (!listed) under.push(...m.buttons.map((label) => chip(label))); // the text already names them
     if (m.reading) under.push(el('span', {}, readingText(m.reading)));
-    if (m.from === 'bot') {
-      under.push(m.flagged ? chip('Marked wrong', 'amber') : el('button', {
-        type: 'button', class: 'link', onclick: () => act('/flag', { seq: m.seq }, 'Marked. It is now on the list to check.'),
-      }, 'Bot got this wrong'));
-    }
+    const wrong = m.from === 'bot' && (m.flagged ? chip('Marked wrong', 'amber') : el('button', {
+      type: 'button', class: 'link wrong', onclick: () => act('/flag', { seq: m.seq }, 'Marked. It is now on the list to check.'),
+    }, 'Bot got this wrong'));
     return el('li', { class: `msg ${m.from === 'operator' ? 'own' : m.from} ${m.after_override ? 'after-override' : ''}` },
       el('div', { class: 'meta' }, el('span', {}, who), el('span', {}, when(m.at)),
-        m.after_override && chip('Sent after a STOP', 'red')),
+        m.after_override && chip('Sent after a STOP', 'red'), wrong),
       el('div', { class: 'body' }, m.text),
       under.length > 0 && el('div', { class: 'under' }, under));
   }));
@@ -381,6 +415,7 @@ function drawComposer(data) {
   $('reply').disabled = Boolean(locked);
   $('send').disabled = Boolean(locked);
   $('composer').classList.toggle('locked', Boolean(locked));
+  $('composer').classList.toggle('shut', Boolean(locked) && !$('reply').value); // never hides something half written
   $('reply-note').textContent = locked || 'Ctrl or ⌘ + Enter sends. The customer sees exactly this.';
 }
 
@@ -388,28 +423,35 @@ function block(title, ...content) {
   return el('div', { class: 'block' }, el('h3', {}, title), content);
 }
 
-const bullets = (items) => el('ul', {}, items.map((item) => el('li', {}, item)));
+const bullets = (items, kind) => el('ul', { class: kind }, items.map((item) => el('li', {}, item)));
 
 function drawCard(data) {
-  const { card, shipment: s } = data;
-  if (!changed('card', [card, s])) return;
+  const { card, shipment: s, chat: c } = data;
+  if (!changed('card', [card, s, c.phase])) return;
   const address = [s.address.line1, s.address.landmark, s.address.city, s.address.pincode]
     .filter(Boolean).join(', ');
+  const cash = s.payment_mode === 'COD';
+  const same = (s.courier_remark || '').toLowerCase() === (s.failure_reason || '').toLowerCase();
   const rows = [
-    ['Failed because', s.failure_reason],
-    ['Courier said', s.courier_remark],
-    ['Attempt', `${s.attempt_no ?? '?'}, ${when(s.attempted_at)}`],
-    ['Payment', { COD: `Cash on delivery, INR ${s.cod_amount}`, PREPAID_PENDING: 'Online, payment link sent' }[s.payment_mode] ||
-      s.payment_mode],
-    ['Item', s.item_name],
+    ['Failed', `${s.failure_reason}, ${when(s.attempted_at)}`],
+    ['Attempt', s.attempt_no],
+    ['Courier said', same ? '' : s.courier_remark],
     ['Address', address],
+    ['Payment', cash ? '' : { PREPAID: 'Paid online', PREPAID_PENDING: 'Online, payment link sent' }[s.payment_mode] ||
+      s.payment_mode],
   ].filter(([, value]) => value);
   $('tab-card').replaceChildren(
-    block('Why it is here', el('p', {}, card.why)),
-    block('Next step', el('p', { class: 'next' }, card.next)),
-    block('Done', card.done.length ? bullets(card.done) : el('p', { class: 'note' }, 'Nothing yet.')),
-    block('Not done', card.not_done.length ? bullets(card.not_done) : el('p', { class: 'note' }, 'Nothing open.')),
-    block('Shipment', el('dl', {}, rows.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))));
+    el('div', { class: 'next' }, el('h3', {}, 'Next step'), el('p', {}, card.next), el('p', { class: 'why' }, card.why)),
+    // The same label as on the customer's page
+    el('section', { class: 'parcel' },
+      el('div', { class: 'parcel-what' }, el('h2', {}, `${c.brand || ''} ${s.item_name || 'parcel'}`.trim()),
+        el('p', {}, 'Shipment ', el('strong', { class: 'code' }, c.awb))),
+      cash && el('p', { class: 'parcel-cash' }, el('strong', {}, rupees(s.cod_amount)), el('span', {}, 'cash on delivery')),
+      el('p', { class: `parcel-state ${{ BOOKED: 'green', RETURNING: 'green', OPTED_OUT: 'red' }[c.phase] || 'amber'}` },
+        words('state', c.phase))),
+    el('dl', { class: 'block' }, rows.map(([k, v]) => [el('dt', {}, k), el('dd', {}, String(v))])),
+    card.done.length > 0 && block('Done', bullets(card.done, 'done')),
+    card.not_done.length > 0 && block('Still open', bullets(card.not_done, 'open')));
 }
 
 /* ---------- booking ---------- */
@@ -498,7 +540,7 @@ async function book(event) {
     const colour = { succeeded: 'green', rejected: 'red', refused: 'amber', unknown: 'amber' }[done.state];
     if (id === S.selected) {
       result.replaceChildren(el('p', { class: `note ${colour}` }, done.message),
-        done.payment_link ? el('p', { class: 'note mono' }, `Payment link: ${done.payment_link}`) : '');
+        done.payment_link ? el('p', { class: 'note' }, `Payment link: ${done.payment_link}`) : '');
       form.agreed.checked = false;
     }
   } catch (error) {
@@ -513,7 +555,20 @@ async function book(event) {
 
 /* ---------- timeline ---------- */
 
-const SOURCE = { app: ['Our app', ''], courier: ['Courier system', 'blue'], ledger: ['Our write ledger', ''] };
+const SOURCE = { courier: 'Courier system', ledger: 'Sent to the courier' }; // our own entries need no label
+const INSIDE = new Set(['seq', 'template', 'version', 'revision', 'after', 'key']); // for the logs, not for people
+
+// "attempt 1, reason ADDRESS_ISSUE" from our own entries, or one code from the courier's, in plain words
+function plain(detail) {
+  const word = (code) => ['failure_reason', 'desk_reason'].map((f) => words(f, code)).find((w) => w !== code)
+    || String(code).replaceAll('_', ' ');
+  return (detail || '').split(', ').map((part) => {
+    const [name, ...rest] = part.split(' ');
+    if (!rest.length) return word(name);
+    if (INSIDE.has(name)) return '';
+    return ['reason', 'op', 'why', 'state', 'proof', 'code'].includes(name) ? word(rest.join(' ')) : part;
+  }).filter(Boolean).join(', ');
+}
 
 async function loadTimeline() {
   const id = S.selected;
@@ -527,18 +582,18 @@ async function loadTimeline() {
     return;
   }
   if (id !== S.selected) return;
-  $('timeline-of').textContent = `${data.awb}, oldest first`;
+  $('timeline-of').textContent = 'Oldest first';
   $('timeline-problem').hidden = !data.courier_problem;
   $('timeline-problem').textContent = data.courier_problem || '';
   $('timeline').replaceChildren(...data.entries.map((e) => {
-    const [source, colour] = SOURCE[e.source];
-    let detail = e.detail;
+    let detail = plain(e.detail);
     if (e.source === 'ledger') {
       detail = [e.state.replace('_', ' '), `tries ${e.tries}`, `key …${e.key}`,
-        `proof: ${e.proof ? e.proof.replaceAll('_', ' ') : 'none'}`, e.code, e.by].filter(Boolean).join(' · ');
+        `proof: ${e.proof ? e.proof.replaceAll('_', ' ') : 'none'}`, e.code, e.by].filter(Boolean).join(', ');
     }
     return el('li', { class: e.source },
-      el('div', { class: 'meta' }, el('span', {}, when(e.at)), chip(source, colour), e.by && e.source === 'app' && el('span', {}, e.by)),
+      el('div', { class: 'meta' }, el('span', {}, when(e.at)), SOURCE[e.source] && chip(SOURCE[e.source], e.source === 'courier' ? 'blue' : ''),
+        e.by && e.by !== 'tms' && e.source === 'app' && el('span', {}, e.by)),
       el('div', {}, e.title),
       detail ? el('div', { class: 'note' }, detail) : null);
   }));
@@ -556,7 +611,7 @@ function drawPopup(data) {
     $('popup').hidden = false;
     $('popup-ask').hidden = false;
     $('popup-done').hidden = true;
-    $('popup-chat').textContent = `${c.awb} · ${data.customer.name || ''}`;
+    $('popup-chat').textContent = [data.customer.name, c.awb].filter(Boolean).join(', ');
     $('popup-override').hidden = !data.stop.can_override;
     $('popup-note').textContent = c.mine ? '' : `${c.owner} runs this chat. Only they can override.`;
     tick();
@@ -565,7 +620,7 @@ function drawPopup(data) {
   } else if (wasMine && c.opted_out_by === 'customer') { // overriding is off, so nobody was asked
     S.popup = c.id;
     $('popup').hidden = false;
-    $('popup-chat').textContent = `${c.awb} · ${data.customer.name || ''}`;
+    $('popup-chat').textContent = [data.customer.name, c.awb].filter(Boolean).join(', ');
     finishPopup(optedOutBy(c.opted_out_by));
   } else {
     closePopup(); // answered elsewhere, or another chat
@@ -638,7 +693,7 @@ function drawCalls() {
         el('button', { type: 'button', class: 'danger', onclick: () => hangUp('Call ended.', {}) }, 'End call')))] : []),
     ...waiting.map((r) => el('div', { class: 'call' },
       el('div', { class: 'line' }, el('strong', {}, `${r.name || 'A customer'} is calling`)),
-      el('p', { class: 'note' }, `${r.awb} · ${r.brand} · ${r.language}`),
+      el('p', { class: 'note' }, `${r.awb}, ${r.brand}, ${r.language}`),
       r.kept_for && el('p', { class: 'note' }, `${r.kept_for} has this chat, so only they can answer.`),
       !possible && el('p', { class: 'note' }, 'This browser cannot take calls here. The console must be open on https.'),
       el('div', { class: 'actions' },
@@ -726,33 +781,42 @@ function callClock() {
 
 /* ---------- numbers ---------- */
 
-function tile(item) {
-  const colour = item.level === 'red' ? 'red' : item.level === 'amber' ? 'amber' : '';
+// One figure is one line: its name, the number, and what it means. So a column of numbers can be read downwards.
+function figure(item) {
   const badge = item.level && chip(
     { red: '● Red', amber: '▲ Amber', ok: '✓ OK' }[item.level],
     { red: 'red', amber: 'amber', ok: 'green' }[item.level]);
-  return el('div', { class: `tile ${colour}`, 'data-key': item.key },
-    el('div', { class: 'label' }, el('span', {}, item.label), badge),
-    el('div', { class: `value ${/\d/.test(item.display) ? '' : 'words'}` }, item.display),
-    item.counts && el('div', { class: 'counts note' }, item.counts),
-    el('p', { class: 'definition' }, item.definition),
-    item.levels && el('p', { class: 'definition' }, item.levels),
-    item.report && S.me?.role === 'manager' &&
-      el('button', { type: 'button', class: 'link', onclick: () => show('overrides') }, 'Open the override report'));
+  const number = /\d/.test(item.display);
+  const share = item.display.endsWith('%') && el('span', { class: 'bar' }, el('i', {}));
+  if (share) share.firstChild.style.width = item.display;
+  const said = item.display === 'n/a' ? 'No data yet' : item.display[0].toUpperCase() + item.display.slice(1);
+  return el('div', { class: `figure ${item.level || ''}`, 'data-key': item.key },
+    el('h3', {}, item.label),
+    el('div', { class: 'reads' },
+      el('div', { class: number ? 'value' : 'value words' }, said, badge),
+      share, item.counts && el('div', { class: 'note' }, item.counts)),
+    el('div', { class: 'note' }, item.definition, item.levels && ` ${item.levels}`,
+      item.report && S.me?.role === 'manager' && [' ',
+        el('button', { type: 'button', class: 'link', onclick: () => show('overrides') }, 'Open the override report')]));
 }
 
 async function loadNumbers() {
   const data = await api('/metrics');
-  const section = (title, ...content) => el('section', {}, el('h2', {}, title), content);
+  const section = (title, items, note) => el('section', {}, el('h2', {}, title), note && el('p', { class: 'note' }, note),
+    el('div', { class: 'figures' }, items.map(figure)));
+  if (!changed('numbers', { ...data, at: 0 })) { // so a reader keeps their place
+    $('numbers-at').textContent = when(data.at);
+    return;
+  }
   $('view-numbers').replaceChildren(
-    el('p', { class: 'note' }, `Live chats only. As of ${when(data.at)}. Prices are assumed until Finance gives real ones.`),
-    section('Outcomes', el('div', { class: 'tiles' }, data.outcomes.map(tile))),
-    section('Cost', el('div', { class: 'tiles' }, data.costs.map(tile))),
-    section('Must stay at zero', el('div', { class: 'tiles' }, data.zeros.map(tile))),
-    section('Reader health',
-      el('p', { class: 'note' }, 'Amber and red levels are starting guesses. Below 50 messages a number is not judged.'),
-      el('div', { class: 'tiles' }, data.reader.map(tile))),
-    section('Handoffs by reason', data.handoffs_by_reason.length
+    el('p', { class: 'note' }, 'Live chats only, as of ', el('span', { id: 'numbers-at' }, when(data.at)),
+      '. Prices are assumed until Finance gives real ones.'),
+    section('Outcomes', data.outcomes),
+    section('Must stay at zero', data.zeros),
+    section('Cost', data.costs),
+    section('Reader health', data.reader,
+      'Amber and red levels are starting guesses. Below 50 messages a number is not judged.'),
+    el('section', {}, el('h2', {}, 'Handoffs by reason'), data.handoffs_by_reason.length
       ? el('table', {}, el('tr', {}, el('th', {}, 'Reason'), el('th', {}, 'Chats')),
         data.handoffs_by_reason.map((r) => el('tr', {}, el('td', {}, r.reason), el('td', {}, String(r.chats)))))
       : el('p', { class: 'note' }, 'No chat has been handed to the desk yet.')));
@@ -770,8 +834,8 @@ async function loadOverrides() {
   }
   const rows = data.overrides.map((o) => el('tr', { class: o.reviewed_at ? '' : 'unseen' },
     el('td', {}, o.operator),
-    el('td', { class: 'mono' }, o.awb),
-    el('td', {}, o.test ? chip('Test', 'blue') : chip('Live')),
+    el('td', { class: 'code' }, o.awb),
+    el('td', {}, o.test ? 'Test' : 'Live'),
     el('td', {}, when(o.stop_at)),
     el('td', {}, when(o.override_at)),
     el('td', {}, String(o.messages_after)),
@@ -798,7 +862,7 @@ async function loadOverrides() {
   $('view-overrides').replaceChildren(
     el('h2', {}, 'Overriding a STOP'),
     el('div', { id: 'override-switch', class: 'switch' },
-      el('p', {}, el('strong', {}, allowed ? 'On. ' : 'Off. '), allowed
+      el('p', {}, chip(allowed ? 'On' : 'Off', allowed ? 'red' : 'green'), ' ', allowed
         ? 'When a customer says STOP to an operator, a pop-up gives the operator 10 seconds to override it.'
         : 'When a customer says STOP, they are opted out at once, also in a chat an operator runs.'),
       el('p', { class: 'note' }, allowed
@@ -810,7 +874,7 @@ async function loadOverrides() {
     el('p', { class: 'note' }, 'Every time an operator kept chatting after a customer asked to stop. Newest first. ' +
       'Rows are never edited or deleted. Operator names are the ones typed at login.'),
     rows.length
-      ? el('table', {}, el('tr', {}, head.map((h) => el('th', {}, h))), rows)
+      ? el('div', { class: 'wide' }, el('table', {}, el('tr', {}, head.map((h) => el('th', {}, h))), rows))
       : el('p', {}, 'No overrides. Nobody has chatted on after a STOP.'));
 }
 
@@ -830,29 +894,30 @@ async function loadCheck() {
     };
     const readAct = r.status === 'stop' || r.status === 'pause' ? 'opt_out'
       : r.status === 'unsure' || !r.acts.length ? 'unsure' : r.acts[0];
-    const actPick = el('select', { 'aria-label': 'What they meant' }, option('', 'What they meant'), data.acts.map((a) => option(a, a.replaceAll('_', ' '))));
-    const dayPick = el('select', { 'aria-label': 'Day' }, option('', 'No day'), data.days.map((d) => option(d)));
+    const actPick = el('select', { 'aria-label': 'What they meant' }, option('', 'What did they mean?'), data.acts.map((a) => option(a, ACT[a] || a)));
+    const dayPick = el('select', { 'aria-label': 'Day' }, option('', 'No day'), data.days.map((d) => option(d, DAY[d] || d)));
     const slotPick = el('select', { 'aria-label': 'Slot' }, option('', 'No slot'), data.slots.map((s) => option(s)));
     const fix = el('div', { class: 'actions' }, actPick, dayPick, slotPick, el('button', {
       type: 'button',
       onclick: () => actPick.value && save({ act: actPick.value, day: dayPick.value || null, slot: slotPick.value || null }),
     }, 'Save'));
     fix.hidden = true;
-    return el('div', { class: 'reading' },
+    return el('li', { class: 'reading' },
       el('div', { class: 'body' }, r.text),
-      el('div', { class: 'note' }, `${readingText({ ...r, checked: false })} · ${words('language', r.language)} · ${r.awb}`,
-        r.flagged ? ' ' : '', r.flagged && chip('Marked wrong by the desk', 'amber')),
+      el('div', { class: 'note' }, readingText({ ...r, checked: false }),
+        r.flagged && [' ', chip('Marked wrong by the desk', 'amber')]),
       el('div', { class: 'actions' },
-        el('button', { type: 'button', onclick: () => save({ act: readAct, day: r.day, slot: r.slot }) }, 'Reader was right'),
-        el('button', { type: 'button', onclick: () => { fix.hidden = false; } }, 'Reader was wrong…'),
-        el('button', { type: 'button', class: 'link', onclick: () => select(r.conversation_id) }, 'Open chat')),
+        el('button', { type: 'button', onclick: () => save({ act: readAct, day: r.day, slot: r.slot }) }, 'That is right'),
+        el('button', { type: 'button', onclick: () => { fix.hidden = !fix.hidden; if (!fix.hidden) actPick.focus(); } }, 'That is wrong'),
+        el('button', { type: 'button', class: 'link', onclick: () => select(r.conversation_id) }, 'Open the chat'),
+        el('span', { class: 'note' }, `${words('language', r.language)}, `, el('span', { class: 'code' }, r.awb))),
       fix);
   });
   $('view-check').replaceChildren(
-    el('h2', {}, 'Check readings'),
-    el('p', { class: 'note' }, `${data.waiting} waiting. Every stop and pause, every booking until 234 are done, ` +
+    el('h2', {}, 'Did the bot understand these messages?'),
+    el('p', { class: 'note' }, `${data.waiting} waiting. The list has every possible STOP, every booking until 234 are done, ` +
       'and a sample of the rest.'),
-    ...(items.length ? items : [el('p', {}, 'Nothing to check right now.')]));
+    items.length ? el('ol', { class: 'readings' }, items) : el('p', {}, 'Nothing to check right now.'));
 }
 
 /* ---------- views and events ---------- */
@@ -883,7 +948,23 @@ for (const button of document.querySelectorAll('[data-view]')) {
 }
 $('override-alert').addEventListener('click', () => show('overrides'));
 
+$('filters').addEventListener('submit', (event) => event.preventDefault());
+$('filters-open').addEventListener('click', () => {
+  const open = $('filters-more').hidden;
+  $('filters-more').hidden = !open;
+  $('filters-open').setAttribute('aria-expanded', String(open));
+});
+let typing;
+$('filters').elements.find.addEventListener('input', (event) => { // after a short rest, not on every letter
+  clearTimeout(typing);
+  typing = setTimeout(() => {
+    S.filters.find = event.target.value.trim();
+    S.page = 1;
+    refreshList();
+  }, 250);
+});
 $('filters').addEventListener('change', (event) => {
+  if (event.target.name === 'find') return;
   S.filters[event.target.name] = event.target.value;
   event.target.classList.toggle('on', Boolean(event.target.value));
   S.page = 1;
@@ -892,6 +973,7 @@ $('filters').addEventListener('change', (event) => {
 $('clear-filters').addEventListener('click', () => {
   S.filters = {};
   S.page = 1;
+  $('filters').elements.find.value = '';
   for (const select of $('filters').querySelectorAll('select')) {
     select.value = '';
     select.classList.remove('on');
@@ -927,6 +1009,7 @@ for (const tab of document.querySelectorAll('[data-tab]')) {
     if (S.tab === 'timeline') loadTimeline();
   });
 }
+$('side-back').addEventListener('click', () => pane('chat'));
 $('timeline-refresh').addEventListener('click', loadTimeline);
 $('booking').addEventListener('submit', book);
 $('booking').addEventListener('input', (event) => {

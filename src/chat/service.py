@@ -9,7 +9,18 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter
 from psycopg import Connection
 
-from chat import chat_routes, engine, eval_routes, questions, readings, reminders, stop, templates, words
+from chat import (
+    chat_routes,
+    engine,
+    eval_routes,
+    questions,
+    readings,
+    reminders,
+    spoken,
+    stop,
+    templates,
+    words,
+)
 from chat.engine import CheckPincode, Commit, Decision, Heard, PincodeChecked, View, Written
 from core import calls, conversations, events, handoffs, jobs, messages, proposals
 from core.clock import IST
@@ -138,14 +149,18 @@ class ChatService:
             p = proposals.current(conn, conv["id"])
             ndr = conversations.ndr_of(conn, conv["id"])
         brand = self.ctx.brands.get(ndr["brand"])
-        picked = templates.option_number(row["body"], q)
-        text = str(picked) if picked else row["body"]
-        asked = questions.to_asked(q, india_date(row["created_at"]), p["op"] if p else None, text)
+        text, today = row["body"], india_date(row["created_at"])
+        picked = templates.option_number(text, q) or (spoken.option_number(text) if q and q.options else None)
+        if picked:
+            text = str(picked)
+        elif not (q and q.kind == "address"):
+            text = spoken.with_weekdays(text, today, len(q.options) if q else 0)
+        asked = questions.to_asked(q, today, p["op"] if p else None, text)
         reading = self.ctx.reader.read(text, asked, conv["language"])
         if reading["status"] == "pause" and words.is_thanks(
             text
         ):  # the reader takes a Tamil thank-you for a STOP
-            reading = {**reading, "status": "unsure", "stop_hint": False, "why": "thanks"}
+            reading = {**reading, "status": "ok", "acts": ["off_topic"], "stop_hint": False, "why": "thanks"}
         if reading["language"] == conv["language"] == "en" and not ndr["preferred_language"]:
             reading = {
                 **reading,
@@ -373,7 +388,7 @@ class ChatService:
         p = proposals.current(conn, conv["id"])
         ship, s = conv["shipment"] or {}, self.ctx.settings
         mode = ship.get("payment_mode") or ndr["payment_mode"] or "COD"
-        settled = conv["phase"] in ("BOOKED", "RETURNING")
+        settled = conv["phase"] in ("BOOKED", "RETURNING") or bool(conv["outcome"])
         return View(
             phase=conv["phase"], now=self.ctx.clock.now(), starts=s.slot_starts, desk_reason=conv["desk_reason"],
             question=Question.from_json(conv["open_question"]), draft=conv["draft"],

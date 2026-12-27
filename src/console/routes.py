@@ -170,6 +170,7 @@ def router(ctx: Context) -> APIRouter:
         brand: str = "",
         language: str = "",
         mode: str = "",
+        find: str = "",
         page: int = 1,
     ) -> dict:
         filters = {
@@ -179,6 +180,7 @@ def router(ctx: Context) -> APIRouter:
             "brand": brand,
             "language": language,
             "mode": mode if mode in ("live", "test") else "",
+            "find": find.replace("\0", "").strip()[:60],
         }
         with ctx.db.tx() as conn:
             return {

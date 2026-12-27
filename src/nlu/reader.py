@@ -21,7 +21,7 @@ from pathlib import Path
 
 from core.types import LANGS, Asked, Reading
 
-from . import classifier, details, validate
+from . import classifier, details, everyday, validate
 from .language import Language
 from .rules import base
 from .rules import checks as rules
@@ -95,7 +95,10 @@ BADSET = _w(
 )
 DONTKNOW = re.compile(
     r"\b(pata nahi|pata nhi|nahi pata|nhi pata|maloom nahi|(do ?n['’]?o?t|not) (know|have)|no (landmark|idea)"
-    r"|(koi )?landmark (nahi|nhi|illa|illai|ille)|theriya\w*)\b|पता नहीं|मालूम नहीं|தெரிய(ாது|ல)",
+    r"|(koi )?landmark (\w+ )?(nahi|nhi|illa|illai|ille)|theriya\w*)\b|पता नहीं|मालूम नहीं|தெரிய(ாது|ல)"
+    r"|(लैंडमार्क|लैंड मार्क|जगह)( \S+)? (नहीं|नही)|(லேண்ட்மார்க்|அடையாள\S*)( \S+)? (இல்ல|கிடையா)"
+    r"|^\W*(?:none|nothing(?: near(?:by)?)?|(?:kuch|koi)(?: bhi)? (?:nahi|nhi)(?: hai)?|(?:edhuvum|onnum) ill\w*"
+    r"|कुछ (?:नहीं|नही)(?: है)?|(?:எதுவும்|ஒன்றும்) இல்ல\S*)\W*$",
     re.I,
 )
 BUSSTOP = re.compile(r"\bbus[ -]?stop\b", re.I)
@@ -121,6 +124,15 @@ PLACEWORD = re.compile(
     r"|pharmacy|bus stand|station|mall|park|bank|atm|gate|signal|tank|hall|office|market|shop|store|hotel"
     r"|restaurant|theatre|circle|chowk)\b|मंदिर|स्कूल|अस्पताल|கோவில்|பள்ளி|நிலையம்",
     re.I,
+)
+DATED = re.compile(  # "25th", "25 dec", "on 25". Not a time ("18:30", "5 pm") and not an amount
+    r"\b\d{1,2} ?(?:st|nd|rd|th|tar[ei]+kh|thethi|thedhi|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"
+    r"|\b\d{1,2} ?(?:तारीख|तारिख|தேதி|ஆம் தேதி|ம் தேதி)|\b\d{1,2}/\d{1,2}\b"
+    r"|(?<![\d:.₹])\b(?:1[3-9]|2\d|3[01])\b(?! ?(?:[:.]\d|h\b|hrs|am\b|pm\b|baje|बजे|mani|மணி|rs|rupe|%|min))",
+    re.I,
+)
+SENTENCE = re.compile(  # "it is urgent" is not a landmark
+    r"\b(?:i|it|is|am|are|was|we|you|need|want|have|will|hai|hoon|hu|tha|thi|mujhe|irukk\w*|iruk\w*)\b", re.I
 )
 STOPPISH = _w("STOP DONT ENOUGH UNSUB MSG CONTACT DISTURB SPAM NUM REMOVE LISTW CALL")
 SPLIT = re.compile(
@@ -154,6 +166,42 @@ def _swap(t: str) -> str:
         t,
         flags=re.I,
     )
+
+
+_CUT = re.compile(r"([,;!\n।]+|\.(?=\s)|\s(?:and|also|but|aur|lekin|और|लेकिन|மற்றும்|ஆனால்)\s)", re.I)
+_WISH = ("COME", "SEND", "DELIVER", "CALL")
+_TAIL = _w("D_TODAY D_TOM D_AFT S_M S_A S_E COME SEND DELIVER POLITE FUTV")
+
+
+def _only_address(text: str) -> tuple[str, str]:
+    """-> (the address, the rest). The rest is a delivery wish ("and please come on Friday morning") or says that
+    there is no landmark. It must never be saved as part of an address."""
+    pieces = _CUT.split(text)
+    kept = rest = ""
+    for i in range(0, len(pieces), 2):
+        x, before = pieces[i], pieces[i - 1] if i else ""
+        m = base.Msg(x)
+        place = PLACEWORD.search(x) or m.has("APART", "LANDMARK", "PLACE", "ADDR", "PINW")
+        wish = Reader._dayslot(m) or m.has(*_WISH) and not re.search(r"\d", x)
+        if DONTKNOW.search(x) and not re.search(r"\d", x) or m.toks and wish and not place:
+            rest += f"{x}, "
+            continue
+        x, tail = _tail(x)
+        kept += before * bool(kept) + x
+        rest += tail
+    return kept, rest
+
+
+def _tail(x: str) -> tuple[str, str]:
+    """'near the temple tomorrow evening' -> ('near the temple', 'tomorrow evening')"""
+    words = x.split()
+    n = len(words)
+    known = lambda w: base._concepts(w.lower().strip(".,!?"))
+    while n > 1 and known(words[n - 1]) & _TAIL:
+        n -= 1
+    if not any(c[:2] in ("D_", "S_") for w in words[n:] for c in known(w)):
+        return x, ""
+    return " ".join(words[:n]), " ".join(words[n:])
 
 
 def _timed(x: str) -> bool:
@@ -201,6 +249,15 @@ def _wants(m) -> bool | None:
 
 def _ok(act: str, why: str, **more) -> dict:
     return dict(status="ok", acts=[act], why=why, **more)
+
+
+def _address_and_time(rest: str) -> dict:
+    m = base.Msg(rest)
+    day, slot = base._day(m), base._slot(m)
+    day = None if day in ("PAST", "UNCLEAR") else day
+    if not day:
+        return _ok("fix_address", "address_answer")
+    return dict(status="ok", acts=["fix_address", "request_slot"], why="address_and_time", day=day, slot=slot)
 
 
 def _unsure(why: str) -> dict:
@@ -308,6 +365,8 @@ class Reader:
                 )
             ):
                 out = _unsure("not_a_clear_yes")
+        if "opt_out" not in (p["act"], c[0]):
+            out = everyday.second_look(clean, m, out, asked, _wants(m)) or out
         signals = {
             "rules_act": p["act"],
             "clf_act": c[0],
@@ -330,7 +389,7 @@ class Reader:
             elif x == "last":
                 hit.add(n)
             elif x.isdigit():
-                hit.add(99)
+                hit.add(int(x))
             else:
                 rest.append(x)
         if not hit or any(x not in CHOICE_FILL for x in rest):
@@ -372,11 +431,13 @@ class Reader:
         )
 
     @staticmethod
-    def _no(m, text: str) -> bool:
+    def _no(m, text: str, vendam: bool = False) -> bool:
+        """`vendam`: Tamil "don't want" is a plain no too. It is not when we ask about sending the parcel back."""
+        no = {"NEG", "NOWANT"} if vendam else {"NEG"}
         return (
             "?" not in text
-            and m.has("NEG")
-            and all(k.c & {"NEG", "POLITE"} or k.w in FILL for k in m.toks)
+            and m.has(*no)
+            and all(k.c & {*no, "POLITE"} or k.w in FILL for k in m.toks)
             and not m.has("YES")
         )
 
@@ -398,6 +459,7 @@ class Reader:
                     day=picked.get("day"),
                     slot=picked.get("slot"),
                     choice=n,
+                    said="",
                 )
             if n == 0:
                 return _unsure("bad_option_number")
@@ -406,6 +468,8 @@ class Reader:
             if EITHER.search(text) and len(m.toks) <= 6 and not m.all & STOPPISH:
                 return _unsure("either_is_fine")
             if self._yes(m, text, None):
+                if options[0] == {"act": "request_slot"} and options[1:] == [{"act": "refuse_delivery"}]:
+                    return _ok("request_slot", "still_wants_it", choice=1)
                 return _unsure("yes_to_which_one")
             if self._no(m, text):
                 return _ok("deny", "none_of_the_options")
@@ -419,13 +483,14 @@ class Reader:
                     return r if r["status"] in ("stop", "pause") else _unsure("choice_plus_unclear")
                 return dict(
                     r,
+                    said=q[2],
                     acts=[o["act"]] + r["acts"],
                     day=o.get("day"),
                     slot=o.get("slot"),
                     choice=int(q[1]),
                     why="option_and_more",
                 )
-        ds = self._dayslot(m, neg=kind == "confirm")
+        ds = None if DATED.search(details.digits(text)) else self._dayslot(m, neg=kind == "confirm")
         if kind == "slot" and not ds:
             toks = _tokens(text)
             h = [int(x) for x in toks if x.isdigit()]
@@ -452,7 +517,7 @@ class Reader:
                     return _unsure("cancel_what") if m.has("CANCEL") else None
             if self._yes(m, text, pend.get("act")):
                 return _ok("confirm", "plain_yes")
-            if self._no(m, text):
+            if self._no(m, text, vendam=pend.get("act") != "refuse_delivery"):
                 return _ok("deny", "plain_no")
             if ds and pend.get("act") == "request_slot":
                 if (
@@ -471,9 +536,10 @@ class Reader:
                 return _unsure("question_not_yes")
         if kind == "address":
             miss = asked.get("missing") or ["line1", "landmark", "pincode"]
-            if DONTKNOW.search(text):
+            said, rest = _only_address(text)
+            e = details.extract(said)
+            if DONTKNOW.search(text) and not (e["pincode"] or e["line1"]):
                 return _ok("deny", "part_unknown")
-            e = details.extract(text)
             part = e["pincode"] or e["rejected"] or e["problem"] or e["line1"] or e["landmark"]
             # A misspelt "stop" or a refusal must never be saved as part of an address.
             if re.match(r"\W*(how|what|why|when|who|where)\b", text, re.I):
@@ -496,7 +562,7 @@ class Reader:
                 and (e["pincode"] or e["rejected"] or e["problem"])
                 or act == "fix_address"
             ):
-                return _ok("fix_address", "address_answer")
+                return _address_and_time(rest)
             asks = "?" in text or m.has("WHEN", "WHERE", "WHY", "WHO", "WHAT", "HOWMUCH")
             if (
                 (place or act in ("unclear", "off_topic", "deny", "request_slot"))
@@ -504,9 +570,18 @@ class Reader:
                 and not ds
                 and len(m.toks) <= 8
                 and not m.has("NEG", "NOWANT", "CANCEL", "DONT", "YES", "SAMEW")
-                and (len(miss) == 1 and miss[0] != "pincode" or e["line1"])
+                and not all(k.c & {"GREET", "POLITE"} for k in m.toks)
+                and (
+                    len(miss) == 1
+                    and miss[0] != "pincode"
+                    or e["line1"]
+                    or e["landmark"]
+                    or "landmark" in miss
+                    and "line1" not in miss
+                    and not SENTENCE.search(text)
+                )
             ):
-                return _ok("fix_address", "address_answer")
+                return _address_and_time(rest)
         elif ds and kind != "confirm":
             d, s = ds
             if kind == "choice":
@@ -612,15 +687,20 @@ class Reader:
         if "request_slot" not in acts + maybe:
             day = slot = None
         if "request_slot" in acts:
-            if asked.get("kind") == "slot" and day in (None, "UNCLEAR"):
+            if DATED.search(details.digits(text)) and day in (None, "UNCLEAR"):
+                day = "UNCLEAR"  # they named a date: ask, do not put the day we asked about in its place
+            elif asked.get("kind") == "slot" and day in (None, "UNCLEAR"):
                 day = asked.get("day")
             if asked.get("kind") == "day" and not slot:
                 slot = asked.get("slot")
             missing = [k for k, v in (("day", day), ("slot", slot)) if v in (None, "UNCLEAR", "PAST")]
         if "fix_address" in acts:
-            e = details.extract(text)
+            said, _ = _only_address(
+                out.get("said", text)
+            )  # the number of a menu choice is not a house number
+            e = details.extract(said)
             w = asked.get("missing") if asked.get("kind") == "address" else None
-            plain = re.sub(r"\s+", " ", text).strip(" .,")
+            plain = re.sub(r"\s+", " ", said).strip(" .,")
             if (
                 w
                 and len(w) == 1
@@ -630,7 +710,14 @@ class Reader:
                 and (w[0] == "landmark" or w[0] == "line1" and any(x.isdigit() for x in plain))
             ):
                 e.update(line1=None, landmark=None)
-                e[w[0]] = plain
+                e[w[0]] = plain or None
+            elif (
+                w
+                and "landmark" in w
+                and "line1" not in w
+                and not (e["pincode"] or e["rejected"] or e["landmark"])
+            ):
+                e.update(line1=None, landmark=plain or None)
             address = {k: e[k] for k in ("line1", "landmark", "pincode", "rejected", "problem")}
             missing += [k for k in w or ("line1", "landmark", "pincode") if not e[k]]
         # Anything that might hold an address or phone number stays on our server.

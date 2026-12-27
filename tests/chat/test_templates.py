@@ -60,7 +60,7 @@ def test_scripts_are_not_mixed_up(lang):
 def test_every_template_can_be_filled_in(lang):
     samples = {
         "when": (date(2026, 12, 24), "evening"), "day": date(2026, 12, 24), "last": date(2026, 12, 26), "slot": "evening",
-        "slots": ["morning", "evening"], "days": [date(2026, 12, 24)], "missing": ("line1", "landmark", "pincode"),
+        "count": 3, "missing": ("line1", "landmark", "pincode"),
         "pincode": "560038", "line1": "14 {x} Street", "landmark": "tank", "link": "https://pay.example/1",
     }  # fmt: skip
     known = {"goods", "parcel", "amount", "last4"}
@@ -95,12 +95,15 @@ def test_two_languages_in_one_message():
     assert text.count("1. ") == 2 and buttons[0]["label"].count(" / ") == 1
 
 
-def test_day_and_time_buttons_send_words():
+def test_days_and_times_are_numbered_like_every_other_list():
     q = questions.which_time(date(2026, 12, 24), NOW, dates.SLOT_STARTS)
-    _, buttons = templates.render(("hinglish",), (), q, FACTS)
-    assert [b["send"] for b in buttons] == ["subah", "dopahar", "shaam"]
+    text, buttons = templates.render(("hinglish",), (), q, FACTS)
+    assert [(b["label"], b["send"]) for b in buttons] == [("Subah", "1"), ("Dopahar", "2"), ("Shaam", "3")]
+    assert text.splitlines()[:3] == ["1. Subah", "2. Dopahar", "3. Shaam"]
     _, buttons = templates.render(("en",), (), questions.which_day(None, NOW, dates.SLOT_STARTS), FACTS)
-    assert [b["send"] for b in buttons] == ["Wednesday", "Thursday", "Friday", "Saturday"]
+    assert [b["label"] for b in buttons] == [
+        "Wednesday 23 December", "Thursday 24 December", "Friday 25 December", "Saturday 26 December",
+    ]  # fmt: skip
 
 
 def test_tone_changes_only_the_opener_and_the_closing():
