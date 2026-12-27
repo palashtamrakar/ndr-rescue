@@ -30,7 +30,7 @@ The app does not start without them, and names the ones that are missing. Passwo
 |---|---|---|---|
 | `POLL_ENABLED` | `false` | Looks for new failed deliveries with `TMS_API_KEY`, and starts chats | On, for real work and for the demo |
 | `EVAL_ENABLED` | `false` | Opens the two [test routes](test-routes.md) | On, only while somebody tests. Off before real customers |
-| `REVIEWER_LOGIN` | `false` | Shows **Skip login** on the login page. **Anybody with the address can then enter as an operator, a manager or a customer, without a password**, and see every chat | On, only for a demo that strangers should try. Never with real customers |
+| `REVIEWER_LOGIN` | `false` | Shows **Skip login** on the login page. **Anybody with the address can then enter as an operator, a manager or a customer, without a password**, and see every chat. **Numbers** and **Check the bot** show an invented example, marked as one, until there are real messages | On, only for a demo that strangers should try. Never with real customers |
 | `JOBS_ENABLED` | `true` | Runs all timed work: first messages, reminders, polling, and finishing changes that are not confirmed. A STOP that waits for its pop-up is carried out even when this is off | Off, only for a short time in an emergency |
 | `CALLS_ENABLED` | `true` | Shows **Call us** on the customer's page | Off, if nobody can answer or calls do not connect |
 

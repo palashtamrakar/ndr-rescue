@@ -252,6 +252,10 @@ function drawHeader(data) {
   $('persona-who').textContent = { 'Reviewer.ops': 'Ops worker', 'Reviewer.manager': 'Manager' }[data.me.name] || $('who').textContent;
   $('who').hidden = data.me.reviewer; // reviewers change the persona here
   $('persona').hidden = !data.me.reviewer;
+  if (S.reviewer !== data.me.reviewer) { // a page opened by its address was drawn before this was known
+    S.reviewer = data.me.reviewer;
+    if (S.reviewer && ['numbers', 'check'].includes(S.view)) PAGES[S.view]().catch((error) => toast(error.message, true));
+  }
   const manager = data.me.role === 'manager';
   document.querySelector('.manager-only').hidden = !manager;
   $('nav-people').hidden = !data.me.admin;
@@ -1200,11 +1204,28 @@ function goal(item, n, note) {
       none ? (nobody ? 'None failed since we started' : 'Not known yet') : item.met ? 'On goal' : 'Missing the goal'));
 }
 
+/* Reviewers see an invented example until there are real messages. tools/example_day.py makes it */
+async function example() {
+  S.sample ??= await fetch('/ops/static/example.json', { credentials: 'same-origin' }).then((r) => { if (!r.ok) throw new Error('The example did not load.'); return r.json(); });
+  return S.sample;
+}
+const wantsExample = (empty) => Boolean(S.reviewer) && (S.example ?? empty);
+function exampleBar(on, load) {
+  if (!S.reviewer) return null;
+  return el('div', { class: `sample ${on ? 'on' : ''}` },
+    on && el('p', {}, el('strong', {}, 'Example, not real results. '),
+      `${S.sample.customers} invented customers, played through the real bot. We chose what they say, so the shares prove nothing.`),
+    el('button', { type: 'button', onclick: () => { S.example = !on; load().catch((error) => toast(error.message, true)); } },
+      on ? 'Show the real data' : 'Show an example'));
+}
+
 async function loadNumbers() {
-  const data = await api('/metrics');
+  let data = await api('/metrics');
+  const sample = wantsExample(data.flow[1][1] === 0);
+  if (sample) data = (await example()).numbers;
   const section = (title, items, note) => el('section', {}, el('h2', {}, title), note && el('p', { class: 'note' }, note),
     el('div', { class: 'figures' }, items.map(figure)));
-  if (!changed('numbers', { ...data, at: 0 })) { // so a reader keeps their place
+  if (!changed('numbers', { ...data, at: 0, sample })) { // so a reader keeps their place
     $('numbers-at').textContent = when(data.at);
     return;
   }
@@ -1216,8 +1237,9 @@ async function loadNumbers() {
   const most = Math.max(1, data.flow[0][1]);
   $('view-numbers').replaceChildren(
     el('h1', {}, 'Are we rescuing deliveries?'),
-    el('p', { class: 'lead' }, 'Live chats only, as of ', el('span', { id: 'numbers-at' }, when(data.at)),
+    el('p', { class: 'lead' }, sample ? 'Invented chats, as of ' : 'Live chats only, as of ', el('span', { id: 'numbers-at' }, when(data.at)),
       '. Prices are assumed until Finance gives real ones.'),
+    exampleBar(sample, loadNumbers),
     el('div', { class: 'goals' }, data.top.map((item, n) => goal(item, n, notes[item.key]))),
     el('div', { class: 'two' },
       el('section', {}, el('h2', {}, 'Where failed deliveries end up'),
@@ -1353,14 +1375,20 @@ async function loadPeople() {
 /* ---------- checking the reader ---------- */
 
 async function loadCheck() {
-  const data = await api('/readings');
+  let data = await api('/readings');
+  const sample = wantsExample(data.waiting === 0);
+  if (sample) data = (await example()).check;
   const option = (value, label) => el('option', { value }, label ?? value);
   const items = data.readings.map((r) => {
     const save = async (body) => { // the bot's own answer shows only now, so it cannot lead anyone
       try {
-        const { right, read_as: read } = await api(`/readings/${r.message_id}/label`, body);
+        const guess = r.read_as; // only in the example, where nothing is saved
+        const { right, read_as: read } = sample
+          ? { right: body.act === guess.act && (body.act !== 'request_slot' || (body.day === guess.day && body.slot === guess.slot)), read_as: guess }
+          : await api(`/readings/${r.message_id}/label`, body);
+        if (sample) Object.assign(data, { readings: data.readings.filter((x) => x !== r), waiting: data.waiting - 1 });
         const slot = [DAY[read.day] || read.day, read.slot].filter(Boolean).join(' ');
-        toast(`Saved. The bot understood: ${ACT[read.act] || read.act}${slot ? `, ${slot}` : ''}. ${right ? 'The same.' : 'Not the same.'}`);
+        toast(`${sample ? 'Example, not saved.' : 'Saved.'} The bot understood: ${ACT[read.act] || read.act}${slot ? `, ${slot}` : ''}. ${right ? 'The same.' : 'Not the same.'}`);
         loadCheck();
       } catch (error) {
         toast(error.message, true);
@@ -1382,13 +1410,14 @@ async function loadCheck() {
       r.flagged && el('div', { class: 'note' }, chip('Marked wrong by the desk', 'amber')),
       fix,
       el('div', { class: 'actions' },
-        el('button', { type: 'button', class: 'link', onclick: () => select(r.conversation_id) }, 'Open the chat'),
+        !sample && el('button', { type: 'button', class: 'link', onclick: () => select(r.conversation_id) }, 'Open the chat'),
         el('span', { class: 'note' }, `${r.language}, `, el('span', { class: 'code' }, r.awb))));
   });
   $('view-check').replaceChildren(
     el('h1', {}, 'What did these customers mean?'),
     el('p', { class: 'lead' }, `${data.waiting} waiting. The list has every possible STOP, every booking until 234 are done, ` +
       'and a sample of the rest. You see what the bot understood after you save.'),
+    exampleBar(sample, loadCheck),
     items.length ? el('ol', { class: 'readings' }, items) : el('p', {}, 'Nothing to check right now.'));
 }
 

@@ -48,7 +48,7 @@ from core.origin import same_origin
 from core.types import Op, WholeText
 
 WEB = Path(__file__).parent / "web"
-ASSETS = {"app.js": "text/javascript", "app.css": "text/css", "icon.svg": "image/svg+xml"}
+ASSETS = {"example.json": "application/json", "app.js": "text/javascript", "app.css": "text/css", "icon.svg": "image/svg+xml"}
 BODY_MAX = 4096  # the login form
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; "

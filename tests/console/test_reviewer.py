@@ -62,3 +62,13 @@ def test_another_site_cannot_change_the_persona(demo):
 
 def test_the_passwords_still_work(demo):
     assert me(Desk(demo, "Fatima", "test-password").web)["name"] == "Fatima"
+
+
+def test_the_example_is_invented_and_fits_the_pages(demo, desk):
+    web = Desk(demo, "", "").web
+    found = web.get("/ops/static/example.json").json()
+    assert found["numbers"].keys() == desk.web.get("/ops/api/metrics").json().keys()
+    assert found["check"].keys() == desk.web.get("/ops/api/readings").json().keys()
+    assert found["check"]["readings"] and all(r["awb"].startswith("EXAMPLE") for r in found["check"]["readings"])
+    script = web.get("/ops/static/app.js").text
+    assert "Example, not real results." in script

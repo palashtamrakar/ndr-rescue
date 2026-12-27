@@ -1,0 +1,511 @@
+{
+ "customers": 90,
+ "numbers": {
+  "at": "2026-12-23T09:38:00+00:00",
+  "top": [
+   {
+    "key": "rescued",
+    "label": "Rescued",
+    "goal": null,
+    "display": "65.6%",
+    "counts": "59 of 90",
+    "met": null
+   },
+   {
+    "key": "resolve_median",
+    "label": "Time to resolve, median",
+    "goal": "Goal: under 2 h",
+    "display": "8 min",
+    "counts": "66 resolved, 13 cases still open, oldest 5 h 36 min",
+    "met": true
+   },
+   {
+    "key": "cost_with_desk",
+    "label": "Cost per rescue, with desk time",
+    "goal": "Goal: ₹10 or less",
+    "display": "₹5.03",
+    "counts": "₹297.00 ÷ 59 rescued",
+    "met": true
+   },
+   {
+    "key": "contacted_30",
+    "label": "Messaged within 30 minutes",
+    "goal": "Goal: every customer",
+    "display": "100.0%",
+    "counts": "89 of 89",
+    "met": true
+   }
+  ],
+  "flow": [
+   [
+    "Failed deliveries",
+    90
+   ],
+   [
+    "Messaged",
+    90
+   ],
+   [
+    "Settled",
+    66
+   ],
+   [
+    "Rescued",
+    59
+   ]
+  ],
+  "outcomes": [
+   {
+    "key": "eligible",
+    "label": "Eligible NDRs",
+    "display": "90",
+    "value": 90,
+    "definition": "Live failed deliveries, leaving out people who had opted out before we could send a first message."
+   },
+   {
+    "key": "contacted",
+    "label": "Contacted",
+    "display": "100.0%",
+    "value": 100.0,
+    "definition": "NDRs with a first message in their chat ÷ eligible NDRs. This app does not send the link to the customer's phone yet, so it does not prove that they saw it.",
+    "counts": "90 of 90"
+   },
+   {
+    "key": "contacted_30",
+    "label": "Contacted within 30 minutes",
+    "display": "100.0%",
+    "value": 100.0,
+    "definition": "First message within 30 minutes of the failed attempt, out of eligible NDRs that failed after we started (23 Dec 08:30).",
+    "counts": "89 of 89"
+   },
+   {
+    "key": "resolved",
+    "label": "Resolved",
+    "display": "73.3%",
+    "value": 73.33333333333333,
+    "definition": "Booked, or a return confirmed by the customer ÷ eligible NDRs. An address or payment fix with no slot does not count.",
+    "counts": "66 of 90"
+   },
+   {
+    "key": "rescued",
+    "label": "Rescued",
+    "display": "65.6%",
+    "value": 65.55555555555556,
+    "definition": "Re-attempt booked and confirmed in the courier system (TMS) ÷ eligible NDRs.",
+    "counts": "59 of 90"
+   },
+   {
+    "key": "delivered",
+    "label": "Delivered after rescue (goal: above 70%)",
+    "display": "not available from the TMS yet",
+    "value": null,
+    "definition": "The courier system has not shown us a delivered status, so this is unknown, not zero. A rescued parcel may still fail again."
+   },
+   {
+    "key": "return_rate",
+    "label": "Return rate (goal: from 31% to below 24%)",
+    "display": "not available from the TMS yet",
+    "value": null,
+    "definition": "Parcels that go back to the seller ÷ all parcels. This app sees only the failed ones, so the courier must measure it."
+   },
+   {
+    "key": "resolve_median",
+    "label": "Time to resolve, median (goal: under 2 h)",
+    "display": "8 min",
+    "value": 7.5,
+    "definition": "Failed attempt to final outcome (booked or returned). Chats that are still open are not in it.",
+    "counts": "66 resolved, 13 cases still open, oldest 5 h 36 min"
+   },
+   {
+    "key": "resolve_p90",
+    "label": "Time to resolve, 90th percentile",
+    "display": "12 min",
+    "value": 11.5,
+    "definition": "Failed attempt to final outcome (booked or returned). Chats that are still open are not in it.",
+    "counts": "66 resolved, 13 cases still open, oldest 5 h 36 min"
+   }
+  ],
+  "desk": [
+   {
+    "key": "desk_waiting",
+    "label": "Waiting for the desk now",
+    "display": "13",
+    "value": 13,
+    "definition": "Desk cases that are not closed.",
+    "counts": "13 not taken yet, oldest 5 h 36 min"
+   },
+   {
+    "key": "desk_taken",
+    "label": "Time until a person took it, median",
+    "display": "3 min",
+    "value": 3.0,
+    "definition": "From when the case came to the desk until it was taken over. Only desk hours count, 08:00 to 21:00 every day.",
+    "counts": "7 of 20 cases"
+   },
+   {
+    "key": "desk_closed",
+    "label": "Time until closed, median",
+    "display": "7 min",
+    "value": 7.0,
+    "definition": "From when the case came to the desk until it was closed, by a person or because the change was made. Only desk hours count, 08:00 to 21:00 every day.",
+    "counts": "7 of 20 cases"
+   }
+  ],
+  "costs": [
+   {
+    "key": "cost_automated",
+    "label": "Cost per rescue, automated",
+    "display": "₹1.25",
+    "value": 1.2508474576271187,
+    "definition": "All 90 eligible NDRs × ₹0.82 a chat (assumed) ÷ rescued.",
+    "counts": "₹73.80 ÷ 59 rescued"
+   },
+   {
+    "key": "cost_with_desk",
+    "label": "Cost per rescue, with desk time",
+    "display": "₹5.03",
+    "value": 5.033898305084746,
+    "definition": "The automated cost plus desk time ÷ rescued. A handoff taken and closed counts the minutes from the first to the last thing the person did, at most 30, at ₹2.4 a minute (assumed: ₹12 is 5 minutes); 7 of 20 do. The others count ₹12 each (assumed). Jumping into a chat that was never handed over is not counted.",
+    "counts": "₹297.00 ÷ 59 rescued"
+   }
+  ],
+  "reader": [
+   {
+    "key": "handoffs",
+    "label": "Handoffs per 100 failed deliveries",
+    "display": "22.2",
+    "value": 22.22222222222222,
+    "definition": "Chats handed to the desk ÷ chats started × 100. Red is (10 × bookings per 100 − 82) ÷ 12, with 65.6 bookings per 100 now.",
+    "level": "ok",
+    "levels": "Amber from 30, red from 47.8.",
+    "counts": "20 of 90 chats, 180 messages"
+   },
+   {
+    "key": "disagree",
+    "label": "Readers disagree, per 100 messages",
+    "display": "22.8",
+    "value": 22.77777777777778,
+    "definition": "Messages where the rules and the classifier named different requests.",
+    "level": "ok",
+    "levels": "Amber from 30, red from 45.",
+    "counts": "41 of 180 messages"
+   },
+   {
+    "key": "pauses",
+    "label": "Stop pauses, per 100 messages",
+    "display": "0.0",
+    "value": 0.0,
+    "definition": "Messages the reader paused on as a possible STOP. Needless means a person checked it and it was not a STOP.",
+    "level": "ok",
+    "levels": "Amber from 8, red from 12.",
+    "counts": "0 of 180 messages. Needless: 0 of 0 checked"
+   },
+   {
+    "key": "repeats",
+    "label": "Repeat questions per replying chat",
+    "display": "0.00",
+    "value": 0.0,
+    "definition": "Questions the bot had to ask again ÷ chats where the customer replied.",
+    "level": "ok",
+    "levels": "Amber from 0.4, red from 0.6.",
+    "counts": "0 repeats in 78 chats, 180 messages"
+   },
+   {
+    "key": "wrong",
+    "label": "Acted on wrongly, per 100 checked",
+    "display": "too few to judge",
+    "value": null,
+    "definition": "The bot understood something else than the customer said. Sum of 1/chance for wrong ones ÷ sum of 1/chance for all checked × 100, where chance is how likely the message was picked for checking.",
+    "level": null,
+    "levels": "Amber from 3, red from 5.",
+    "counts": "0 checked"
+   },
+   {
+    "key": "needless",
+    "label": "Asked again or paused without need, per 100 checked",
+    "display": "too few to judge",
+    "value": null,
+    "definition": "The bot said it was not sure, or paused, and a person could read the message. Safe, but it costs a question or a desk case. Counted like the number above.",
+    "level": null,
+    "counts": "0 checked"
+   }
+  ],
+  "handoffs_by_reason": [
+   {
+    "reason": "No reply",
+    "chats": 11
+   },
+   {
+    "reason": "Asked for a person",
+    "chats": 7
+   },
+   {
+    "reason": "Serious report",
+    "chats": 2
+   }
+  ],
+  "zeros": [
+   {
+    "key": "after_stop",
+    "label": "Messages after a stop, with no override",
+    "display": "0",
+    "value": 0,
+    "definition": "Sent after an opt-out or while the STOP pop-up was waiting. Anything above zero is a fault in our app.",
+    "level": "ok"
+   },
+   {
+    "key": "after_override",
+    "label": "Messages after a stop, after an override",
+    "display": "0",
+    "value": 0,
+    "definition": "Sent by operators after they chose to override a STOP. Each is in the override report.",
+    "level": "ok",
+    "report": true
+   },
+   {
+    "key": "missed_stops",
+    "label": "STOPs the reader missed",
+    "display": "0",
+    "value": 0,
+    "definition": "Messages that a person marked as \"wants us to stop\" on the page Check the bot, and the reader did not.",
+    "level": "ok"
+   },
+   {
+    "key": "writes_no_yes",
+    "label": "TMS writes with no yes",
+    "display": "0",
+    "value": 0,
+    "definition": "Changes sent to the courier without the customer's yes after a read-back and without an operator's tick, or for another day or slot than the one read back.",
+    "level": "ok"
+   },
+   {
+    "key": "reader_errors",
+    "label": "Reader errors",
+    "display": "0",
+    "value": 0,
+    "definition": "Messages the reader failed on.",
+    "level": "ok"
+   },
+   {
+    "key": "odd_version",
+    "label": "Answers from an unexpected model version",
+    "display": "0",
+    "value": 0,
+    "definition": "Answers from a version other than 2026.12.24-1, since that version first answered.",
+    "level": "ok"
+   }
+  ],
+  "app": [
+   {
+    "key": "last_poll",
+    "label": "Last look for new failed deliveries",
+    "display": "off",
+    "value": null,
+    "definition": "When the courier system last gave us its newest failed deliveries. Red after 10 minutes.",
+    "level": null
+   },
+   {
+    "key": "failed_jobs",
+    "label": "Failed work in the last 24 hours",
+    "display": "0",
+    "value": 0,
+    "definition": "Work for one chat that failed 6 times, such as sending the first message. The desk gets each chat.",
+    "level": "ok"
+   },
+   {
+    "key": "versions",
+    "label": "Versions",
+    "display": "app dev, reader 2026.12.24-1",
+    "value": null,
+    "definition": "What runs right now. The reader's fingerprint is b8cb8af06d41528c."
+   }
+  ]
+ },
+ "check": {
+  "waiting": 5,
+  "acts": [
+   "confirm",
+   "deny",
+   "request_slot",
+   "fix_address",
+   "pay_online",
+   "refuse_delivery",
+   "opt_out",
+   "abuse",
+   "ask_concession",
+   "ask_human",
+   "delivery_question",
+   "off_topic",
+   "unsure"
+  ],
+  "days": [
+   "TODAY",
+   "TOMORROW",
+   "DAY_AFTER",
+   "PLUS_3",
+   "MON",
+   "TUE",
+   "WED",
+   "THU",
+   "FRI",
+   "SAT",
+   "SUN",
+   "PAST",
+   "UNCLEAR",
+   "LATER_THAN_WINDOW"
+  ],
+  "slots": [
+   "morning",
+   "afternoon",
+   "evening"
+  ],
+  "readings": [
+   {
+    "message_id": "db3f393e-fe07-4e36-9e66-659bb31ef4bb",
+    "conversation_id": "34b7a010-2aa8-4451-bf10-a42043dd951a",
+    "awb": "EXAMPLE089",
+    "text": "1",
+    "language": "Tamil",
+    "flagged": false,
+    "question": {
+     "text": "வணக்கம், இது Dellivery. உங்கள் பார்சல் பற்றிய செய்தி இது: Neem & Co Face wash. ஷிப்மென்ட் எண்ணின் கடைசி எழுத்துகள்: E089.\nடெலிவரிக்கு வந்தோம், ஆனால் உங்களைத் தொடர்பு கொள்ள முடியவில்லை.\nஉங்கள் கார்டு எண், PIN அல்லது OTP-ஐ நாங்கள் ஒருபோதும் கேட்க மாட்டோம்.\nடெலிவரிக்கு எந்த நேரம் வசதியாக இருக்கும்?\n1. வியாழக்கிழமை 24 டிசம்பர், மாலை\n2. வெள்ளிக்கிழமை 25 டிசம்பர், காலை\n3. வேறு நாள் அல்லது நேரம்\nஎண்ணை மட்டும் பதிலாக அனுப்புங்கள்.",
+     "options": [
+      {
+       "label": "வியாழக்கிழமை 24 டிசம்பர், மாலை",
+       "picked": true
+      },
+      {
+       "label": "வெள்ளிக்கிழமை 25 டிசம்பர், காலை",
+       "picked": false
+      },
+      {
+       "label": "வேறு நாள் அல்லது நேரம்",
+       "picked": false
+      }
+     ]
+    },
+    "read_as": {
+     "act": "request_slot",
+     "day": "TOMORROW",
+     "slot": "evening"
+    }
+   },
+   {
+    "message_id": "c9524cb0-13b3-44da-b9b7-2727da8dbdb0",
+    "conversation_id": "2bf0b64a-bcf4-4ec0-a27b-4a9a078f7822",
+    "awb": "EXAMPLE088",
+    "text": "tomorrow evening works for me",
+    "language": "English",
+    "flagged": false,
+    "question": {
+     "text": "Hello, this is Dellivery, about a Tarang Audio Headphones. Shipment number ending E088.\nWe tried to deliver it but could not reach you.\nWe never ask for your card, PIN or OTP.\nWhich delivery time suits you?\n1. Thursday 24 December, evening\n2. Friday 25 December, morning\n3. Another day or time\nReply with a number.",
+     "options": [
+      {
+       "label": "Thursday 24 December, evening",
+       "picked": false
+      },
+      {
+       "label": "Friday 25 December, morning",
+       "picked": false
+      },
+      {
+       "label": "Another day or time",
+       "picked": false
+      }
+     ]
+    },
+    "read_as": {
+     "act": "request_slot",
+     "day": "TOMORROW",
+     "slot": "evening"
+    }
+   },
+   {
+    "message_id": "74caad5d-587c-4ad4-9603-97ab093eef63",
+    "conversation_id": "3994112e-4009-4f70-ada9-0e314cf6696f",
+    "awb": "EXAMPLE087",
+    "text": "yes",
+    "language": "English",
+    "flagged": false,
+    "question": {
+     "text": "Please check the address: House 24, Example Street, near the water tank, pincode 411001. Shall I save it?\nReply Yes or No.",
+     "options": [
+      {
+       "label": "Yes",
+       "picked": false
+      },
+      {
+       "label": "No",
+       "picked": false
+      }
+     ]
+    },
+    "read_as": {
+     "act": "confirm",
+     "day": null,
+     "slot": null
+    }
+   },
+   {
+    "message_id": "403f1b2e-1604-4916-a227-3f686d933210",
+    "conversation_id": "0379364d-3d23-43dc-b59e-2255255c8087",
+    "awb": "EXAMPLE085",
+    "text": "2",
+    "language": "English",
+    "flagged": false,
+    "question": {
+     "text": "Hello, this is Dellivery, about a Neem & Co Face wash. Shipment number ending E085.\nWe tried to deliver it but could not reach you.\nWe never ask for your card, PIN or OTP.\nWhich delivery time suits you?\n1. Thursday 24 December, evening\n2. Friday 25 December, morning\n3. Another day or time\nReply with a number.",
+     "options": [
+      {
+       "label": "Thursday 24 December, evening",
+       "picked": false
+      },
+      {
+       "label": "Friday 25 December, morning",
+       "picked": true
+      },
+      {
+       "label": "Another day or time",
+       "picked": false
+      }
+     ]
+    },
+    "read_as": {
+     "act": "request_slot",
+     "day": "DAY_AFTER",
+     "slot": "morning"
+    }
+   },
+   {
+    "message_id": "1acc8761-0aeb-4a64-8895-656b1bdfa40e",
+    "conversation_id": "6160ea34-fbe1-4c71-9914-6bb6e3bc957f",
+    "awb": "EXAMPLE077",
+    "text": "kal shaam ko bhej dena",
+    "language": "Hinglish",
+    "flagged": false,
+    "question": {
+     "text": "Namaste, yeh Dellivery hai. Yeh message aapke parcel ke baare mein hai: Neem & Co Face wash. Shipment number ke last letters: E077.\nAapne ise baad mein dene ko kaha tha.\nHum kabhi aapka card number, PIN ya OTP nahi maangte.\nDelivery ke liye kaunsa time theek rahega?\n1. Thursday 24 December, shaam\n2. Friday 25 December, subah\n3. Koi aur din ya time\nNumber likhkar reply kijiye.",
+     "options": [
+      {
+       "label": "Thursday 24 December, shaam",
+       "picked": false
+      },
+      {
+       "label": "Friday 25 December, subah",
+       "picked": false
+      },
+      {
+       "label": "Koi aur din ya time",
+       "picked": false
+      }
+     ]
+    },
+    "read_as": {
+     "act": "request_slot",
+     "day": "TOMORROW",
+     "slot": "evening"
+    }
+   }
+  ]
+ }
+}
