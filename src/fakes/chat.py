@@ -1,8 +1,10 @@
 """A fake chat: fixed replies, but STOP, the pop-up and refused messages behave like the real one."""
 
+from datetime import date
+
 from fastapi import APIRouter
 
-from core import conversations, messages
+from core import conversations, dates, messages
 from core.types import TurnResult
 
 
@@ -62,6 +64,11 @@ class FakeChat:
 
     def on_write_settled(self, conversation_id, result) -> None:
         self.settled.append((conversation_id, result))
+
+    def result_words(self, conn, conversation_id, op, body) -> str:
+        if op == "reattempt":
+            return f"Booked for {dates.label_en(date.fromisoformat(body['date']), body['slot'])}."
+        return {"payment_mode": "Pay here: https://pay.example/1", "rto": "We will return it."}.get(op, "Saved.")
 
     def router(self) -> APIRouter:
         return APIRouter()

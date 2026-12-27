@@ -20,7 +20,6 @@ FIELDS = {
 }  # fmt: skip
 CHAT_JOBS = ("first_contact", "reminder", "silent_handoff", "stop_popup")
 OPT_OUT_BACKUP = timedelta(minutes=1)  # the caller of suppress() tells the TMS well before this
-URGENT = ("stop_check", "write_unknown", "write_rejected")  # a call does not replace these desk reasons
 SETTLED = ("BOOKED", "RETURNING", "CLOSED_POLITELY", "OPTED_OUT")
 
 
@@ -266,9 +265,16 @@ def suppress(conn: Connection, conversation_id: UUID, by: str, now: datetime, sc
 
 
 def change_owner(
-    conn: Connection, conversation_id: UUID, owner: str, expected_epoch: int, now: datetime
+    conn: Connection,
+    conversation_id: UUID,
+    owner: str,
+    expected_epoch: int,
+    now: datetime,
+    closed: bool = False,
+    happened: str | None = None,
 ) -> bool:
-    """Takeover (owner 'human:<name>') or hand-back ('bot'). Only works if the epoch is what the caller saw, so
+    """Takeover (owner 'human:<name>') or hand-back ('bot'). `closed`: the desk is done with it, and `happened` is what
+    the operator says about the case. Only works if the epoch is what the caller saw, so
     one of two clicks wins. Any draft the bot is writing is dropped, because its epoch is now old."""
     changed = conn.execute(
         """UPDATE conversation SET owner = %s, owner_epoch = owner_epoch + 1
@@ -282,7 +288,8 @@ def change_owner(
         calls.end(conn, conversation_id, "handover", now)
     if owner == "bot":
         handoffs.close(conn, conversation_id, now)
-        events.record(conn, "handed_back", now, conversation_id, actor="operator")
+        more = {"happened": happened} if happened else {}
+        events.record(conn, "closed" if closed else "handed_back", now, conversation_id, actor="operator", **more)
     else:
         jobs.cancel(conn, conversation_id, ("reminder", "silent_handoff"))
         handoffs.take(conn, conversation_id, owner, now)
@@ -395,14 +402,23 @@ def watch_call(conn: Connection, conversation_id: UUID, now: datetime) -> str | 
     why = calls.over(call, now)
     if why:
         calls.end(conn, conversation_id, why, now)
-    if why == "missed":
+    if why == "missed" and conv["phase"] == "WRITING":
+        remember_person(conn, conv)
+    elif why == "missed":
         _wants_a_person(conn, conv, now)
     return why or "open"
 
 
 def _wants_a_person(conn: Connection, conv: dict, now: datetime) -> None:
-    if conv["desk_reason"] not in URGENT:
-        handoffs.open(conn, conv["id"], "asked_human", now)
+    handoffs.open(conn, conv["id"], "asked_human", now)
+
+
+def remember_person(conn: Connection, conv: dict, reason: str = "asked_human", about: str | None = None) -> None:
+    """A person is needed, but a change is still being confirmed and its result would close the case. Kept in the draft
+    until the result is known. Something serious is never replaced by a plain wish for a person."""
+    kept = conv["draft"].get("wants_person")
+    if not (kept and kept["reason"] == "serious"):
+        update(conn, conv["id"], draft=conv["draft"] | {"wants_person": {"reason": reason, "about": about}})
 
 
 def apply_write(conn: Connection, conversation_id: UUID, op: str, result: WriteResult, now: datetime) -> None:
@@ -421,21 +437,24 @@ def apply_write(conn: Connection, conversation_id: UUID, op: str, result: WriteR
                 (conversation_id,),
             )
         elif result.code != "OPTED_OUT":
-            handoffs.open(conn, conversation_id, "write_rejected", now)
+            handoffs.open(conn, conversation_id, "write_rejected", now, solved="write_unknown")
         return
     _remember(conn, conversation_id, op, result)
     phase, outcome = {"reattempt": ("BOOKED", "booked"), "rto": ("RETURNING", "returned")}.get(
         op, ("SLOT_OFFERED", None)
     )
-    conn.execute(
+    conv = conn.execute(
         """UPDATE conversation SET phase = CASE WHEN suppressed THEN phase ELSE %s END, desk_reason = NULL,
              outcome = coalesce(%s, outcome), resolved_at = CASE WHEN %s::text IS NULL THEN resolved_at ELSE %s END
-           WHERE id = %s""",
+           WHERE id = %s RETURNING owner, outcome, suppressed""",
         (phase, outcome, outcome, now, conversation_id),
-    )
+    ).fetchone()
     if outcome:
         jobs.cancel(conn, conversation_id, ("reminder", "silent_handoff"))
         handoffs.close(conn, conversation_id, now)
+    elif conv["owner"] != "bot" and not conv["outcome"] and not conv["suppressed"]:
+        # The bot asks for a slot next. A person may forget, so the case stays open until one is booked
+        handoffs.open(conn, conversation_id, "fixed_no_slot", now, solved="all")
 
 
 def _remember(conn: Connection, conversation_id: UUID, op: str, result: WriteResult) -> None:

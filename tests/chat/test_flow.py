@@ -58,6 +58,7 @@ def test_yes_with_nothing_open_writes_nothing(chat):
     assert (r.phase, r.action_taken) == ("AWAITING_CUSTOMER", "asked_again") and "1. Thursday" in r.messages[
         0
     ].text
+    assert "Talk to a person" in c.say("ok").messages[0].text
     r = c.say("ok")
     assert (r.phase, c.row["desk_reason"]) == ("NEEDS_DESK", "unclear")
     assert c.writes() == [] and c.rows("SELECT 1 FROM proposal WHERE conversation_id = %s") == []

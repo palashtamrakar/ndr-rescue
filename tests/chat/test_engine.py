@@ -65,7 +65,9 @@ SLOT = dict(acts=["request_slot"], day="TOMORROW", slot="evening")
 def test_row_1_writing_says_still_being_confirmed(act):
     if act != "opt_out":
         d = hear(view("WRITING", question=None), acts=[act])
-        assert (d.phase, keys(d), d.action, d.propose) == ("WRITING", ["still_writing"], None, None)
+        said = ["still_writing", "desk_human"] if act == "ask_human" else ["still_writing"]
+        assert (d.phase, keys(d), d.action, d.propose) == ("WRITING", said, None, None)
+        assert ("wants_person" in d.draft) == (act == "ask_human")
 
 
 @pytest.mark.parametrize("reason", sorted(set(DESK_REASONS) - set(OPEN_AT_DESK) - set(engine.STILL_HELPS)))
@@ -132,9 +134,18 @@ def test_row_3_a_change_after_booking_goes_to_the_desk(v, r, desk):
 def test_row_4_after_booking_the_result_is_repeated(r):
     d = hear(view("BOOKED", **BOOKED), r)
     assert (d.phase, keys(d)[0], d.desk, d.propose) == ("BOOKED", "recorded_booked", None, None)
-    r = r if r["acts"] != ["request_slot"] else reading(acts=["refuse_delivery"])
-    d = hear(view("RETURNING", **RETURNING), r)
+
+
+@pytest.mark.parametrize("act", ["confirm", "delivery_question", "refuse_delivery"])
+def test_row_4_after_a_return_only_small_talk_gets_the_result_again(act):
+    d = hear(view("RETURNING", **RETURNING), acts=[act])
     assert (d.phase, keys(d), d.desk, d.propose) == ("RETURNING", ["recorded_return"], None, None)
+
+
+@pytest.mark.parametrize("r", [reading("unsure"), reading(acts=["deny"]), reading(acts=["ask_concession"]), reading(acts=["off_topic"])])
+def test_row_4_after_a_return_anything_else_may_be_a_protest(r):
+    d = hear(view("RETURNING", **RETURNING), r)
+    assert (d.phase, keys(d), d.desk) == ("NEEDS_DESK", ["desk_change"], "change_after_booking")
 
 
 def test_row_4_abuse_after_booking_ends_politely():
@@ -337,11 +348,12 @@ def test_row_16_an_address_in_parts_is_not_dropped():
     v = view("COLLECTING", question=Question("address", missing=("landmark", "pincode")),
              draft={"address": {"line1": "12 MG Road"}})  # fmt: skip
     d = hear(v, reading("unsure"))
-    assert (keys(d), d.question, d.draft) == (["not_understood", "ask_address"], v.question, v.draft)
+    assert (keys(d), d.question) == (["not_understood", "ask_address"], v.question)
+    assert d.draft["address"] == v.draft["address"]
     d = hear(v, acts=["deny"], why="part_unknown")
     assert keys(d) == ["address_needed", "landmark_help", "ask_address"] and d.question == v.question
     again = hear(replace(v, unsure_count=d.unsure_count), acts=["deny"], why="part_unknown")
-    assert (again.phase, again.desk, again.draft) == ("NEEDS_DESK", "unclear", v.draft)
+    assert (again.phase, again.desk, again.draft["address"]) == ("NEEDS_DESK", "unclear", v.draft["address"])
 
 
 @pytest.mark.parametrize(
@@ -409,7 +421,7 @@ def test_row_18_a_return_shows_the_parcel_once(v):
 
 @each_open
 @pytest.mark.parametrize("r", [reading("unsure"), reading(acts=["confirm"]), reading(acts=["deny"])])
-def test_row_19_a_numbered_question_then_the_desk(v, r):
+def test_row_19_a_numbered_question_twice_then_the_desk(v, r):
     if (
         v.phase == "AWAITING_CONFIRMATION"
         and r["acts"]
@@ -423,15 +435,22 @@ def test_row_19_a_numbered_question_then_the_desk(v, r):
     if v.phase == "AWAITING_CONFIRMATION":  # only Yes and No: a "1" could be meant for an older list
         assert d.question == v.question and keys(d)[-1] == "readback_slot"
     else:
-        assert d.question.options
-    then = hear(replace(v, unsure_count=1, question=d.question), r)
-    assert (then.phase, then.desk, keys(then)) == ("NEEDS_DESK", "unclear", ["desk_unclear"])
+        assert d.question.options and engine.PERSON not in d.question.options
+    second = hear(replace(v, unsure_count=1, question=d.question), r)
+    assert (second.phase, second.desk, second.unsure_count) == (same(v), None, 2)
+    assert second.question.options[-1] == engine.PERSON  # and a person is offered
+    then = hear(replace(v, unsure_count=2, question=second.question), r)
+    if v.desk_reason == "unclear":
+        assert (then.phase, then.desk, keys(then)) == ("NEEDS_DESK", None, ["holding"])
+    else:
+        assert (then.phase, then.desk, keys(then)) == ("NEEDS_DESK", "unclear", ["desk_unclear"])
+    assert then.question is None if v.phase == "AWAITING_CONFIRMATION" else then.question.options  # still open
 
 
 def test_row_19_nonsense_at_the_desk_is_not_answered_for_ever():
-    v = view("NEEDS_DESK", desk_reason="unclear", unsure_count=2)
+    v = view("NEEDS_DESK", desk_reason="unclear", unsure_count=3)
     first = hear(v, reading("unsure"))
-    assert keys(first) == ["holding"] and first.unsure_count == 2
+    assert keys(first) == ["holding"] and first.unsure_count > 2
     assert keys(hear(replace(v, held=True), reading("unsure"))) == []
 
 
@@ -655,3 +674,13 @@ def test_every_state_and_request_has_an_outcome(phase, act):
                     assert not d.say
                 if d.question and d.question.kind == "confirm":
                     assert d.propose or d.question.proposal_id
+
+
+@pytest.mark.parametrize("v", [view(), view("COLLECTING"), view("SLOT_OFFERED"), confirming()], ids=lambda v: v.phase)
+def test_an_unconfirmed_change_needs_a_person_before_anything_new(v):
+    """The bot can only read back something that the courier part would refuse."""
+    for r in (reading(**SLOT), reading(acts=["confirm"]), reading(acts=["refuse_delivery"])):
+        d = hear(replace(v, stuck=True), r)
+        assert (d.phase, d.desk, keys(d), d.action, d.propose) == (
+            "NEEDS_DESK", "write_unknown", ["desk_unconfirmed"], None, None,
+        )  # fmt: skip

@@ -95,7 +95,7 @@ function offer(item, options) {
   const rows = numbered(options), place = el("div", rows ? "rows" : "answers");
   place.append(...options.map((o, n) => {
     // The first of two answers is the yes that books it
-    const button = el("button", rows ? "pick" : options.length === 2 && n === 0 ? "primary" : "");
+    const button = el("button", rows ? "pick" : n === 0 ? "primary" : "");
     button.type = "button";
     if (rows) button.append(el("span", "nr", o.send), lines(o.label));
     else button.textContent = o.label;

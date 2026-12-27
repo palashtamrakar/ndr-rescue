@@ -11,6 +11,7 @@ from core import jobs
 from core.types import Asked, Reading
 
 CHECK_ALL_BOOKINGS_UNTIL = 234
+CHECK_ALL_YES_UNTIL = 100  # for each of: a yes to a return, to an address, to a payment
 # Broad on purpose: it only decides which messages a person looks at, never what the bot does.
 STOP_LIKE = re.compile(
     r"\b(?:stop|unsubscribe|block|spam|remove|enough|band|bandh|bund|mat|niruthu\w*|nirutthu\w*|nippatt\w*|venam|"
@@ -32,6 +33,8 @@ def save(
     """A message that was read twice, because the question changed meanwhile, keeps the second reading."""
     stratum, chance = sample(conn, text, asked, r)
     signals = r["signals"] or {}
+    if r["maybe"] or r["stop_hint"]:  # for the desk's card
+        signals = signals | {"maybe": r["maybe"], "stop_hint": r["stop_hint"]}
     pending = (asked or {}).get("pending") or {}
     row = {
         "message_id": message_id, "conversation_id": conversation_id, "created_at": now,
@@ -91,6 +94,12 @@ def unfinished(conn: Connection, conversation_id: UUID) -> list[dict]:
     ).fetchall()
 
 
+def _checked(conn: Connection, stratum: str) -> int:
+    return conn.execute(
+        "SELECT count(*) AS n FROM message_reading WHERE stratum = %s AND label_act IS NOT NULL", (stratum,)
+    ).fetchone()["n"]
+
+
 def sample(conn: Connection, text: str, asked: Asked | None, r: Reading) -> tuple[str, float]:
     """Which group this message is in, and the chance that a person should check it."""
     if r["status"] in ("stop", "pause"):
@@ -98,10 +107,11 @@ def sample(conn: Connection, text: str, asked: Asked | None, r: Reading) -> tupl
     if not r["stop_hint"] and STOP_LIKE.search(text):
         return "stop_word", 1.0
     if "request_slot" in r["acts"]:
-        done = conn.execute(
-            "SELECT count(*) AS n FROM message_reading WHERE stratum = 'booking' AND label_act IS NOT NULL"
-        ).fetchone()["n"]
-        return "booking", 1.0 if done < CHECK_ALL_BOOKINGS_UNTIL else 0.2
+        return "booking", 1.0 if _checked(conn, "booking") < CHECK_ALL_BOOKINGS_UNTIL else 0.2
+    pending = ((asked or {}).get("pending") or {}).get("act")
+    if r["acts"] == ["confirm"] and pending in ("refuse_delivery", "fix_address", "pay_online"):
+        group = f"yes_{pending}"  # this yes changes something, like a booking
+        return group, 1.0 if _checked(conn, group) < CHECK_ALL_YES_UNTIL else 0.2
     if r["status"] == "unsure":
         return "unsure", 0.25
     s = r["signals"] or {}

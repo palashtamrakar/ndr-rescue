@@ -17,6 +17,7 @@ must, do not reorder it.
 import hashlib
 import logging
 import re
+import unicodedata
 from pathlib import Path
 
 from core.types import LANGS, Asked, Reading
@@ -91,6 +92,27 @@ YESFILL = FILL | _w(
     "dhan dan தான் தாங்க அது go ahead confirm confirmed proceed everything uh um ah oh hmm g ga nga he h "
     "absolutely sure my me your you"
 )
+_YES = r"(?:yes|yeah|yep|ok|okay|sure|haan?|ji|theek hai|aama+|seri|sari|हाँ|हां|जी|ठीक है|ஆமா|ஆம்|சரி)"
+GO_AHEAD = re.compile(  # "go ahead", "please do", "kar do", "yes. thank you so much". It must be the whole message
+    r"^\W*(?:(?:" + _YES + r"|please|pls|thank you|thanks)[\s,.!]+)*"
+    r"(?:go ahead|please do|do it|do that|kar ?do|kar dijiye|kar dijie|कर दो|कर दीजिए|कर दीजिये|pann?unga|pann?idunga"
+    r"|பண்ணுங்க|பண்ணிடுங்க|" + _YES + r"[\s,.!]+(?:many )?(?:thanks|thank ?you)(?: so much| very much| a lot)?)"
+    r"(?:[\s,.!]+(?:please|pls|now|ji|sir|madam|bhai|bhaiya|na|thanks|thank you))*[\s,.!]*$",
+    re.I,
+)
+BOOK_IT = re.compile(  # a yes to a delivery time only, never to a return
+    r"^\W*(?:(?:" + _YES + r"|please|pls|thank you|thanks)[\s,.!]+)*"
+    r"(?:(?:please )?book (?:it|that|this)|book kar ?(?:do|dijiye)|बुक कर (?:दो|दीजिए|दीजिये)|book pann?(?:unga|idunga)"
+    r"|புக் பண்(?:ணுங்க|ணிடுங்க))(?:[\s,.!]+(?:please|pls|now|ji|sir|madam|bhai|bhaiya|thanks|thank you))*[\s,.!]*$",
+    re.I,
+)
+BUT = re.compile(  # "yes but", and the rest comes in the next message, or never. "par" and "aana" have other uses
+    r"\b(?:but|however|though|lekin|magar|aanal|aanaal)\b|लेकिन|मगर|ஆனா"
+    r"|(?:\b(?:yes|ok|okay|sure|haan?|ji|hai|sahi)|हाँ|हां|जी|है|सही)[\s,.]+(?:par|पर)(?=\W*$|[\s,.]+(?:pehle|पहले)\b)"
+    r"|\b(?:yes|ok|okay|aama*|aam|aamaa?m|seri|sari)[\s,.]+aana\b",
+    re.I,
+)
+SEND_IT = re.compile(r"\b(?:send|bring|deliver|ship|get) (?:it|this|that|the|my)\b|\b(?:le aao|le aana|kondu ?vaa?nga)\b|ले आओ", re.I)
 SPEAK = re.compile(
     r"\b(?:bol\w*|bata\w*|tell|say|speak|sol+u\w*|wait|ruk\w*|but|lekin|par|aana)\b|बोल|बता|रुक|लेकिन|சொல்|ஆனா",
     re.I,
@@ -115,8 +137,8 @@ NONE = re.compile(
     r"|^\W*(?:दोनों|कोई) नहीं\W*$|^\W*(?:இரண்டும்|ரெண்டும்) (?:வேண்டாம்|வேணாம்)\W*$",
     re.I,
 )
-EITHER = re.compile(
-    r"\b(?:both|either|dono|any ?thing|any(?: ?one)?|rendu(?:m|me)|koi bhi)\b"
+EITHER = re.compile(  # "any one", but not "is any one there?"
+    r"\b(?:both|either|dono|any ?thing|any(?: ?one)?|rendu(?:m|me)|koi bhi)\b(?!(?: ?one| ?body)? (?:there|here)\b)"
     r"|दोनों|कोई भी|இரண்டும்|ரெண்டும்|எதுனாலும்",
     re.I,
 )
@@ -161,6 +183,16 @@ def _tokens(t: str) -> list[str]:
     return [x for x in re.split(r"[\s.,!?;:()\"'।#\-]+", details.digits(t).lower()) if x]
 
 
+LETTER = re.compile(r"[^\W\d_]")
+KNOWN_LETTER = re.compile("[A-Za-z\u00c0-\u024f\u0900-\u097f\u0b80-\u0bff]")  # Latin, Hindi and Tamil
+
+
+def _unreadable(text: str) -> bool:
+    """Is most of it in a script that neither reader has ever seen, such as Telugu or Urdu?"""
+    letters = LETTER.findall(unicodedata.normalize("NFKC", text))
+    return 2 * sum(not KNOWN_LETTER.match(x) for x in letters) > len(letters)
+
+
 def _when(w: str) -> bool:
     return any(c[:2] in ("D_", "S_") for c in base._concepts(w))
 
@@ -183,7 +215,7 @@ _TAIL = _w("D_TODAY D_TOM D_AFT S_M S_A S_E COME SEND DELIVER POLITE FUTV")
 def _only_address(text: str) -> tuple[str, str]:
     """-> (the address, the rest). The rest is a delivery wish ("and please come on Friday morning") or says that
     there is no landmark. It must never be saved as part of an address."""
-    pieces = _CUT.split(text)
+    pieces = _CUT.split(details.without_wish(text))
     kept = rest = ""
     for i in range(0, len(pieces), 2):
         x, before = pieces[i], pieces[i - 1] if i else ""
@@ -262,7 +294,7 @@ def _yes_to_return(m, text: str) -> bool:
         return False
     if m.has("WHY", "WHAT", "WHO", "WHEN", "WHERE", "HOWMUCH", "CHARGE", "NEG", "DONT"):
         return False
-    if not m.has("RETURN") and (m.has("TAKE") or m.has("SEND") and rules.TOME.search(text)):
+    if not m.has("RETURN") and (SEND_IT.search(text) or m.has("TAKE") or m.has("SEND") and rules.TOME.search(text)):
         return False
     if m.has("TAKE") and any(k.w in SELF for k in m.toks):  # "wapas main le lunga"
         return False
@@ -388,16 +420,22 @@ class Reader:
                 )
             ):
                 out = _unsure("not_a_clear_yes")
+        if out["acts"] == ["confirm"] and kind == "confirm" and BUT.search(text):
+            out = _unsure("yes_with_condition")
         returning = kind == "confirm" and asked.get("pending", {}).get("act") == "refuse_delivery"
         if out["acts"] == ["confirm"] and returning and not _yes_to_return(m, text):
             out = _unsure("keep_or_return")
         if "opt_out" not in (p["act"], c[0]):
             out = everyday.second_look(clean, m, out, asked, _wants(m)) or out
+        # One known word in it, such as "ok", says little. An address is read back, so that may stay.
+        if out["status"] in ("ok", "unsure") and "fix_address" not in out["acts"] and _unreadable(text):
+            out = _unsure("unreadable")
         signals = {
             "rules_act": p["act"],
             "clf_act": c[0],
             "clf_conf": round(c[1], 4),
             "clf_stop": round(c[2], 4),
+            **{f"rules_{k}": p[k] for k in ("day", "slot") if p[k]},  # for the desk, if we were not sure
             "rules_version": RULES_VERSION,
         }
         return self._finish(text, m, out, asked, language, signals)
@@ -542,7 +580,8 @@ class Reader:
                     if (m.has("YES", "RETURN") or m.has("NOWANT", "NOTNEEDTA")) and not m.has("NEG", "DONT"):
                         return _ok("confirm", "repeats_return")
                     return _unsure("cancel_what") if m.has("CANCEL") else None
-            if self._yes(m, text, pend.get("act")):
+            booking = pend.get("act") == "request_slot"
+            if self._yes(m, text, pend.get("act")) or GO_AHEAD.match(text) or booking and BOOK_IT.match(text):
                 return _ok("confirm", "plain_yes")
             if self._no(m, text, vendam=pend.get("act") != "refuse_delivery"):
                 return _ok("deny", "plain_no")

@@ -6,26 +6,33 @@
 
 ## The list
 
-Chats that need you come first, in this order: **STOP check**, **Write unknown**, **Fixed, no slot**, **Asked for a person or a change**, **Other desk cases**, **No reply**. **Everything else** needs nothing from you.
+Chats that need you come first, in this order: **STOP check**, **Serious report**, **Write unknown**, **Customer is waiting for an answer**, **Fixed, no slot**, **Asked for a person or a change**, **Other desk cases**, **No reply**. **Everything else** needs nothing from you.
+
+**Start with the first free case.** Free cases stand above those a colleague has. A red **Overdue** means that nobody has helped for too long. The page title counts them, and a new one makes a sound.
 
 Search by shipment number or name, or press **Filters**. **Show all** clears both.
 
 ## Help a customer
 
-1. Open the chat. The **Card** tab says why it is here and what to do next.
+1. Open the chat. The **Card** tab says why it is here, what the customer wrote and what to do next. "Bot's guess" may be wrong.
 2. Press **Take over**. The bot stops writing at once. If a colleague has the chat, the button shows their name and needs a second click.
 3. Write to the customer and press **Send**.
 4. To change something, open the **Book** tab:
    - Pick the change: a new delivery slot, address, online payment or return.
    - Repeat it to the customer and wait for their yes.
    - Tick **The customer agreed to exactly this**. Press **Send to the courier**.
-5. Finish: **Hand back to the bot** if something is still open, **Close case** if not.
+   - The words for the customer are then in the reply box. Read them and press **Send**. Nothing is sent without you.
+5. Finish: **Hand back to the bot** if something is still open, **Close case** if not. Say what happened. After a hand-back the bot sends the customer one fresh list.
 
-**Never promise** a discount, a refund or an exact hour.
+**Never promise** a discount, a refund or an exact hour. If your message has such a word, you must press **Send** twice.
+
+## "Serious report"
+
+The customer wrote about danger, fraud, the police or a court, a damaged parcel or lost money. **Answer these first**, and tell your manager.
 
 ## "Write unknown"
 
-A change was sent, and we do not know if it arrived. **Do not book again.** Take over, open **Book** and press **Check with the courier**. It only looks, and sends nothing. If the last try was less than 2 minutes ago, wait first.
+A change was sent, and we do not know if it arrived. **Do not book again.** Take over, open **Book** and press **Check with the courier**. It only looks, and sends nothing. If the last try was less than 2 minutes ago, wait first. You cannot close the chat or hand it back before this is settled.
 
 ## When a customer says STOP
 
@@ -47,8 +54,8 @@ Calls are not recorded. Nobody can ring the customer from here.
 
 ## Teach the bot
 
-- Press **Bot got this wrong** under a message that was a mistake.
-- **Check readings** shows messages and what the bot understood. Press **That is right**, or **That is wrong** and fill in what it should be.
+- Press **Bot got this wrong** on a message that was a mistake, or **Bot read this wrong** on the customer's message.
+- **Check readings** shows messages. Pick what the customer meant and press **Save**. Then you see what the bot understood.
 
 ## If something looks wrong
 

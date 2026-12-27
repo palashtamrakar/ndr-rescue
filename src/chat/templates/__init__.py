@@ -41,7 +41,7 @@ def _block(lang: str, say: tuple, question: Question | None, facts: Facts) -> st
     lines = [line(lang, s.key, facts, s.params) for s in say]
     if question and _numbered(question):
         lines += [f"{n}. {_label(lang, o, question)}" for n, o in enumerate(question.options, 1)]
-        lines.append(FILES[lang].TEXT["reply_number"])
+        lines.append(FILES[lang].TEXT["reply_yes_no" if _yes_no(question) else "reply_number"])
     elif question and question.kind == "confirm":
         lines.append(FILES[lang].TEXT["reply_yes_no"])
     return "\n".join(lines)
@@ -90,7 +90,14 @@ def _numbered(q: Question) -> bool:
     return bool(q.options)
 
 
+def _yes_no(q: Question) -> bool:
+    """A read-back is answered with a word. Its list, if it has one, holds only "Talk to a person"."""
+    return q.kind == "confirm" and "confirm" not in {o.act for o in q.options}
+
+
 def _label(lang: str, o: QuestionOption, q: Question) -> str:
+    if o.act == "ask_human":
+        return FILES[lang].TEXT["opt_human"]
     if q.kind == "slot":
         return FILES[lang].SLOTS[o.slot].capitalize()
     if o.date and (q.kind == "day" or not o.slot):
@@ -109,14 +116,13 @@ def _buttons(langs: tuple[str, ...], q: Question | None) -> list[dict] | None:
         return None
     both = lambda say: " / ".join(dict.fromkeys(say(lang) for lang in langs))
     first = FILES[langs[0]]
-    if _numbered(q):
-        return [
-            {"label": both(partial(_label, o=o, q=q)), "send": str(n)} for n, o in enumerate(q.options, 1)
-        ]
-    if q.kind != "confirm":
-        return None
+    listed = [{"label": both(partial(_label, o=o, q=q)), "send": str(n)} for n, o in enumerate(q.options, 1)]
+    if not _yes_no(q):
+        return listed or None
     t = first.TEXT
-    return [{"label": t["opt_yes"], "send": t["send_yes"]}, {"label": t["opt_no"], "send": t["send_no"]}]
+    return [
+        {"label": t["opt_yes"], "send": t["send_yes"]}, {"label": t["opt_no"], "send": t["send_no"]}, *listed
+    ]  # fmt: skip
 
 
 def option_number(text: str, q: Question | None) -> int | None:

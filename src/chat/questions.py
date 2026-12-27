@@ -98,7 +98,7 @@ def refresh(q: Question, now: datetime, starts: Starts) -> Question:
 def numbers_only(q: Question, now: datetime, starts: Starts) -> Question:
     """READER_MODE=ask_only: the same question, answered with a number. An address cannot be asked this way."""
     if q.kind == "confirm":
-        return replace(q, options=q.options or YES_NO)
+        return q if YES_NO[0] in q.options else replace(q, options=(*YES_NO, *q.options))
     if q.kind == "slot" or q.kind == "day" and q.slot:
         return Question("choice", q.options)
     return Question("choice", slots(now, starts, n=6)) if q.kind == "day" else q

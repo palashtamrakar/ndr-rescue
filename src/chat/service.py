@@ -2,12 +2,15 @@
 
 import threading
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter
 from psycopg import Connection
+from starlette.concurrency import run_in_threadpool
 
 from chat import (
     chat_routes,
@@ -18,6 +21,7 @@ from chat import (
     questions,
     readings,
     reminders,
+    serious,
     spoken,
     stop,
     templates,
@@ -88,11 +92,23 @@ class ChatService:
         result = stop.gate(self, conv["id"], reading, row["id"])  # 3 to 6
         if result is None:
             result = self._turn(conv, row, reading, deadline, patient)
+        else:
+            self._note_report(conv["id"], row)
         with (
             self.ctx.db.tx() as conn
         ):  # done already, unless another message with the same text got the answer
             readings.finish(conn, row["id"], result.action_taken)
         return result
+
+    def _note_report(self, cid: UUID, row: dict) -> None:
+        """The bot stays silent, because of a possible STOP or because a person has the chat. A serious report must
+        still be seen, so it is added to the case."""
+        kind = serious.kind(row["body"])
+        if kind is None:
+            return
+        with self.ctx.db.tx() as conn:
+            if not conversations.lock(conn, cid)["suppressed"]:
+                handoffs.open(conn, cid, "serious", self.ctx.clock.now(), about=kind)
 
     def opt_out(self, conversation_id: UUID, by: str) -> TurnResult:
         return stop.opt_out(self, conversation_id, by)
@@ -103,6 +119,13 @@ class ChatService:
 
     def resume(self, conversation_id: UUID) -> None:
         reminders.resume(self, conversation_id)
+
+    def result_words(self, conn: Connection, conversation_id: UUID, op: str, body: dict) -> str:
+        """The bot's own sentence for a recorded change, for an operator to send."""
+        conv, ndr = conversations.get(conn, conversation_id), conversations.ndr_of(conn, conversation_id)
+        facts, link = self._facts(conv, ndr), (conv["shipment"] or {}).get("payment_link")
+        say = engine.result_words(op, body, link, facts.cod, booked=bool(conv["outcome"]))
+        return "\n".join(templates.line(conv["language"], s.key, facts, s.params) for s in say)
 
     def on_write_settled(self, conversation_id: UUID, result: WriteResult) -> None:
         """The recovery job finished a write. The courier part has already moved the chat; tell the customer."""
@@ -138,7 +161,12 @@ class ChatService:
         self.on_write_settled(conv["id"], result_of(conv, w))
 
     def router(self) -> APIRouter:
-        router = APIRouter()
+        @asynccontextmanager
+        async def lifespan(_) -> AsyncIterator[None]:
+            await run_in_threadpool(reminders.ensure_scheduled, self.ctx)  # the app has opened the database by now
+            yield
+
+        router = APIRouter(lifespan=lifespan)
         router.include_router(chat_routes.build(self.ctx))
         if self.ctx.settings.eval_enabled:
             router.include_router(eval_routes.build(self.ctx))
@@ -260,10 +288,31 @@ class ChatService:
             }  # "kal shaam" is Hinglish
         language = reading["language"] if reading["language"] in brand.languages else conv["language"]
         with self.ctx.db.tx() as conn:
+            switch = language != conv["language"] and self._new_language(conn, conv, row, ndr, reading)
             readings.save(conn, row["id"], conv["id"], row["body"], asked, reading, self.ctx.clock.now())
-            if language != conv["language"]:
+            if switch:
                 conversations.update(conn, conv["id"], language=language)
         return reading
+
+    def _new_language(self, conn: Connection, conv: dict, row: dict, ndr: dict, reading: Reading) -> bool:
+        """Is this message enough to change the chat's language? Hindi or Tamil letters are. In our own letters one
+        message can mislead: an address is full of English words, and other languages look like Hinglish. So it takes
+        an everyday word of the new language, or two messages in a row, or the first message of a customer whose
+        language nobody told us."""
+        if reading["language"] in ("hi", "ta") or reading["status"] == "stop":  # after a STOP there is no second one
+            return True
+        if words.roman_language(row["body"]) == reading["language"]:
+            return True
+        if "fix_address" in reading["acts"] or reading["status"] != "ok":
+            return False
+        last = conn.execute(
+            """SELECT r.language FROM message_reading r JOIN message m ON m.id = r.message_id
+               WHERE m.conversation_id = %s AND m.seq < %s ORDER BY m.seq DESC LIMIT 1""",
+            (conv["id"], row["seq"]),
+        ).fetchone()
+        if last is None:
+            return not ndr["preferred_language"]
+        return last["language"] == reading["language"]
 
     # ---- 7. One turn at a time
     def _turn(self, seen: dict, row: dict, reading: Reading, deadline: float, patient: bool) -> TurnResult:
@@ -276,7 +325,7 @@ class ChatService:
             running.done.wait(max(0.0, deadline - time.monotonic()))
             if patient and running.result is None:
                 raise conversations.Busy
-            return replace(running.result or self._busy(cid), action_taken="none")
+            return replace(running.result or self._busy(cid, heard=(row, reading)), action_taken="none")
         try:
             with self.lease(cid, deadline - time.monotonic()):
                 with self.ctx.db.tx() as conn:
@@ -301,13 +350,14 @@ class ChatService:
                         return mine.result
                 heard = Heard(
                     reading, row["seq"], india_date(row["created_at"]), self._not_ordered(cid, row, reading),
-                    house.unit(row["body"]),
+                    house.unit(row["body"]), serious.kind(row["body"]), serious.is_it_real(row["body"]),
                 )  # fmt: skip
+                self._look_after_the_slot(conv, deadline)
                 mine.result = self._run(cid, heard, deadline, answers=row["id"])
         except conversations.Busy:
             if patient:
                 raise
-            mine.result = self._busy(cid)
+            mine.result = self._busy(cid, heard=(row, reading))
         finally:
             with self._guard:
                 self._running.pop(key, None)
@@ -320,9 +370,17 @@ class ChatService:
         hold_s = max(40.0, wait_s + 15)
         return conversations.lease(self.ctx.db, self.ctx.clock, conversation_id, uuid4().hex, wait_s, hold_s)
 
-    def _busy(self, conversation_id: UUID, key: str = "busy") -> TurnResult:
+    def _busy(
+        self, conversation_id: UUID, key: str = "busy", heard: tuple[dict, Reading] | None = None
+    ) -> TurnResult:
+        """While a change is being confirmed, the customer is not asked to write again. So a wish for a person in the
+        message that was `heard` is kept until the result is known."""
         with self.ctx.db.tx() as conn:
-            conv = conversations.get(conn, conversation_id)
+            conv = conversations.lock(conn, conversation_id)
+            if heard and conv["phase"] == "WRITING":
+                kind = serious.kind(heard[0]["body"])
+                if kind or "ask_human" in heard[1]["acts"]:
+                    conversations.remember_person(conn, conv, "serious" if kind else "asked_human", kind)
         d = Decision(conv["phase"], (engine.S("still_writing" if conv["phase"] == "WRITING" else key),))
         sent = self._send_only(conversation_id, conv["owner_epoch"], d)
         return TurnResult([sent] if sent else [], conv["phase"])
@@ -379,10 +437,14 @@ class ChatService:
             ):
                 return TurnResult([], conv["phase"])  # a person or a STOP came first
             epoch = conv["owner_epoch"] if epoch is None else epoch
-            d = engine.decide(replace(view, draft=draft) if draft is not None else view, event)
+            if draft is not None:  # somebody may have asked for a person since this turn began
+                kept = {k: x for k, x in conv["draft"].items() if k == "wants_person"}
+                view = replace(view, draft=draft | kept)
+            d = engine.decide(view, event)
             if isinstance(d.action, CheckPincode):
                 draft, event = d.draft, PincodeChecked(self._check_pincode(conv, d.action.pincode, deadline))
             elif isinstance(d.action, Commit):
+                draft = d.draft
                 event = self._commit(cid, view.proposal, event.seq, epoch, deadline)
             else:
                 try:
@@ -403,6 +465,13 @@ class ChatService:
         if result.state == "refused" and result.code in engine.SETTLED_ELSEWHERE:
             self._read_again(cid, deadline)
         return Written(proposal["op"], proposal["payload"], result)
+
+    def _look_after_the_slot(self, conv: dict, deadline: float) -> None:
+        """The booked time has passed. Read the parcel once more, so that the bot and the desk know how it stands."""
+        with self.ctx.db.tx() as conn:
+            over = engine.slot_over(self.view(conn, conversations.get(conn, conv["id"])))
+        if over:
+            self._read_again(conv["id"], deadline)
 
     def _read_again(self, cid: UUID, deadline: float) -> None:
         """The parcel was settled outside this chat, so the customer is told what is recorded now."""
@@ -450,6 +519,9 @@ class ChatService:
             handoffs.open(conn, cid, "stop_check", now)
             return TurnResult([], "NEEDS_DESK")
         if only_in and conv["phase"] != only_in or d.phase == "WRITING" and conv["phase"] != "WRITING":
+            wish = d.draft.get("wants_person")
+            if wish and not conv["draft"].get("wants_person"):  # the result came first
+                conversations.remember_person(conn, conv, wish["reason"], wish["about"])
             return TurnResult([], conv["phase"])  # somebody else already did this
         question, proposal = d.question, None
         if d.propose:
@@ -479,7 +551,9 @@ class ChatService:
             conversations.update(conn, cid, reminder_sent_at=now)
             events.record(conn, "reminder_sent", now, cid, seq=sent.seq)
         if d.desk:
-            handoffs.open(conn, cid, d.desk, now)
+            handoffs.open(conn, cid, d.desk, now, about=d.about if d.desk == "serious" else None)
+        if d.also:
+            handoffs.open(conn, cid, d.also, now, about=d.about if d.also == "serious" else None)
         if d.stop_check:
             stop.flag(conn, cid, now)
         reminders.set_timer(self.ctx, conn, cid, sent is not None)
@@ -510,6 +584,11 @@ class ChatService:
         ship, s = conv["shipment"] or {}, self.ctx.settings
         mode = ship.get("payment_mode") or ndr["payment_mode"] or "COD"
         settled = conv["phase"] in ("BOOKED", "RETURNING") or bool(conv["outcome"])
+        stuck = conn.execute(
+            """SELECT 1 FROM tms_write WHERE tenant_ref = %s AND awb = %s AND op <> 'opt_out'
+                 AND state = 'needs_human' LIMIT 1""",
+            (conv["tenant_ref"], conv["awb"]),
+        ).fetchone()
         return View(
             phase=conv["phase"], now=self.ctx.clock.now(), starts=s.slot_starts, desk_reason=conv["desk_reason"],
             question=Question.from_json(conv["open_question"]), draft=conv["draft"],
@@ -518,6 +597,7 @@ class ChatService:
             cod=mode == "COD", link=ship.get("payment_link"), link_sent=mode == "PREPAID_PENDING",
             recorded=self._recorded(conn, conv, ship) if settled else None,
             held=conv["phase"] == "NEEDS_DESK" and stop.held(conn, conv["id"]), ask_only=s.reader_mode == "ask_only",
+            stuck=stuck is not None,
         )  # fmt: skip
 
     def _recorded(self, conn: Connection, conv: dict, ship: dict) -> dict | None:
@@ -525,11 +605,14 @@ class ChatService:
         if conv["phase"] == "RETURNING":
             return {"op": "rto"}
         w = conn.execute(
-            """SELECT payload FROM proposal WHERE conversation_id = %s AND status = 'committed' AND op = 'reattempt'
-               ORDER BY version DESC LIMIT 1""",
+            """SELECT p.payload, w.settled_at FROM proposal p LEFT JOIN tms_write w ON w.proposal_id = p.id
+               WHERE p.conversation_id = %s AND p.status = 'committed' AND p.op = 'reattempt'
+               ORDER BY p.version DESC LIMIT 1""",
             (conv["id"],),
         ).fetchone()
-        found = w["payload"] if w else ship.get("next_attempt")
+        newer = w and w["settled_at"] and conv["shipment_at"] and conv["shipment_at"] > w["settled_at"]
+        read = ship.get("next_attempt")
+        found = w["payload"] if w and not (newer and read) else read
         return (
             {"op": "reattempt", "date": date.fromisoformat(found["date"]), "slot": found["slot"]}
             if found

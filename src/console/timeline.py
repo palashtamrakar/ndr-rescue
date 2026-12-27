@@ -31,6 +31,7 @@ EVENT = {
     "handed_to_desk": "Handed to the desk",
     "taken_over": "Taken over",
     "handed_back": "Handed back to the bot",
+    "closed": "Case closed",
     "operator_action": "Operator action",
     "flagged": "Marked: the bot got this wrong",
     "labelled": "A reading was checked",

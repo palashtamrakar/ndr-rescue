@@ -27,7 +27,8 @@ in `src/nlu/reader.py`). Three kinds of reply changed. Nothing changed where no 
 - **Not a yes to a return any more:** "why return", "refund first", "cancel the return", and any reply that asks,
   doubts or adds something. The bot asks again.
 - **Not a refusal any more:** "I did not refuse it", "I never said I don't want it", in all five languages.
-- **Not a plain yes any more:** "yes but after 6", "yes, only by ten o'clock". The bot asks for a slot.
+- **Not a plain yes any more:** "yes but after 6", "yes, only by ten o'clock". The bot asks for a slot. An open "yes but",
+  "haan lekin" or "ஆமா ஆனா" is no yes to any question.
 
 The old count "wrongly read as a yes" used one question, "Shall I book it?". Now each of the four questions that can
 change something has its own count, because the same words can be a yes to one and not to another. A refusal is left
@@ -41,6 +42,17 @@ out for "return it?", where it is a yes.
 | Return it to the seller? | 34 of 7,851 | 20 of 7,851 | 305 of 335 |
 
 The 20 that are left are replies such as "ok thanks" or "I want to return", which mean yes in most chats.
+
+### Asking for a person, yes words and unknown letters, 26 December
+
+Rules in `src/nlu/everyday.py` and `src/nlu/reader.py`. No STOP count moved, and nothing is newly read as something else.
+
+- **A person:** "I need help", "is anyone there" and the same in the other languages are now `ask_human`. Five lines of the
+  off-topic set, such as "I need some help", now read as `ask_human` too. That costs a desk case, not a wrong change.
+- **Yes:** a few more everyday words for a plain yes, only as the answer to a read-back.
+- **Unknown letters:** a message in a script the model never learnt is `unsure` with `unreadable`, so the chat
+  can hand over at once. Before, it was `unsure` like any unclear message.
+- **Address:** "near Town Hall" lost its first letters ("wn Hall"), and "12 K.R. Road" got a comma. Both stay as written.
 
 ## 2026.12.24-1
 

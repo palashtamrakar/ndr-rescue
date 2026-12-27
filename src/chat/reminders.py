@@ -9,12 +9,13 @@ from psycopg import Connection
 
 from chat import engine, stop
 from core import conversations, handoffs, jobs, proposals
-from core.types import CourierDown, NotFound, Shipment
+from core.types import OPEN_WRITES, CourierDown, NotFound, Shipment
 
 log = logging.getLogger("chat")
 TIMERS = ("reminder", "silent_handoff")
 READ_S = 5  # for one shipment read inside a job, so the job threads stay free
 FRESH = timedelta(hours=24)
+LOOK_EVERY = timedelta(minutes=5)  # how often we look for chats without a timer
 
 
 def handlers(chat) -> dict:
@@ -22,7 +23,38 @@ def handlers(chat) -> dict:
         "first_contact": lambda job: first_contact(chat, job["conversation_id"]),
         "reminder": lambda job: remind(chat, job["conversation_id"]),
         "silent_handoff": lambda job: hand_over_silent(chat, job["conversation_id"]),
+        "find_lost": lambda job: find_lost(chat.ctx),
     }
+
+
+# ---- A chat that nobody looks after
+def ensure_scheduled(ctx) -> None:
+    """One `find_lost` job for the whole app. It stays where it is if it is already there."""
+    with ctx.db.tx() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(7263)")  # two copies may start together
+        if not conn.execute("SELECT 1 FROM job WHERE kind = 'find_lost' AND state <> 'done'").fetchone():
+            jobs.schedule(conn, "find_lost", ctx.clock.now() + LOOK_EVERY, priority=8)
+
+
+def find_lost(ctx) -> datetime:
+    """A chat that waits for the customer has a reminder or a hand-over planned. If that job is gone, nothing would
+    ever happen again, so a person gets the chat."""
+    now = ctx.clock.now()
+    with ctx.db.tx() as conn:
+        lost = conn.execute(
+            """SELECT c.id FROM conversation c WHERE c.mode = 'live' AND c.phase = ANY(%(phases)s) AND c.owner = 'bot'
+                 AND NOT c.suppressed AND NOT c.stop_check AND c.stop_requested_at IS NULL
+                 AND greatest(c.created_at, c.last_customer_message_at) < %(quiet)s
+                 AND NOT EXISTS (SELECT 1 FROM handoff h WHERE h.conversation_id = c.id AND h.closed_at IS NULL)
+                 AND NOT EXISTS (SELECT 1 FROM job j WHERE j.conversation_id = c.id AND j.kind = ANY(%(timers)s)
+                   AND j.state IN ('waiting', 'running'))
+               ORDER BY c.id FOR UPDATE SKIP LOCKED""",
+            {"phases": list(engine.WAITING), "timers": list(TIMERS), "quiet": now - LOOK_EVERY},
+        ).fetchall()
+        for row in lost:
+            log.error("ALERT chat %s had no timer", row["id"])
+            handoffs.open(conn, row["id"], "bot_failed", now)
+    return now + LOOK_EVERY
 
 
 # ---- First contact
@@ -140,16 +172,18 @@ def hand_over_silent(chat, cid: UUID) -> datetime | None:
 def _to_desk(ctx, conn: Connection, conv: dict) -> None:
     """Choices stay open, so a late "1" still works. An unanswered read-back does not."""
     if (conv["open_question"] or {}).get("proposal_id"):
+        p = proposals.current(conn, conv["id"])
+        offer = {"offer": {"op": p["op"], "payload": p["payload"]}} if p else {}  # a late yes is asked once more
         proposals.void_current(conn, conv["id"])
-        conversations.update(conn, conv["id"], open_question=None)
+        conversations.update(conn, conv["id"], open_question=None, draft=conv["draft"] | offer)
     reason = "fixed_no_slot" if conv["draft"].get("fixed") else "no_reply"
     handoffs.open(conn, conv["id"], reason, ctx.clock.now())
 
 
 # ---- Hand-back
 def resume(chat, cid: UUID) -> None:
-    """A person gave the chat back. Reads the shipment again, drops old questions and waits for the customer.
-    After a STOP override the bot must never write again, so handing back opts the customer out."""
+    """A person gave the chat back. Reads the shipment again and asks the open question with a fresh list. After a
+    possible STOP the bot says nothing and waits for the customer. After a STOP override the bot must never write again, so handing back opts the customer out."""
     ctx = chat.ctx
     with ctx.db.tx() as conn:
         conv, overrode = conversations.get(conn, cid), conversations.overridden_by(conn, cid)
@@ -174,14 +208,22 @@ def resume(chat, cid: UUID) -> None:
                 return
         proposals.void_current(conn, cid)
         writing = conn.execute(
-            """SELECT 1 FROM tms_write WHERE conversation_id = %s AND op <> 'opt_out'
-               AND state IN ('prepared','sending','unknown') LIMIT 1""",
-            (cid,),
+            """SELECT state FROM tms_write WHERE conversation_id = %s AND op <> 'opt_out'
+               AND state = ANY(%s) ORDER BY state = 'needs_human' DESC LIMIT 1""",
+            (cid, list(OPEN_WRITES)),
         ).fetchone()
+        if writing and writing["state"] == "needs_human":  # the console refuses this, so nobody should get here
+            handoffs.open(conn, cid, "write_unknown", now)
+            return
         known = settled_phase(ship.to_json() if ship else conv["shipment"])
         settled = known or {"booked": "BOOKED", "returned": "RETURNING"}.get(conv["outcome"])
+        quiet = conv["desk_reason"] == "stop_check"
         phase = "WRITING" if writing else settled or "AWAITING_CUSTOMER"
         conversations.update(conn, cid, phase=phase, desk_reason=None, open_question=None, unsure_count=0,
                              stop_check=False, draft={})  # fmt: skip
         if phase == "AWAITING_CUSTOMER":
             jobs.schedule(conn, "silent_handoff", now + timedelta(minutes=ctx.settings.handoff_min), cid)
+        conv = conversations.get(conn, cid)
+        view = chat.view(conn, conv)
+    if phase == "AWAITING_CUSTOMER" and not quiet:
+        chat.apply(cid, conv["owner_epoch"], engine.back(view), only_in=phase)

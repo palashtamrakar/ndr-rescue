@@ -26,6 +26,14 @@ ADDRESS_NO = {
     "BAD_PINCODE": "that pincode is not valid",
     "NOT_SERVICEABLE": "the courier does not deliver to that pincode",
 }
+# Words that may promise money. Not a refusal: "We cannot give a discount" is a good answer, with a second click.
+PROMISE = re.compile(
+    r"\d\s*(%|per ?cent)|\d\s*(rs\.?|rupees|/-)?\s*off\b|\bdiscounts?\b|\bcoupons?\b|\brefund|\bcash ?back\b"
+    r"|(?<!feel )\bfree\b|\bmuft\b|\bchh?oot\b|\bilavasam|\bthallupadi"
+    r"|डिस्काउंट|छूट|रिफंड|रिफ़ंड|फ्री|फ़्री|मुफ्त|मुफ़्त|தள்ளுபடி|இலவச|டிஸ்கவுண்ட்|ரீஃபண்ட்|ரீபண்ட்|ஃப்ரீ",
+    re.IGNORECASE,
+)
+ARE_YOU_SURE = "Are you sure? Nobody may promise discounts, refunds or free delivery."
 REFUSED = {
     **NO_SLOT,
     **ADDRESS_NO,
@@ -42,12 +50,16 @@ REFUSED = {
 }
 
 
-def send(ctx: Context, session: Session, conversation_id: UUID, text: str, epoch: int) -> dict:
+def send(
+    ctx: Context, session: Session, conversation_id: UUID, text: str, epoch: int, sure: bool = False
+) -> dict:
     text = text.strip()
     if not text:
         raise HTTPException(422, "Write a message first.")
     if len(text) > MESSAGE_MAX:
         raise HTTPException(422, f"Keep it under {MESSAGE_MAX} characters.")
+    if PROMISE.search(text) and not sure:
+        return {"ok": False, "ask": ARE_YOU_SURE}
     with ctx.db.tx() as conn:
         locked_chat(conn, conversation_id)
         sent = messages.send(
@@ -140,7 +152,14 @@ def book(
             current = proposals.current(conn, conversation_id)
             if current and current["id"] == proposal["id"]:
                 proposals.void_current(conn, conversation_id)
-    return {"state": result.state, "message": _result_words(result), "payment_link": result.payment_link}
+    with ctx.db.tx() as conn:  # words for the customer. The operator sends them
+        tell = queries.untold(ctx, conn, conversations.get(conn, conversation_id)) if result.state == "succeeded" else None
+    return {
+        "state": result.state,
+        "message": _result_words(result),
+        "payment_link": result.payment_link,
+        "tell": tell and tell["text"],
+    }
 
 
 def recheck(ctx: Context, session: Session, conversation_id: UUID, epoch: int) -> dict:

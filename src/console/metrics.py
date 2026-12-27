@@ -9,12 +9,13 @@ from datetime import timedelta
 
 from psycopg import Connection
 
-from console import trouble, words
+from console import labels, trouble, words
 from core.context import Context
 from core.jobs import MAX_TRIES
 
 FEW = 50  # below this many messages a reader number is not judged
 DESK_MINUTES = 5  # assumed length of a handoff, which is how INR 12 becomes a price per minute
+MOST_MINUTES = 30  # assumed. A case costs no more than this, however long it stayed open
 FIRST_30 = timedelta(minutes=30)
 
 
@@ -60,20 +61,81 @@ def _level(value: float | None, amber: float, red: float) -> str | None:
 
 
 def _reader_number(
-    key: str, label: str, value: float | None, base: int, amber: float, red: float, unit: str, **more
+    key: str,
+    label: str,
+    value: float | None,
+    base: int,
+    amber: float | None,
+    red: float | None,
+    unit: str,
+    **more,
 ) -> dict:
-    """Judged only with enough to judge. `base` is how many messages (or checked messages) it rests on."""
+    """Judged only with enough to judge. `base` is how many messages (or checked messages) it rests on. Without `amber`
+    and `red` it is only shown."""
     definition = more.pop("definition")
     if base < FEW or value is None:
         display, level = "too few to judge", None
+    elif amber is None:
+        display, level = f"{value:.1f}{unit}", None
     else:
         display, level = f"{value:.{1 if amber >= 1 else 2}f}{unit}", _level(value, amber, red)
+    if amber is None:
+        return _item(key, label, display, definition, value, level=level, **more)
     levels = f"Amber from {amber:g}, red from {max(0, red):.3g}."
     if red <= amber:  # only the handoff limit can do this, when bookings are few
         levels = (
             f"Red from {max(0, red):.3g}. With this few bookings, red starts before amber ({amber:g}) would."
         )
     return _item(key, label, display, definition, value, level=level, levels=levels, **more)
+
+
+def _worked(conn: Connection, handoffs: list[dict]) -> dict:
+    """Minutes from the first to the last thing a person did in each closed case that somebody took."""
+    rows = conn.execute(
+        """SELECT h.id, h.taken_at, max(e.at) AS last FROM handoff h
+           LEFT JOIN event e ON e.conversation_id = h.conversation_id AND e.at BETWEEN h.taken_at AND h.closed_at
+             AND (e.actor LIKE 'human:%%' OR e.actor LIKE 'operator%%')
+           WHERE h.id = ANY(%s) AND h.taken_at IS NOT NULL AND h.closed_at IS NOT NULL GROUP BY h.id, h.taken_at""",
+        ([h["id"] for h in handoffs],),
+    )
+    minutes = lambda r: (r["last"] - r["taken_at"]) / timedelta(minutes=1) if r["last"] else 0
+    return {r["id"]: min(MOST_MINUTES, minutes(r)) for r in rows}
+
+
+def _waiting(handoffs: list[dict], now) -> tuple[list[dict], str]:
+    """The open cases, and the age of the oldest one."""
+    still = [h for h in handoffs if h["closed_at"] is None]
+    oldest = min((h["created_at"] for h in still), default=None)
+    return still, f", oldest {_span((now - oldest) / timedelta(minutes=1))}" if oldest else ""
+
+
+def _desk(ctx: Context, conn: Connection) -> list[dict]:
+    """How long people wait for a person."""
+    handoffs = conn.execute(
+        """SELECT h.created_at, h.taken_at, h.closed_at FROM handoff h
+           JOIN conversation c ON c.id = h.conversation_id WHERE c.mode = 'live'"""
+    ).fetchall()
+    still, oldest = _waiting(handoffs, ctx.clock.now())
+    free = sum(h["taken_at"] is None for h in still)
+    items = [
+        _item(
+            "desk_waiting", "Waiting for the desk now", str(len(still)), "Desk cases that are not closed.",
+            len(still), counts=f"{free} not taken yet{oldest}",
+        )
+    ]  # fmt: skip
+    for key, label, field, what in (
+        ("desk_taken", "Time until a person took it, median", "taken_at", "taken over"),
+        ("desk_closed", "Time until closed, median", "closed_at", "closed, by a person or because the change was made"),
+    ):
+        spans = [(h[field] - h["created_at"]) / timedelta(minutes=1) for h in handoffs if h[field]]
+        value = _percentile(spans, 0.5) if spans else None
+        items.append(
+            _item(
+                key, label, _span(value) if spans else "n/a", f"From when the case came to the desk until it was {what}.",
+                value, counts=f"{len(spans)} of {len(handoffs)} cases",
+            )
+        )  # fmt: skip
+    return items
 
 
 def _outcomes(ctx: Context, conn: Connection, chats: list[dict]) -> tuple[list[dict], list[dict]]:
@@ -136,6 +198,13 @@ def _outcomes(ctx: Context, conn: Connection, chats: list[dict]) -> tuple[list[d
             "The courier system has not shown us a delivered status, so this is unknown, not zero.",
         ),
     ]
+    ids = {c["id"] for c in eligible}
+    handoffs = [
+        h
+        for h in conn.execute("SELECT id, conversation_id, created_at, taken_at, closed_at FROM handoff")
+        if h["conversation_id"] in ids
+    ]
+    still, oldest = _waiting(handoffs, ctx.clock.now())
     for key, label, q in (("resolve_median", "median", 0.5), ("resolve_p90", "90th percentile", 0.9)):
         value = _percentile(minutes, q) if minutes else None
         top.append(
@@ -143,22 +212,16 @@ def _outcomes(ctx: Context, conn: Connection, chats: list[dict]) -> tuple[list[d
                 key,
                 f"Time to resolve, {label}",
                 _span(value) if minutes else "n/a",
-                "Failed attempt to final outcome (booked or returned).",
+                "Failed attempt to final outcome (booked or returned). Chats that are still open are not in it.",
                 value,
-                counts=f"{len(minutes)} resolved",
+                counts=f"{len(minutes)} resolved, {len(still)} cases still open{oldest}",
             )
         )
 
-    ids = {c["id"] for c in eligible}
-    handoffs = [
-        h
-        for h in conn.execute("SELECT conversation_id, taken_at, closed_at FROM handoff")
-        if h["conversation_id"] in ids
-    ]
     price_chat, price_handoff = ctx.settings.cost_chat_inr, ctx.settings.cost_handoff_inr
     per_minute = price_handoff / DESK_MINUTES
-    measured = [h for h in handoffs if h["taken_at"] and h["closed_at"]]
-    desk = sum((h["closed_at"] - h["taken_at"]) / timedelta(minutes=1) * per_minute for h in measured)
+    measured = _worked(conn, handoffs)
+    desk = sum(measured.values()) * per_minute
     desk += price_handoff * (len(handoffs) - len(measured))
     automated = price_chat * n
 
@@ -179,8 +242,8 @@ def _outcomes(ctx: Context, conn: Connection, chats: list[dict]) -> tuple[list[d
             "cost_with_desk",
             "Cost per rescue, with desk time",
             automated + desk,
-            f"The automated cost plus desk time ÷ rescued. A handoff taken and closed counts its real minutes "
-            f"at INR {per_minute:g} a minute (assumed: INR {price_handoff:g} is {DESK_MINUTES} minutes); "
+            f"The automated cost plus desk time ÷ rescued. A handoff taken and closed counts the "
+            f"minutes from the first to the last thing the person did, at most {MOST_MINUTES}, at INR {per_minute:g} a minute (assumed: INR {price_handoff:g} is {DESK_MINUTES} minutes); "
             f"{len(measured)} of {len(handoffs)} do. The others count INR {price_handoff:g} each (assumed). "
             "Jumping into a chat that was never handed over is not counted.",
         ),
@@ -198,8 +261,11 @@ def _reader(conn: Connection, chats: list[dict]) -> tuple[list[dict], list[dict]
     handed = [h for h in handed if h["conversation_id"] in started]
     readings = conn.execute(
         """SELECT r.status, r.rules_act, r.clf_act, r.action_taken, r.label_act, r.label_at, r.reader_right,
-             r.sample_prob
-           FROM message_reading r JOIN conversation c ON c.id = r.conversation_id WHERE c.mode = 'live'"""
+             r.sample_prob, """
+        + labels.FLAGGED
+        + """ AS flagged
+           FROM message_reading r JOIN conversation c ON c.id = r.conversation_id JOIN message m ON m.id = r.message_id
+           WHERE c.mode = 'live'"""
     ).fetchall()
     replying = conn.execute(
         """SELECT count(DISTINCT m.conversation_id) AS n FROM message m
@@ -213,10 +279,15 @@ def _reader(conn: Connection, chats: list[dict]) -> tuple[list[dict], list[dict]
     checked_pauses = [r for r in pauses if r["label_at"]]
     needless = sum(1 for r in checked_pauses if r["label_act"] != "opt_out")
     again = sum(1 for r in readings if r["action_taken"] == "asked_again")
-    checked = [r for r in readings if r["reader_right"] is not None]
+    # Marked messages were picked because they looked wrong, so they would push the estimate up
+    marked = sum(1 for r in readings if r["reader_right"] is not None and r["flagged"])
+    checked = [r for r in readings if r["reader_right"] is not None and not r["flagged"]]
     weight = lambda r: 1 / (r["sample_prob"] or 1)
     weighed = sum(map(weight, checked))
-    wrong = sum(weight(r) for r in checked if not r["reader_right"]) / weighed * 100 if weighed else None
+    missed = [r for r in checked if not r["reader_right"]]
+    asked = lambda r: r["status"] in ("unsure", "pause")  # the bot did nothing that the customer did not say
+    share = lambda rows: sum(map(weight, rows)) / weighed * 100 if weighed else None
+    wrong, needless_asks = share(r for r in missed if not asked(r)), share(r for r in missed if asked(r))
 
     handoff_value = len({h["conversation_id"] for h in handed}) / len(started) * 100 if started else None
     bookings = booked / len(started) * 100 if started else 0
@@ -278,14 +349,26 @@ def _reader(conn: Connection, chats: list[dict]) -> tuple[list[dict], list[dict]
         ),
         _reader_number(
             "wrong",
-            "Wrong readings, per 100 checked",
+            "Acted on wrongly, per 100 checked",
             wrong,
             len(checked),
             3,
             5,
             "",
-            definition="Sum of 1/chance for wrong ones ÷ sum of 1/chance for all checked × 100, where chance is "
-            "how likely the message was picked for checking.",
+            definition="The bot understood something else than the customer said. Sum of 1/chance for wrong ones ÷ sum "
+            "of 1/chance for all checked × 100, where chance is how likely the message was picked for checking.",
+            counts=f"{len(checked)} checked" + (f", {marked} more marked by the desk" if marked else ""),
+        ),
+        _reader_number(
+            "needless",
+            "Asked again or paused without need, per 100 checked",
+            needless_asks,
+            len(checked),
+            None,
+            None,
+            "",
+            definition="The bot said it was not sure, or paused, and a person could read the message. Safe, but it costs "
+            "a question or a desk case. Counted like the number above.",
             counts=f"{len(checked)} checked",
         ),
     ]
@@ -396,6 +479,7 @@ def metrics(ctx: Context, conn: Connection) -> dict:
     return {
         "at": ctx.clock.now().isoformat(),
         "outcomes": outcomes,
+        "desk": _desk(ctx, conn),
         "costs": costs,
         "reader": reader,
         "handoffs_by_reason": by_reason,

@@ -19,6 +19,7 @@ PHASE = {
 }
 DESK = {
     "stop_check": "Maybe STOP",
+    "serious": "Serious report",
     "write_unknown": "Write unknown",
     "write_rejected": "Write refused",
     "fixed_no_slot": "Fixed, no slot",
@@ -29,6 +30,20 @@ DESK = {
     "no_reply": "No reply",
     "bot_failed": "The bot failed",
     "not_found": "Parcel not known",
+}
+ABOUT = {  # what a serious report is about
+    "safety": "The customer reported danger or bad behaviour.",
+    "fraud": "The customer reported a possible fraud.",
+    "legal": "The customer spoke of the police, a court or a consumer case.",
+    "damage": "The customer reported a damaged, opened or wrong parcel.",
+    "money": "The customer reported a problem with money they paid.",
+}
+HAPPENED = {  # what the operator says when a case ends
+    "helped": "We did what they wanted",
+    "could_not": "We could not do what they wanted",
+    "no_answer": "The customer did not answer",
+    "not_stop": "It was not a STOP",
+    "not_needed": "The bot could have done this",
 }
 REASON = {
     "CUSTOMER_NOT_REACHABLE": "Not reachable",

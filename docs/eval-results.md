@@ -33,6 +33,16 @@ Many chats repeat: only 130 are different, and all 130 are right.
 - **Language not given:** if the feed does not say which language to use, the result is still 300 of 300. The first reply was in the expected language in 272 of 279 chats. The other 7 customers wrote only "STOP" and got English.
 - **Speed:** our own part of one turn takes 9 ms (median), 13 ms or less in 95% of turns. The real courier system adds its own time.
 
+## How many chats reach the desk
+
+| Test | Before 26 December | Now |
+|---|---:|---:|
+| The 300 sample chats, with a case at the end | 157 | 157 |
+| 602 harder messages as the first reply, then "1" and "yes" | 100 | 70 |
+| The same 602, sent twice in answer to "Shall I book it?" | 141 | 85 |
+
+The drop comes from a third try before the bot gives up. These chats are short: they do not count problems reported after a booking or a return, which now go to the desk too. Only a pilot can show the real share.
+
 ## With a failing courier system
 
 We ran the 300 chats ten more times, each with a different random pattern. In each, about 15% of courier calls failed: a third lost the answer *after* the change was made, a third failed before it, and a third returned an error after it.
@@ -52,7 +62,7 @@ The 300 samples are scripts with one clear wish. So we also wrote short chats of
 
 | Our chats | 24 December | 26 December |
 |---|---:|---:|
-| 36 short chats that go well from start to end | 4 | 23 |
+| 36 short chats that go well from start to end | 4 | 25 |
 | 148 chats in Hindi, Hinglish, Tamil and Tanglish: good replies, of 264 | 209 | 251 |
 | 221 English chats: good replies, of 334 | 190 | 233 |
 
@@ -77,7 +87,7 @@ More numbers are in [classifier/RESULTS.md](../classifier/RESULTS.md).
 
 ## Automatic tests
 
-1,222 tests: reader 154, courier 108, chat 682, console 102, shared code and whole app 176. 1,210 pass. The other 12 are short chats that do not go well yet. They are marked as expected failures, and a fix has to remove the mark. Some of the reader's tests need private files and are skipped elsewhere.
+2,137 tests on 26 December, 13:55: reader 567, courier 112, chat 920, console 201, shared code and whole app 337. 2,126 pass. The other 11 are short chats that do not go well yet. They are marked as expected failures, and a fix has to remove the mark. Some of the reader's tests need private files and are skipped elsewhere.
 
 ## Audio calls
 

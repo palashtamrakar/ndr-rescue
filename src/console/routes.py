@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import parse_qs
@@ -50,8 +51,13 @@ class Epoch(BaseModel):
     epoch: int  # the chat's owner_epoch as the operator saw it
 
 
+class Ending(Epoch):
+    happened: str | None = None  # one of words.HAPPENED
+
+
 class Message(Epoch):
     text: str = Field(max_length=20_000)
+    sure: bool = False  # the second click after "Are you sure?"
 
 
 class Booking(Epoch):
@@ -171,6 +177,7 @@ def router(ctx: Context) -> APIRouter:
         language: str = "",
         mode: str = "",
         find: str = "",
+        who: str = "",
         page: int = 1,
     ) -> dict:
         filters = {
@@ -181,10 +188,12 @@ def router(ctx: Context) -> APIRouter:
             "language": language,
             "mode": mode if mode in ("live", "test") else "",
             "find": find.replace("\0", "").strip()[:60],
+            "who": who if who in ("free", "mine", "waits") else "",
         }
+        late = ctx.clock.now() - timedelta(minutes=ctx.settings.desk_overdue_min)
         with ctx.db.tx() as conn:
             return {
-                **queries.chat_list(conn, filters, page),
+                **queries.chat_list(conn, filters, page, session.actor, late),
                 "options": queries.options(conn),
                 "me": {"name": session.name, "role": session.role},
                 "my_stops": queries.my_stops(conn, session),
@@ -225,12 +234,12 @@ def router(ctx: Context) -> APIRouter:
         return takeover.take_over(ctx, session, conversation_id, body.epoch)
 
     @api.post("/conversations/{conversation_id}/handback")
-    def hand_back(conversation_id: UUID, body: Epoch, session: Who) -> dict:
-        return takeover.hand_back(ctx, session, conversation_id, body.epoch)
+    def hand_back(conversation_id: UUID, body: Ending, session: Who) -> dict:
+        return takeover.hand_back(ctx, session, conversation_id, body.epoch, body.happened)
 
     @api.post("/conversations/{conversation_id}/close")
-    def close(conversation_id: UUID, body: Epoch, session: Who) -> dict:
-        return takeover.close(ctx, session, conversation_id, body.epoch)
+    def close(conversation_id: UUID, body: Ending, session: Who) -> dict:
+        return takeover.close(ctx, session, conversation_id, body.epoch, body.happened)
 
     @api.post("/conversations/{conversation_id}/opt-out")
     def opt_out(conversation_id: UUID, session: Who) -> dict:
@@ -242,7 +251,7 @@ def router(ctx: Context) -> APIRouter:
 
     @api.post("/conversations/{conversation_id}/messages")
     def send_message(conversation_id: UUID, body: Message, session: Who) -> dict:
-        return actions.send(ctx, session, conversation_id, body.text, body.epoch)
+        return actions.send(ctx, session, conversation_id, body.text, body.epoch, body.sure)
 
     @api.post("/conversations/{conversation_id}/actions")
     def book(conversation_id: UUID, body: Booking, session: Who) -> dict:

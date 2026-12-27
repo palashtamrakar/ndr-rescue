@@ -32,6 +32,7 @@
         <input type="search" name="find" maxlength="60" autocomplete="off" placeholder="Shipment number or name" aria-label="Find a shipment number or a name">
         <button type="button" id="filters-open" aria-expanded="false" aria-controls="filters-more">Filters</button>
         <div id="filters-more" class="filters-more" hidden>
+          <select name="who" aria-label="Free, mine or waiting"></select>
           <select name="state" aria-label="State"></select>
           <select name="desk_reason" aria-label="Desk reason"></select>
           <select name="failure_reason" aria-label="Failure reason"></select>
@@ -42,6 +43,7 @@
       </form>
       <div class="list-bar">
         <span id="list-count" role="status"></span>
+        <span id="overdue" class="chip red" hidden></span>
         <button type="button" id="clear-filters" class="link" hidden>Show all</button>
         <span id="pager" class="pager">
           <button type="button" id="prev" aria-label="Previous page">‹</button>
@@ -58,6 +60,7 @@
         <div id="chat-head" class="chat-head"></div>
         <div id="banners"></div>
         <ol id="messages" class="messages"></ol>
+        <div id="untold" class="untold" role="status" hidden></div>
         <form id="composer" class="composer">
           <textarea id="reply" rows="3" maxlength="2000" placeholder="Write to the customer"></textarea>
           <div class="composer-bar">

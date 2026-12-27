@@ -20,9 +20,12 @@ SHOW = 20
 DAYS = ("TODAY", "TOMORROW", "DAY_AFTER", "PLUS_3", "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN",
         "PAST", "UNCLEAR", "LATER_THAN_WINDOW")  # fmt: skip
 
-ROWS = """SELECT r.*, m.body, m.seq, c.awb, coalesce(r.sample_prob, 1) >= 1 AS must,
-  EXISTS (SELECT 1 FROM event e WHERE e.conversation_id = r.conversation_id AND e.kind = 'flagged'
-          AND (e.detail->>'seq' IS NULL OR (e.detail->>'seq')::int IN (m.seq, m.seq + 1))) AS flagged
+# The desk marked this message, or the bot's answer to it
+FLAGGED = """EXISTS (SELECT 1 FROM event e WHERE e.conversation_id = r.conversation_id AND e.kind = 'flagged'
+  AND (e.detail->>'seq' IS NULL OR m.seq = (SELECT max(x.seq) FROM message x WHERE x.conversation_id = m.conversation_id
+         AND x.sender = 'customer' AND x.seq <= (e.detail->>'seq')::int)))"""
+ROWS = f"""SELECT r.*, m.body, m.seq, c.awb, coalesce(r.sample_prob, 1) >= 1 AS must,
+  {FLAGGED} AS flagged
   FROM message_reading r JOIN message m ON m.id = r.message_id JOIN conversation c ON c.id = r.conversation_id"""
 
 
@@ -33,7 +36,8 @@ PICKED = """('x' || left(encode(sha256(message_id::text::bytea), 'hex'), 8))::bi
 
 def queue(conn: Connection) -> dict:
     """The next messages to check: flagged ones first, then all that must be checked, then the draw. The database
-    looks at every unchecked message, so newer ones never push a STOP off the list."""
+    looks at every unchecked message, so newer ones never push a STOP off the list. What the reader made of it is not
+    in here: who sees an answer first tends to agree with it."""
     due = conn.execute(
         f"""SELECT *, count(*) OVER () AS waiting FROM ({ROWS} WHERE r.label_at IS NULL AND c.mode = 'live') x
             WHERE flagged OR must OR {PICKED}
@@ -50,10 +54,6 @@ def queue(conn: Connection) -> dict:
                 "conversation_id": str(r["conversation_id"]),
                 "awb": r["awb"],
                 "text": words.hide_phones(r["body"]),
-                "status": r["status"],
-                "acts": r["acts"] or [],
-                "day": r["day"],
-                "slot": r["slot"],
                 "language": r["language"],
                 "flagged": r["flagged"],
             }
@@ -83,7 +83,7 @@ def label(
         right = act == _read_as(row) and (act != "request_slot" or (day, slot) == (row["day"], row["slot"]))
         conn.execute(
             """UPDATE message_reading SET label_act = %s, label_day = %s, label_slot = %s, label_by = %s,
-                 label_at = %s, label_blind = 0, reader_right = %s, sample_prob = coalesce(sample_prob, 1)
+                 label_at = %s, label_blind = 1, reader_right = %s, sample_prob = coalesce(sample_prob, 1)
                WHERE message_id = %s""",
             (act, day, slot, session.actor, ctx.clock.now(), int(right), message_id),
         )  # fmt: skip
@@ -91,4 +91,10 @@ def label(
             conn, "labelled", ctx.clock.now(), row["conversation_id"], actor=session.actor,
             seq=row["seq"], right=right,
         )  # fmt: skip
-    return {"ok": True, "right": right}
+    asked = row["status"] == "ok" and "request_slot" in (row["acts"] or [])
+    read_as = {
+        "act": _read_as(row),
+        "day": row["day"] if asked else None,
+        "slot": row["slot"] if asked else None,
+    }
+    return {"ok": True, "right": right, "read_as": read_as}

@@ -40,6 +40,7 @@ The app does not start without them, and names the ones that are missing.
 | `READER_MODE` | `normal` | `ask_only`: the bot acts only on picked numbers. STOP still works | If the reader misreads people |
 | `REMINDER_MIN` | `45` | Minutes of silence before the one reminder | If the client wants another time |
 | `HANDOFF_MIN` | `45` | Minutes of silence after the reminder before the desk gets the chat | The same |
+| `DESK_OVERDUE_MIN` | `60` | Minutes until a desk case that nobody has taken, or a customer whose operator does not answer, counts as overdue. A guess of ours | When the client says how fast the desk must be |
 | `SLOT_STARTS` | `09:00,13:00,17:00` | India time at which morning, afternoon and evening start. A slot that has started cannot be booked | When the client confirms the real hours. Always give three |
 | `OPT_OUT_SCOPE` | `person` | A STOP covers all of a person's parcels. `shipment`: only that one. Test-route chats always use `shipment` | Only if the client's legal team agrees |
 | `STOP_POPUP_S` | `10` | Seconds an operator has to answer the STOP pop-up. It appears only if a manager has [switched overriding on](desk-guide.md#when-a-customer-says-stop) | Not expected |

@@ -32,6 +32,7 @@ class Settings:
     hook_deadline_s: float = 65  # a tester may use up one key's calls, and the next is free after up to 61 s
     reminder_min: float = 45
     handoff_min: float = 45
+    desk_overdue_min: float = 60  # assumed. A desk case that waits longer is marked, and comes first
     stop_popup_s: float = 10
     slot_starts: dict[str, time] = field(
         default_factory=lambda: {"morning": time(9), "afternoon": time(13), "evening": time(17)}
@@ -90,7 +91,8 @@ def load(env: dict[str, str] | None = None) -> Settings:
     for name in ("eval_enabled", "poll_enabled", "jobs_enabled", "calls_enabled"):
         if env.get(name.upper()):
             kw[name] = env[name.upper()].lower() in ("1", "true", "yes", "on")
-    for name in ("turn_deadline_s", "hook_deadline_s", "reminder_min", "handoff_min", "stop_popup_s"):
+    minutes = ("turn_deadline_s", "hook_deadline_s", "reminder_min", "handoff_min", "desk_overdue_min", "stop_popup_s")
+    for name in minutes:
         if env.get(name.upper()):
             kw[name] = float(env[name.upper()])
     for name in ("cost_chat_inr", "cost_handoff_inr"):

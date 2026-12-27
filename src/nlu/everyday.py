@@ -1,4 +1,5 @@
-"""Everyday messages that the two readers do not know or read wrongly: hello, thanks, "any time", "I will pay cash".
+"""Everyday messages that the two readers do not know or read wrongly: hello, thanks, "any time", "I will pay
+cash", "I need help".
 
 `second_look` runs after both readers. It changes nothing when either of them saw a STOP, and it never gives a yes.
 The worst a mistake here can do is a wrong question, because every change is read back first."""
@@ -59,6 +60,21 @@ OPENING_NO = (
         r"(?:[\s,.!]+wait\b[\s,.!]*|\s*[,.!]+\s*|\s+(?=(?:i|i'll|we|my|main|mai|maine|humne|naan)\b))"
     )
 )
+NEEDS_HELP = _r(  # enough alone in a short message. "help me with my homework" is not for us
+    r"\b(?:need|want|require|get) (?:\w+ ){0,2}help\b|\bhelp (?:me|us|please)\b|^\W*(?:please )?help\W*$"
+    r"|\b(?:some|any)(?: ?one| ?body) (?:please )?help\b"
+    r"|\b(?:help|udh?avi) (?:v[ae]n+um|ve+num|vendum|chahiye|kar[oe]\w*|pann?unga|seiyunga)\b"
+    r"|(?:உதவி|ஹெல்ப்) (?:வேணும்|வேண்டும்|பண்ணுங்க|செய்யுங்க)"
+)
+A_PERSON = _r(  # enough alone, however long the message is
+    r"\bcall (?:me |us )?back\b|\b(?:any|some) ?(?:one|body) (?:there|here)\b"
+    r"|\b(?:raise|file|register|make|have|got|lodge|is) (?:a|my) complaint\b"
+    r"|\bcomplain(?:t|ing)?\b.{0,25}\b(?:karna|karni|pann?\w*|panren)\b|\b(?:shikaa?yat|pugaar|pukaar)\b|शिकायत|புகார்"
+)
+NO_PERSON = _r(
+    r"\b(?:no|not|don'?t|do not|without) (?:need |want |have |any |a |more )*(?:help|complain\w*)\b|\bcan'?t help\b"
+    r"|\b(?:shikaa?yat|help) (?:nahi|nhi|illa|venda)|शिकायत नहीं|(?:உதவி|புகார்) (?:இல்ல|வேண்டாம்|வேணாம்)"
+)
 NO_RETURN = _r(r"\bno (?:return|cancel\w*)\b(?! (?:it|this|kar|please))")
 KEEP = _r(
     r"^\W*(?:no+|nope|nahi+|nahin)[\s,.!]+(?:please |pls |i(?:'ll| will)? )?keep (?:it|this|the \w+)\W*(?:please|pls)?\W*$"
@@ -105,6 +121,10 @@ def second_look(text: str, m, out: dict, asked: dict, wants: bool | None) -> dic
         return _is("off_topic", "thanks")
     if out["status"] in ("stop", "pause") or out.get("stop_hint") or out["why"] == "short_reply":
         return None
+    asks = A_PERSON.search(text) or len(m.toks) <= 7 and NEEDS_HELP.search(text)
+    lost = unsure or set(acts) <= {"off_topic", "delivery_question"} and out["why"] != "readers_agree"
+    if asks and lost and not NO_PERSON.search(text):
+        return _is("ask_human", "needs_a_person")
     if not kind or kind == "address" or out.get("choice") or m.all & LEAVE_ALONE:
         return None
     pending = asked["pending"]["act"] if kind == "confirm" else None

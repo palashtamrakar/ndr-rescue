@@ -24,7 +24,7 @@ from psycopg import Connection
 from psycopg.types.json import Jsonb
 
 from core import conversations, dates, events, handoffs, jobs
-from core.types import CourierDown, NotFound, PincodeResult, Shipment, WriteResult
+from core.types import OPEN_WRITES, CourierDown, NotFound, PincodeResult, Shipment, WriteResult
 from courier import wire
 from courier.client import CALL_S, Client, Reply
 from courier.limiter import Limiter
@@ -147,8 +147,8 @@ class Writes:
         self._lock_shipment(conn, conv["tenant_ref"], conv["awb"])
         if conn.execute(
             """SELECT 1 FROM tms_write WHERE tenant_ref = %s AND awb = %s AND op <> 'opt_out'
-               AND state IN ('prepared','sending','unknown','needs_human')""",
-            (conv["tenant_ref"], conv["awb"]),
+               AND state = ANY(%s)""",
+            (conv["tenant_ref"], conv["awb"], list(OPEN_WRITES)),
         ).fetchone():
             return WriteResult("refused", "write_open")
         conn.execute(

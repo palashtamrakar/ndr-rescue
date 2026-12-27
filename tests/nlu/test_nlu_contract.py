@@ -45,7 +45,8 @@ def test_answers_a_plain_request(reader):
         "TOMORROW",
         "evening",
     )
-    assert set(out["signals"]) == {"rules_act", "clf_act", "clf_conf", "clf_stop", "rules_version"}
+    found = {"rules_day", "rules_slot"}  # only when the rules saw one
+    assert set(out["signals"]) == {"rules_act", "clf_act", "clf_conf", "clf_stop", "rules_version"} | found
     assert out["model_version"] == reader.model_version and out["language"] == "hinglish"
 
 

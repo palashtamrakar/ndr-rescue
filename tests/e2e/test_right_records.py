@@ -72,6 +72,7 @@ def test_one_means_the_same_line_until_a_new_list_is_shown(customer):  # P4
     assert "Shall I return it?" in c.say("2")
     heard = c.say("1")
     assert "Shall I return it?" in heard and "1. " not in heard
+    assert "1. Talk to a person" in c.say("1")  # the new list
     c.say("1")
     assert c.wrote() == [] and c.row["phase"] == "NEEDS_DESK"
 

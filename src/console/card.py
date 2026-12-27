@@ -9,9 +9,22 @@ from console import words
 from core import dates
 
 UNSETTLED = ("prepared", "sending", "unknown")
+PARCEL_GONE = {  # a new booking would be refused as well
+    "ndr_closed": "The courier system refused the change: this failed delivery is already closed.",
+    "NOT_FOUND": "The courier system does not know this shipment.",
+}
+STOPPED = {  # the reader's reason, in words
+    "stop_hint": "A weak hint that they want us to stop.",
+    "too_long": "The message is too long for the bot.",
+    "unreadable": "Written in a language the bot cannot read.",
+    "readers_disagree": "The two readers disagree.",
+    "readers_lost": "Neither of the two readers understood it.",
+    "reader_error": "The reader failed on this message.",
+}
 
 WHY = {
     "stop_check": "The last message may mean STOP. The bot is silent until a person looks.",
+    "serious": "The customer reported something serious.",
     "write_unknown": "A change was sent to the courier system and its result is not known.",
     "write_rejected": "The courier system refused a change.",
     "fixed_no_slot": "The address or payment was fixed, but no delivery slot is booked.",
@@ -19,12 +32,13 @@ WHY = {
     "change_after_booking": "The customer wants to change something already recorded.",
     "action_not_allowed": "The customer asked for something this brand does not let the bot do.",
     "unclear": "The bot could not understand the customer twice in a row.",
-    "no_reply": "No reply, even after the reminder.",
+    "no_reply": "The customer did not reply.",
     "bot_failed": "Something went wrong in the app, so the bot did not do its part in this chat.",
     "not_found": "The courier system does not know this shipment, so the bot did not write to the customer.",
 }
 NEXT = {
     "stop_check": "Read the last message. If they meant stop, choose Opt out. If not, take over.",
+    "serious": "Take over now, reply, and tell your manager.",
     "write_unknown": "Take over, open Book and choose Check with the courier. Do not book again before that.",
     "write_rejected": "Ask the customer for a correction, then book again.",
     "fixed_no_slot": "Offer two slots, then book the one they pick.",
@@ -32,17 +46,18 @@ NEXT = {
     "change_after_booking": "Say what is recorded now. Do not promise a change the courier cannot make.",
     "action_not_allowed": "Decide with the brand, then take over and reply.",
     "unclear": "Take over, ask what they want, then book it.",
-    "no_reply": "Call them on the desk phone, or take over and close the chat.",
+    "no_reply": "Call them, or take over and close the chat. The full number is not kept here.",
     "bot_failed": "Read the chat, then take over and carry on from there.",
     "not_found": "Check the shipment number with the courier. Then take over and write, or close the chat.",
 }
 TAKEN = {  # the same steps once a person has the chat, so the card never says "Take over" to the one who did
     "stop_check": "Read the last message. If they meant stop, choose Opt out. If not, reply.",
+    "serious": "Reply now, and tell your manager.",
     "write_unknown": "Open Book and choose Check with the courier. Do not book again before that.",
     "asked_human": "Reply, then book what they want.",
     "action_not_allowed": "Decide with the brand, then reply.",
     "unclear": "Ask what they want, then book it.",
-    "no_reply": "Call them on the desk phone, or close the chat.",
+    "no_reply": "Call them, or close the chat. The full number is not kept here.",
     "bot_failed": "Read the chat, then carry on from there.",
     "not_found": "Check the shipment number with the courier. Then write to the customer, or close the chat.",
 }
@@ -63,8 +78,71 @@ def _done(write: dict) -> str:
     return f"{what}. Confirmed by the courier system, {when}."
 
 
-def card(conv: dict, writes: list[dict], read_back: dict | None, override_by: str | None) -> dict:
-    """`writes` are this chat's writes, oldest first. `override_by` is who kept chatting after a STOP."""
+def guesses(row: dict) -> list[str]:
+    """What the two readers thought, if the bot was not sure. For a person to read, never to act on."""
+    if row["status"] not in ("unsure", "pause") or row["why"] == "unreadable":
+        return []
+    signals = row["signals"] or {}
+    found = [signals.get("rules_act"), signals.get("clf_act"), *signals.get("maybe", [])]
+    return [act for act in dict.fromkeys(found) if act and act != "unclear"]
+
+
+def heard(row: dict | None) -> dict | None:
+    """The customer's words, why the bot stopped at them, and its guesses. `row` is a message with its reading."""
+    if row is None:
+        return None
+    why, signals, acts = None, row["signals"] or {}, guesses(row)
+    if row["status"] in ("unsure", "pause"):
+        why = STOPPED.get(row["why"], "The bot was not sure what they meant.")
+        if row["why"] == "stop_hint" and (signals.get("rules_act") == "opt_out") != (signals.get("clf_act") == "opt_out"):
+            why = "Only one of the two readers saw a STOP."
+    return {
+        "text": words.hide_phones(row["body"]),
+        "why": why,
+        "guesses": acts,
+        "day": signals.get("rules_day") if acts else None,
+        "slot": signals.get("rules_slot") if acts else None,
+    }
+
+
+def _why(conv: dict, writes: list[dict], about: str | None, last: dict | None, waits: bool) -> tuple[str, str]:
+    """Why a case is at the desk and what to do next."""
+    reason = conv["desk_reason"]
+    taken = conv["owner"] != "bot"
+    why, step = WHY[reason], TAKEN.get(reason, NEXT[reason]) if taken else NEXT[reason]
+    changes = [w for w in writes if w["op"] != "opt_out"]
+    code = changes[-1]["error_code"] if changes and changes[-1]["state"] != "succeeded" else None
+    if reason == "serious":
+        why = words.ABOUT.get(about, why)
+    elif reason == "write_unknown" and code == "gave_up" and changes[-1]["state"] == "cancelled":
+        why = "A change was never sent, because the courier system did not answer."
+        step = "Nothing was sent. You can book now." if taken else "Nothing was sent. Take over, and you can book now."
+    elif reason == "write_rejected" and code in PARCEL_GONE:
+        why = PARCEL_GONE[code]
+        step = "Do not book. Ask the courier about this parcel, and tell the customer."
+    elif reason == "unclear" and last and last["why"] == "unreadable":
+        why = STOPPED["unreadable"]
+    elif reason == "no_reply" and waits:
+        why = "The customer wrote and got no answer."
+        step = "Reply now." if taken else "Take over and reply."
+    elif reason == "no_reply" and conv["reminder_sent_at"]:
+        why = "No reply, even after the reminder."
+    return why, step
+
+
+def card(
+    conv: dict,
+    writes: list[dict],
+    read_back: dict | None,
+    override_by: str | None,
+    also: list[str] = (),
+    about: str | None = None,
+    last: dict | None = None,
+    waits: bool = False,
+) -> dict:
+    """`writes` are this chat's writes, oldest first. `override_by` is who kept chatting after a STOP. `also` are the
+    other reasons of the case, `about` says what a serious report is about, `last` is the customer's message to look at
+    with its reading, and `waits` is true if nobody has answered the customer."""
     owner, reason = conv["owner"], conv["desk_reason"]
     open_write = any(w["state"] in UNSETTLED for w in writes)
     stuck_write = any(w["state"] == "needs_human" for w in writes)
@@ -75,7 +153,7 @@ def card(conv: dict, writes: list[dict], read_back: dict | None, override_by: st
         why = f"The customer asked to stop while {words.person(owner)} runs the chat."
         step = "Answer the pop-up: opt out, or override only if this was not a real STOP."
     elif reason:
-        why, step = WHY[reason], NEXT[reason] if owner == "bot" else TAKEN.get(reason, NEXT[reason])
+        why, step = _why(conv, writes, about, last, waits)
     elif owner != "bot":
         why = f"{words.person(owner)} took this chat over."
         step = "Reply or book, then hand it back or close it."
@@ -107,6 +185,8 @@ def card(conv: dict, writes: list[dict], read_back: dict | None, override_by: st
             not_done.append(f"{name} is not confirmed. A person must check it with the courier.")
         elif w["state"] == "rejected":
             not_done.append(f"{name} refused by the courier system ({w['error_code']}).")
+        elif w["state"] == "cancelled" and w["error_code"] == "gave_up":
+            not_done.append(f"{name} was not sent.")
     if read_back:
         not_done.append(f"{words.OP[read_back['op']]} read back to the customer, no yes yet.")
     if conv["suppressed"]:
@@ -120,4 +200,12 @@ def card(conv: dict, writes: list[dict], read_back: dict | None, override_by: st
         warnings.append("A write is still being confirmed. Do not book again.")
     if stuck_write:
         warnings.append("A change was never confirmed. Check it with the courier before booking.")
-    return {"why": why, "done": done, "not_done": not_done, "next": step, "warnings": warnings}
+    return {
+        "why": why,
+        "done": done,
+        "not_done": not_done,
+        "next": step,
+        "warnings": warnings,
+        "also": list(also),
+        "heard": heard(last),
+    }

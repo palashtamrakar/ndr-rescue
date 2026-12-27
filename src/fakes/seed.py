@@ -33,7 +33,7 @@ STATES = [
     "NEW", "AWAITING_CUSTOMER", "COLLECTING", "AWAITING_CONFIRMATION", "WRITING", "SLOT_OFFERED", "BOOKED",
     "RETURNING", "CLOSED_POLITELY", "OPTED_OUT", "desk:stop_check", "desk:write_unknown", "desk:write_rejected",
     "desk:fixed_no_slot", "desk:asked_human", "desk:change_after_booking", "desk:unclear", "desk:no_reply",
-    "desk:bot_failed", "desk:not_found", "human", "stop_popup",
+    "desk:bot_failed", "desk:not_found", "desk:serious", "human", "stop_popup",
     "stop_overridden",
 ]  # fmt: skip
 

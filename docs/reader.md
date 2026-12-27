@@ -74,6 +74,8 @@ The acts: `confirm`, `deny`, `request_slot`, `fix_address`, `pay_online`, `refus
 4. **The classifier alone** may decide only that a message is off-topic, and only when it is sure.
 5. **Everything else:** `unsure`.
 6. **A second look for everyday messages** (`everyday.py`): hello, thanks, "any time", "I will pay cash". It changes nothing if either saw a STOP, and it never gives a yes.
+7. **Letters it cannot read**, such as Telugu or Bengali: `unsure`, with `why` = `unreadable`. The chat then gets a person.
+8. **A yes to a return** has a stricter check, because a return cannot be taken back.
 
 The cutoffs travel inside the model file. They are listed in the [model card](../classifier/MODEL_CARD.md#cutoffs).
 
@@ -83,7 +85,7 @@ The cutoffs travel inside the model file. They are listed in the [model card](..
 
 ## Watching the reader
 
-The app saves one row for each message in `message_reading`, without the text. The "Numbers" page of the console shows five numbers from it. With too little to count, it says so instead of showing a colour.
+The app saves one row for each message in `message_reading`, without the text. The "Numbers" page of the console shows six numbers from it. With too little to count, it says so instead of showing a colour.
 
 | Number | Amber | Red |
 |---|---:|---:|
@@ -91,7 +93,8 @@ The app saves one row for each message in `message_reading`, without the text. T
 | Rules and classifier disagree, per 100 messages | 30 | 45 |
 | Pauses for a possible STOP, per 100 messages | 8 | 12 |
 | Questions asked again, per chat with a reply | 0.4 | 0.6 |
-| Wrong readings, per 100 checked by a person | 3 | 5 |
+| Acted on wrongly, per 100 checked by a person | 3 | 5 |
+| Asked again or paused without need, per 100 checked by a person | none | none |
 
 The first red level is the point where a rescue costs more than INR 10, at INR 0.82 a chat and INR 12 a handoff.
 
@@ -103,10 +106,11 @@ The first red level is the point where a rescue costs more than INR 10, at INR 0
 |---|---:|
 | Every `stop`, every `pause`, and every message with a stop-like word | 100% |
 | Bookings | 100% of the first 234, then 20% |
+| A yes to a return, an address or a payment link | 100% of the first 100 of each, then 20% |
 | `unsure`, and those the classifier decided alone | 25% |
 | All others | 10% |
 
-Anything an operator marked "Bot got this wrong" comes first.
+Anything an operator marked "Bot got this wrong" comes first. These were picked because they looked wrong, so they are not part of the numbers above. The page shows what the bot understood only after the person has answered.
 
 ## How it is tested
 

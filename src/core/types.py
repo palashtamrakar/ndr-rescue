@@ -18,7 +18,7 @@ Phase = Literal[
     "BOOKED", "RETURNING", "CLOSED_POLITELY", "NEEDS_DESK", "OPTED_OUT",
 ]  # fmt: skip
 DeskReason = Literal[
-    "stop_check", "write_unknown", "write_rejected", "fixed_no_slot", "asked_human",
+    "stop_check", "serious", "write_unknown", "write_rejected", "fixed_no_slot", "asked_human",
     "change_after_booking", "action_not_allowed", "unclear", "no_reply", "bot_failed", "not_found",
 ]  # fmt: skip
 Act = Literal[
@@ -37,6 +37,7 @@ ACT_TO_OP = {
     "pay_online": "payment_mode",
     "refuse_delivery": "rto",
 }
+OPEN_WRITES = ("prepared", "sending", "unknown", "needs_human")  # while one is open, no other change may start
 OP_TO_ACT = {v: k for k, v in ACT_TO_OP.items()}
 
 # Kinds allowed in the event table. Core writes the four message kinds and handed_to_desk itself.
@@ -45,7 +46,7 @@ EVENT_KINDS = {
     "first_contact", "read_back", "customer_yes", "reminder_sent", "opted_out", "stop_check",   # chat
     "stop_requested", "stop_overridden",
     "customer_message", "bot_message", "operator_message", "handed_to_desk",                    # core
-    "taken_over", "handed_back", "operator_action", "flagged", "labelled", "chat_opened",       # ops
+    "taken_over", "handed_back", "closed", "operator_action", "flagged", "labelled", "chat_opened",       # ops
     "call_started", "call_answered", "call_ended",                                              # core
 }  # fmt: skip
 
@@ -250,6 +251,7 @@ class Chat(Protocol):
     def override_stop(self, conversation_id: UUID, by: str) -> bool: ...
     def resume(self, conversation_id: UUID) -> None: ...
     def on_write_settled(self, conversation_id: UUID, result: WriteResult) -> None: ...
+    def result_words(self, conn: Any, conversation_id: UUID, op: str, body: dict) -> str: ...
     def router(self) -> APIRouter: ...
     def job_handlers(self) -> dict[str, JobHandler]: ...
 

@@ -5,7 +5,7 @@ from uuid import UUID
 import pytest
 from fastapi.testclient import TestClient
 
-from core import calls, conversations
+from core import calls, conversations, handoffs
 from core.app import create_app
 
 SDP = "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
@@ -205,7 +205,7 @@ def test_a_missed_call_does_not_hide_a_more_urgent_reason(phone, ctx):
     p.c.say("don't call me now")  # maybe a STOP: a person has to look
     before = p.c.row["desk_reason"]
     with ctx.db.tx() as conn:
-        conversations.update(conn, p.c.cid, desk_reason="stop_check", phase="NEEDS_DESK")
+        handoffs.open(conn, p.c.cid, "stop_check", ctx.clock.now())
     assert before in (None, "stop_check", "unclear")
     p.ring()
     assert p.answer()

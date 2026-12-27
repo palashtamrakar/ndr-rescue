@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 
-from core import handoffs
+from core import events, handoffs
 
 
 def numbers(desk) -> dict:
@@ -49,6 +49,7 @@ def test_outcomes_and_cost_by_hand(desk, ctx, make_chat, world, clock):
         handoffs.open(conn, t, "unclear", clock.now())
     clock.advance(minutes=8)
     with ctx.db.tx() as conn:
+        events.record(conn, "operator_message", clock.now(), c, actor="human:Fatima")
         handoffs.close(conn, c, clock.now())  # 8 desk minutes
 
     clock.advance(minutes=52)
@@ -122,7 +123,9 @@ def test_the_five_reader_numbers_with_their_levels(desk, ctx, make_chat, world, 
     assert (n["pauses"]["display"], n["pauses"]["level"]) == ("12.0", "red")
     assert "Needless: 2 of 6 checked" in n["pauses"]["counts"]
     assert (n["repeats"]["display"], n["repeats"]["level"]) == ("0.40", "amber")  # 10 of 25 replying chats
-    assert (n["wrong"]["display"], n["wrong"]["level"]) == ("4.0", "amber")  # 2 of 50 checked
+    # 2 of 50 checked. A needless pause did nothing wrong
+    assert (n["wrong"]["display"], n["wrong"]["level"]) == ("0.0", "ok")
+    assert (n["needless"]["display"], n["needless"]["level"]) == ("4.0", None)
 
 
 def test_wrong_readings_are_weighted_by_how_likely_they_were_checked(desk, ctx, make_chat, world, clock):

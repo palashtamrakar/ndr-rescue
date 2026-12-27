@@ -36,7 +36,8 @@ class Desk:
 
     def chat(self, cid, action: str, body: dict | None = None):
         """An action on one chat, with the epoch as this person sees it now."""
-        return self.post(f"/conversations/{cid}/{action}", {"epoch": self.epoch(cid), **(body or {})})
+        happened = {"happened": "helped"} if action in ("close", "handback") else {}
+        return self.post(f"/conversations/{cid}/{action}", {"epoch": self.epoch(cid), **happened, **(body or {})})
 
     def take(self, cid):
         response = self.chat(cid, "takeover")

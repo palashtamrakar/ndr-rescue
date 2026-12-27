@@ -42,6 +42,10 @@ const DAY = {
   TUE: 'Tuesday', WED: 'Wednesday', THU: 'Thursday', FRI: 'Friday', SAT: 'Saturday', SUN: 'Sunday',
   PAST: 'a day that has passed', UNCLEAR: 'day not clear', LATER_THAN_WINDOW: 'later than we can book',
 };
+const HAPPENED = { // what a case ended with, for Close and Hand back
+  helped: 'We did what they wanted', could_not: 'We could not do what they wanted', no_answer: 'The customer did not answer',
+  not_stop: 'It was not a STOP', not_needed: 'The bot could have done this',
+};
 const TOUCH = matchMedia('(pointer: coarse)').matches; // no keyboard, so no word about shortcuts
 const rupees = (amount) => `₹${Number(amount).toLocaleString('en-IN')}`;
 
@@ -50,6 +54,7 @@ const S = {
   selected: null, chat: null, tab: 'card', drafts: new Map(), drawn: {},
   popup: null, // the chat whose STOP pop-up is showing
   deadline: 0,
+  alerts: null, ending: null, // the cases I have heard a sound for, and the button that asks what happened
   call: null, ringing: [], // the audio call I am on, and the ones waiting for somebody
 };
 
@@ -117,7 +122,7 @@ function words(filter, code) {
 
 const FILTER_NAMES = {
   state: 'Any state', desk_reason: 'Any desk reason', failure_reason: 'Any failure reason',
-  brand: 'Any brand', language: 'Any language', mode: 'Live and test',
+  who: 'Free or taken', brand: 'Any brand', language: 'Any language', mode: 'Live and test',
 };
 
 function drawFilters(options) {
@@ -143,6 +148,7 @@ async function loadList() {
   drawHeader(data);
   drawTrouble(data.trouble);
   drawList(data);
+  drawOverdue(data);
   S.ringing = data.calls;
   drawCalls();
   const stops = data.my_stops; // my own chat with a STOP waiting comes to the front, wherever I am
@@ -161,6 +167,15 @@ function drawHeader(data) {
   $('override-alert').hidden = !unseen;
   $('override-alert').textContent =
     `${unseen} STOP ${unseen === 1 ? 'override' : 'overrides'} not yet seen. Open the report.`;
+}
+
+// Cases that must be noticed at once: a possible STOP, a serious report, or one that waits too long.
+function drawOverdue(data) {
+  $('overdue').hidden = !data.overdue;
+  $('overdue').textContent = `${data.overdue} overdue`;
+  S.title = data.overdue ? `(${data.overdue}) ${TITLE}` : TITLE;
+  if (S.alerts && data.alerts.some((id) => !S.alerts.has(id))) tones([[520, 0], [390, 0.25]]); // one sound for each new one
+  S.alerts = new Set(data.alerts);
 }
 
 // What is wrong with the app itself. A line about one chat opens it.
@@ -185,7 +200,7 @@ function drawList(data) {
   const waiting = data.chats.filter((c) => c.group < data.groups.length - 1).length; // the last group is not for the desk
   if (!S.selected) {
     $('chat-empty').textContent = waiting
-      ? `${waiting === 1 ? '1 chat needs' : `${waiting} chats need`} the desk. Start at the top of the list.`
+      ? `${waiting === 1 ? '1 chat needs' : `${waiting} chats need`} the desk. Start with the first free case.`
       : 'No chat needs the desk right now. Pick any chat to read it.';
   }
   const chats = data.chats.map((c) => ({ ...c, age: age(c.since, data.now) }));
@@ -214,9 +229,12 @@ function drawList(data) {
       !stop && c.maybe_stop && c.desk_reason !== 'stop_check' && chip('Maybe STOP', 'amber'),
       c.overridden && chip('STOP overridden', 'red'),
       c.desk_reason && chip(words('desk_reason', c.desk_reason), 'amber'),
+      c.also.map((reason) => chip(words('desk_reason', reason))),
+      c.overdue && chip('Overdue', 'red'),
       c.owner && chip(c.owner, 'blue'),
       c.test && chip('Test'),
-      el('span', {}, [!c.desk_reason && words('state', c.phase), words('failure_reason', c.failure_reason),
+      el('span', {}, [c.guesses.length > 0 && `Bot's guess: ${c.guesses.map((a) => ACT[a] || a).join(' or ')}`,
+        c.attempt_no > 1 && `Attempt ${c.attempt_no}`, !c.desk_reason && words('state', c.phase), words('failure_reason', c.failure_reason),
         words('language', c.language), c.brand].filter(Boolean).join(', ')))));
   }
   const held = document.activeElement?.closest?.('#list .row')?.dataset.id; // the keyboard stays on its row
@@ -237,6 +255,7 @@ function select(id) {
   if (S.selected) S.drafts.set(S.selected, $('reply').value);
   S.selected = id;
   S.chat = null;
+  S.ending = null;
   S.drawn = { options: S.drawn.options, numbers: S.drawn.numbers };
   $('reply').value = S.drafts.get(id) || '';
   $('booking').reset();
@@ -276,6 +295,7 @@ async function loadChat() {
   drawHead(data);
   drawBanners(data);
   drawMessages(data, first);
+  drawUntold(data);
   drawComposer(data);
   drawCard(data);
   drawBooking(data, first);
@@ -286,7 +306,8 @@ async function act(path, body, done) {
   const id = S.selected;
   try {
     const result = await api(`/conversations/${id}${path}`, body);
-    toast(result.warning || done, Boolean(result.warning));
+    const problem = result.warning || (result.ask && `${result.ask} Press Send again if it is right.`);
+    toast(problem || done, Boolean(problem));
     return result;
   } catch (error) {
     toast(error.message, true);
@@ -319,7 +340,8 @@ function twice(label, question, run, props) {
 
 function drawHead(data) {
   const c = data.chat;
-  if (!changed('head', [c, data.customer, Boolean(data.stop), data.call])) return;
+  if (!c.mine || data.stop) S.ending = null;
+  if (!changed('head', [c, data.customer, Boolean(data.stop), data.call, S.ending])) return;
   const button = (label, run, props) => el('button', { type: 'button', onclick: run, ...props }, label);
   const epoch = () => ({ epoch: S.chat.chat.epoch });
   const actions = [];
@@ -331,8 +353,9 @@ function drawHead(data) {
       : button('Take over', takeOver, props));
   }
   if (!c.opted_out && c.mine) {
-    const back = () => act('/handback', epoch(), c.override_by ? 'Opted out.' : 'Handed back to the bot.');
-    const end = () => act('/close', epoch(), 'Case closed.');
+    const back = () => act('/handback', epoch(), 'Opted out.');
+    const end = () => act('/close', epoch(), 'Opted out.');
+    const ask = (path) => () => { S.ending = S.ending === path ? null : path; drawHead(S.chat); };
     const props = { disabled: Boolean(data.stop) };
     if (c.override_by) {
       // After a STOP override the bot may never message them again, so letting go opts them out.
@@ -340,7 +363,11 @@ function drawHead(data) {
       actions.push(twice('Hand back (opts them out)', sure, back, props),
         twice('Close (opts them out)', sure, end, props));
     } else {
-      actions.push(button('Hand back to the bot', back, props), button('Close case', end, props));
+      actions.push(
+        c.unreadable // the bot would be stuck at the next message again
+          ? twice('Hand back to the bot', 'The bot cannot read this language. Click again', ask('/handback'), props)
+          : button('Hand back to the bot', ask('/handback'), { ...props, 'aria-expanded': String(S.ending === '/handback') }),
+        button('Close case', ask('/close'), { ...props, 'aria-expanded': String(S.ending === '/close') }));
     }
   }
   if (!c.opted_out) {
@@ -350,6 +377,13 @@ function drawHead(data) {
   actions.push(el('a', {
     class: 'link', href: c.customer_url, target: '_blank', rel: 'noopener noreferrer',
   }, 'Open the customer page'));
+  const path = S.ending;
+  const ending = path && el('div', { class: 'actions', role: 'group', 'aria-label': 'What happened?' },
+    el('p', { class: 'ask' }, `${path === '/close' ? 'Close' : 'Hand back'}: what happened?`),
+    Object.entries(HAPPENED).map(([happened, label]) => button(label, () => {
+      S.ending = null;
+      act(path, { ...epoch(), happened }, { '/handback': 'Handed back to the bot.', '/close': 'Case closed.' }[path]);
+    })));
   $('chat-head').replaceChildren(
     el('div', { class: 'ways' },
       button('‹ All chats', () => pane('list'), { class: 'back' }),
@@ -364,7 +398,7 @@ function drawHead(data) {
         c.desk_reason ? 'amber' : ''),
       chip(c.owner ? (c.mine ? 'You have it' : `${c.owner} has it`) : 'Bot has it', c.owner ? 'blue' : ''),
       data.call && chip(data.call.by ? `On a call with ${data.call.by}` : 'Calling now', 'green')),
-    el('div', { class: 'actions' }, actions));
+    el('div', { class: 'actions' }, actions), ending || '');
 }
 
 function optedOutBy(actor) {
@@ -409,9 +443,9 @@ function drawMessages(data, first) {
     const listed = m.buttons.every((label) => label.split(' / ').every((part) => m.text.includes(part)));
     if (!listed) under.push(...m.buttons.map((label) => chip(label))); // the text already names them
     if (m.reading) under.push(el('span', {}, readingText(m.reading)));
-    const wrong = m.from === 'bot' && (m.flagged ? chip('Marked wrong', 'amber') : el('button', {
+    const wrong = (m.from === 'bot' || m.reading) && (m.flagged ? chip('Marked wrong', 'amber') : el('button', {
       type: 'button', class: 'link wrong', onclick: () => act('/flag', { seq: m.seq }, 'Marked. It is now on the list to check.'),
-    }, 'Bot got this wrong'));
+    }, m.from === 'bot' ? 'Bot got this wrong' : 'Bot read this wrong'));
     return el('li', { class: `msg ${m.from === 'operator' ? 'own' : m.from} ${m.after_override ? 'after-override' : ''}` },
       el('div', { class: 'meta' }, el('span', {}, who), el('span', {}, when(m.at)),
         m.after_override && chip('Sent after a STOP', 'red'), wrong),
@@ -419,6 +453,17 @@ function drawMessages(data, first) {
       under.length > 0 && el('div', { class: 'under' }, under));
   }));
   if (atEnd) box.scrollTop = box.scrollHeight;
+}
+
+// A change is recorded and the customer does not know it. The words are ready, and the operator sends them.
+function drawUntold(data) {
+  const ready = data.untold;
+  $('untold').hidden = !ready || Boolean(data.reply_locked);
+  if (!ready || !changed('untold', ready)) return;
+  const use = () => { $('reply').value = ready.text; $('reply').focus(); };
+  if (!$('reply').value) $('reply').value = ready.text; // never over something half written
+  $('untold').replaceChildren(el('span', {}, 'The customer has not been told yet.'),
+    el('button', { type: 'button', onclick: use }, 'Use the ready words'));
 }
 
 function drawComposer(data) {
@@ -451,8 +496,15 @@ function drawCard(data) {
     ['Payment', cash ? '' : { PREPAID: 'Paid online', PREPAID_PENDING: 'Online, payment link sent' }[s.payment_mode] ||
       s.payment_mode],
   ].filter(([, value]) => value);
-  $('tab-card').replaceChildren(
-    el('div', { class: 'next' }, el('h3', {}, 'Next step'), el('p', {}, card.next), el('p', { class: 'why' }, card.why)),
+  $('tab-card').replaceChildren(...[
+    el('div', { class: 'next' }, el('h3', {}, 'Next step'), el('p', {}, card.next), el('p', { class: 'why' }, card.why),
+      card.also.length > 0 && el('p', { class: 'why' }, `Also: ${card.also.map((r) => words('desk_reason', r)).join(', ')}`)),
+    c.desk_reason && card.heard && el('div', { class: 'heard' }, el('h3', {}, 'The customer wrote'),
+      el('blockquote', {}, card.heard.text),
+      card.heard.why && el('p', {}, card.heard.why),
+      card.heard.guesses.length > 0 && el('p', { class: 'note' }, "Bot's guess, not confirmed: ",
+        card.heard.guesses.map((a) => ACT[a] || a).join(', or '),
+        (card.heard.day || card.heard.slot) && ` (${[DAY[card.heard.day] || card.heard.day, card.heard.slot].filter(Boolean).join(' ')})`)),
     // The same label as on the customer's page
     el('section', { class: 'parcel' },
       el('div', { class: 'parcel-what' }, el('h2', {}, `${c.brand || ''} ${s.item_name || 'parcel'}`.trim()),
@@ -462,7 +514,7 @@ function drawCard(data) {
         words('state', c.phase))),
     el('dl', { class: 'block' }, rows.map(([k, v]) => [el('dt', {}, k), el('dd', {}, String(v))])),
     card.done.length > 0 && block('Done', bullets(card.done, 'done')),
-    card.not_done.length > 0 && block('Still open', bullets(card.not_done, 'open')));
+    card.not_done.length > 0 && block('Still open', bullets(card.not_done, 'open'))].filter(Boolean)); // replaceChildren would print "false"
 }
 
 /* ---------- booking ---------- */
@@ -686,7 +738,7 @@ const CALL_OVER = {
 function drawCalls() {
   const mine = S.call;
   const waiting = S.ringing.filter((r) => r.id !== mine?.id);
-  document.title = waiting.length && !mine ? `Call from ${waiting[0].name || 'a customer'}` : TITLE;
+  document.title = waiting.length && !mine ? `Call from ${waiting[0].name || 'a customer'}` : S.title || TITLE;
   if (waiting.length && !mine) ringTone();
   if (!changed('calls', [mine && [mine.id, mine.live, mine.muted], waiting])) return;
   const possible = AudioCall.possible();
@@ -714,12 +766,14 @@ function drawCalls() {
         el('button', { type: 'button', onclick: () => select(r.conversation_id) }, 'See the chat')))));
 }
 
+const ringTone = () => tones([[660, 0], [880, 0.22]]); // every time the list is read
+
 let sounds;
-function ringTone() { // two short notes every time the list is read. Browsers allow it after the first click
+function tones(notes) { // Browsers allow it after the first click
   try {
     sounds ||= new AudioContext();
     if (sounds.state !== 'running') return;
-    for (const [note, at] of [[660, 0], [880, 0.22]]) {
+    for (const [note, at] of notes) {
       const tone = sounds.createOscillator(), level = sounds.createGain(), from = sounds.currentTime + at;
       tone.frequency.value = note;
       level.gain.setValueAtTime(0.12, from);
@@ -824,6 +878,7 @@ async function loadNumbers() {
     el('p', { class: 'note' }, 'Live chats only, as of ', el('span', { id: 'numbers-at' }, when(data.at)),
       '. Prices are assumed until Finance gives real ones.'),
     section('Outcomes', data.outcomes),
+    section('Waiting for a person', data.desk),
     section('Must stay at zero', data.zeros),
     section('The app itself', data.app),
     section('Cost', data.costs),
@@ -897,16 +952,16 @@ async function loadCheck() {
   const data = await api('/readings');
   const option = (value, label) => el('option', { value }, label ?? value);
   const items = data.readings.map((r) => {
-    const save = async (body) => {
+    const save = async (body) => { // the bot's own answer shows only now, so it cannot lead anyone
       try {
-        await api(`/readings/${r.message_id}/label`, body);
+        const { right, read_as: read } = await api(`/readings/${r.message_id}/label`, body);
+        const slot = [DAY[read.day] || read.day, read.slot].filter(Boolean).join(' ');
+        toast(`Saved. The bot understood: ${ACT[read.act] || read.act}${slot ? `, ${slot}` : ''}. ${right ? 'The same.' : 'Not the same.'}`);
         loadCheck();
       } catch (error) {
         toast(error.message, true);
       }
     };
-    const readAct = r.status === 'stop' || r.status === 'pause' ? 'opt_out'
-      : r.status === 'unsure' || !r.acts.length ? 'unsure' : r.acts[0];
     const actPick = el('select', { 'aria-label': 'What they meant' }, option('', 'What did they mean?'), data.acts.map((a) => option(a, ACT[a] || a)));
     const dayPick = el('select', { 'aria-label': 'Day' }, option('', 'No day'), data.days.map((d) => option(d, DAY[d] || d)));
     const slotPick = el('select', { 'aria-label': 'Slot' }, option('', 'No slot'), data.slots.map((s) => option(s)));
@@ -914,22 +969,18 @@ async function loadCheck() {
       type: 'button',
       onclick: () => actPick.value && save({ act: actPick.value, day: dayPick.value || null, slot: slotPick.value || null }),
     }, 'Save'));
-    fix.hidden = true;
     return el('li', { class: 'reading' },
       el('div', { class: 'body' }, r.text),
-      el('div', { class: 'note' }, readingText({ ...r, checked: false }),
-        r.flagged && [' ', chip('Marked wrong by the desk', 'amber')]),
+      r.flagged && el('div', { class: 'note' }, chip('Marked wrong by the desk', 'amber')),
+      fix,
       el('div', { class: 'actions' },
-        el('button', { type: 'button', onclick: () => save({ act: readAct, day: r.day, slot: r.slot }) }, 'That is right'),
-        el('button', { type: 'button', onclick: () => { fix.hidden = !fix.hidden; if (!fix.hidden) actPick.focus(); } }, 'That is wrong'),
         el('button', { type: 'button', class: 'link', onclick: () => select(r.conversation_id) }, 'Open the chat'),
-        el('span', { class: 'note' }, `${words('language', r.language)}, `, el('span', { class: 'code' }, r.awb))),
-      fix);
+        el('span', { class: 'note' }, `${words('language', r.language)}, `, el('span', { class: 'code' }, r.awb))));
   });
   $('view-check').replaceChildren(
-    el('h2', {}, 'Did the bot understand these messages?'),
+    el('h2', {}, 'What did these customers mean?'),
     el('p', { class: 'note' }, `${data.waiting} waiting. The list has every possible STOP, every booking until 234 are done, ` +
-      'and a sample of the rest.'),
+      'and a sample of the rest. You see what the bot understood after you save.'),
     items.length ? el('ol', { class: 'readings' }, items) : el('p', {}, 'Nothing to check right now.'));
 }
 
@@ -1002,8 +1053,9 @@ $('composer').addEventListener('submit', async (event) => {
   if (!text.trim() || !S.chat) return;
   const id = S.selected;
   $('send').disabled = true;
-  const sent = await act('/messages', { text, epoch: S.chat.chat.epoch }, 'Sent.');
-  if (sent) {
+  const sent = await act('/messages', { text, epoch: S.chat.chat.epoch, sure: S.sure === text }, 'Sent.');
+  S.sure = sent?.ask ? text : null; // the same text a second time goes out
+  if (sent?.ok) {
     S.drafts.delete(id);
     if (id === S.selected) $('reply').value = '';
   }

@@ -7,8 +7,8 @@ from psycopg import Connection
 
 from console import words
 from console.auth import Session
-from console.card import UNSETTLED, card
-from core import calls, conversations, dates
+from console.card import UNSETTLED, card, guesses
+from core import calls, conversations, dates, handoffs
 from core.clock import IST
 from core.context import Context
 from core.types import DESK_REASONS, LANGS, PHASES, SLOTS
@@ -16,7 +16,9 @@ from core.types import DESK_REASONS, LANGS, PHASES, SLOTS
 PAGE = 50
 GROUPS = (
     "STOP check",
+    "Serious report",
     "Write unknown",
+    "Customer is waiting for an answer",
     "Fixed, no slot",
     "Asked for a person or a change",
     "Other desk cases",
@@ -25,26 +27,47 @@ GROUPS = (
 )
 FILTERS = {
     "state": "c.phase = %(state)s",
-    "desk_reason": "c.desk_reason = %(desk_reason)s",
+    "desk_reason": f"""(c.desk_reason = %(desk_reason)s OR EXISTS (SELECT 1 FROM event a
+        WHERE a.conversation_id = c.id AND a.kind = 'handed_to_desk' AND a.detail->>'case' = h.id::text
+          AND a.detail->>'reason' = %(desk_reason)s AND NOT EXISTS (SELECT 1 FROM event b
+            WHERE b.conversation_id = c.id AND b.kind = 'handed_to_desk' AND b.detail->>'case' = h.id::text
+              AND b.id > a.id AND (b.detail->>'solved' = %(desk_reason)s OR b.detail->>'solved' = 'all'
+                AND %(desk_reason)s NOT IN {handoffs.STAYS}))))""",  # also a reason behind a more urgent one
     "failure_reason": "e.reason_code = %(failure_reason)s",
     "brand": "e.brand = %(brand)s",
     "language": "c.language = %(language)s",
     "mode": "(c.mode = 'live') = (%(mode)s = 'live')",  # live, or test (test hooks and demo)
+    "who": """CASE %(who)s WHEN 'free' THEN h.id IS NOT NULL AND c.owner = 'bot' AND NOT c.suppressed
+                WHEN 'mine' THEN c.owner = %(me)s ELSE wait.at IS NOT NULL AND NOT c.suppressed END""",
     "find": """(strpos(upper(c.awb), upper(%(find)s)) > 0
                 OR strpos(lower(e.customer_name), lower(%(find)s)) > 0)""",  # part of the number or of the name
 }
 GROUP_SQL = """CASE
   WHEN NOT c.suppressed AND (c.stop_requested_at IS NOT NULL OR c.stop_check OR c.desk_reason = 'stop_check') THEN 0
-  WHEN c.desk_reason = 'write_unknown' THEN 1
-  WHEN c.desk_reason = 'fixed_no_slot' THEN 2
-  WHEN c.desk_reason IN ('asked_human', 'change_after_booking') THEN 3
-  WHEN c.phase = 'NEEDS_DESK' AND c.desk_reason IS DISTINCT FROM 'no_reply' THEN 4
-  WHEN c.desk_reason = 'no_reply' THEN 5
-  ELSE 6 END"""
+  WHEN c.desk_reason = 'serious' THEN 1
+  WHEN c.desk_reason = 'write_unknown' THEN 2
+  WHEN c.owner <> 'bot' AND wait.at IS NOT NULL AND NOT c.suppressed THEN 3
+  WHEN c.desk_reason = 'fixed_no_slot' THEN 4
+  WHEN c.desk_reason IN ('asked_human', 'change_after_booking') THEN 5
+  WHEN c.phase = 'NEEDS_DESK' AND c.desk_reason IS DISTINCT FROM 'no_reply' THEN 6
+  WHEN c.desk_reason = 'no_reply' THEN 7
+  ELSE 8 END"""
+# `h` is the open case, `last` the newest message, `said` the customer's newest message with its reading, and `wait.at`
+# the time of the first message that nobody has answered.
+CHATS = """FROM conversation c JOIN ndr_event e ON e.id = c.ndr_event_id
+  LEFT JOIN handoff h ON h.conversation_id = c.id AND h.closed_at IS NULL
+  LEFT JOIN LATERAL (SELECT body, sender FROM message m WHERE m.conversation_id = c.id
+                     ORDER BY seq DESC LIMIT 1) last ON true
+  LEFT JOIN LATERAL (SELECT min(m.created_at) AS at FROM message m WHERE m.conversation_id = c.id
+                       AND m.seq > coalesce((SELECT max(a.seq) FROM message a
+                         WHERE a.conversation_id = c.id AND a.sender <> 'customer'), 0)) wait ON true"""
+# A case nobody has taken, or a customer whose operator does not answer, for longer than DESK_OVERDUE_MIN
+OVERDUE = """(NOT c.suppressed AND CASE WHEN c.owner = 'bot' THEN h.id IS NOT NULL AND h.created_at <= %(late)s
+  ELSE wait.at IS NOT NULL AND wait.at <= %(late)s END)"""
 
 
 def options(conn: Connection) -> dict:
-    """The six filters, as [code, words] pairs."""
+    """The filters, as [code, words] pairs."""
     brands = [
         r["brand"]
         for r in conn.execute("SELECT DISTINCT brand FROM ndr_event WHERE brand <> '' ORDER BY brand")
@@ -58,35 +81,51 @@ def options(conn: Connection) -> dict:
         "brand": [[b, b] for b in brands],
         "language": [[code, words.LANGUAGE[code]] for code in LANGS],
         "mode": [["live", "Live"], ["test", "Test"]],
+        "who": [["free", "Free cases"], ["mine", "My chats"], ["waits", "Customer waits"]],
     }
 
 
-def chat_list(conn: Connection, filters: dict[str, str], page: int) -> dict:
-    """50 chats a page: the queue groups in order, oldest first inside each. "Oldest" is how long it has
-    waited: since the STOP, else since it came to the desk, else since the chat started."""
+def chat_list(
+    conn: Connection, filters: dict[str, str], page: int, me: str = "", late: datetime | None = None
+) -> dict:
+    """50 chats a page: the queue groups in order. Inside each, the free cases come before the taken ones, then the
+    overdue ones, then the oldest. "Oldest" is how long it has waited: since the STOP, else since it came to the desk,
+    else since the chat started. A case from before `late` is overdue."""
     used = {k: v for k, v in filters.items() if v and k in FILTERS}
     where = " AND ".join(["true", *(FILTERS[k] for k in used)])
-    source = f"""FROM conversation c JOIN ndr_event e ON e.id = c.ndr_event_id
-                 LEFT JOIN handoff h ON h.conversation_id = c.id AND h.closed_at IS NULL WHERE {where}"""
-    total = conn.execute(f"SELECT count(*) AS n {source}", used).fetchone()["n"]
+    used |= {"me": me, "late": late}
+    total = conn.execute(f"SELECT count(*) AS n {CHATS} WHERE {where}", used).fetchone()["n"]
     pages = max(1, -(-total // PAGE))
     page = min(max(1, page), pages)
     rows = conn.execute(
         f"""SELECT c.id, c.awb, c.mode, c.phase, c.desk_reason, c.owner, c.language, c.suppressed,
               c.stop_requested_at, c.stop_check, c.stop_override_by, e.brand, e.reason_code, e.customer_name,
-              coalesce(c.stop_requested_at, h.created_at, c.created_at) AS since, {GROUP_SQL} AS grp,
-              last.body AS last_text, last.sender AS last_sender,
+              e.attempt_no, coalesce(c.stop_requested_at, h.created_at, c.created_at) AS since, {GROUP_SQL} AS grp,
+              h.id IS NOT NULL AS at_desk, last.body AS last_text, last.sender AS last_sender, said.*,
+              wait.at IS NOT NULL AND NOT c.suppressed AS waits, {OVERDUE} AS overdue,
               EXISTS (SELECT 1 FROM stop_override o WHERE o.conversation_id = c.id) AS overridden
-            FROM conversation c JOIN ndr_event e ON e.id = c.ndr_event_id
-            LEFT JOIN handoff h ON h.conversation_id = c.id AND h.closed_at IS NULL
-            LEFT JOIN LATERAL (SELECT body, sender FROM message m WHERE m.conversation_id = c.id
-                               ORDER BY seq DESC LIMIT 1) last ON true
+            {CHATS}
+            LEFT JOIN LATERAL (SELECT m.body, r.status, r.why, r.signals FROM message m
+                               LEFT JOIN message_reading r ON r.message_id = m.id
+                               WHERE m.conversation_id = c.id AND m.sender = 'customer'
+                               ORDER BY m.seq DESC LIMIT 1) said ON true
             WHERE {where}
-            ORDER BY grp, (c.stop_requested_at IS NULL), since, c.awb, c.id
+            ORDER BY grp, (c.stop_requested_at IS NULL), (c.owner <> 'bot'), overdue DESC, since, c.awb, c.id
             LIMIT {PAGE} OFFSET %(offset)s""",
         {**used, "offset": (page - 1) * PAGE},
     ).fetchall()
+    # Every page and filter: what must be noticed at once. Test chats make no noise.
+    urgent = conn.execute(
+        f"""SELECT c.id, {OVERDUE} AS overdue {CHATS} WHERE c.mode = 'live' AND ({OVERDUE}
+              OR c.owner = 'bot' AND {GROUP_SQL} <= 1) ORDER BY c.id""",
+        {"late": late},
+    ).fetchall()
+    cases = handoffs.reasons_of(conn, [r["id"] for r in rows if r["at_desk"]])
+    # A case shows what the customer said last, not what the bot answered
+    from_customer = lambda r: r["last_sender"] == "customer" or r["at_desk"] and r["body"] is not None
     return {
+        "overdue": sum(r["overdue"] for r in urgent),
+        "alerts": [str(r["id"]) for r in urgent],
         "total": total,
         "page": page,
         "pages": pages,
@@ -101,6 +140,11 @@ def chat_list(conn: Connection, filters: dict[str, str], page: int) -> dict:
                 "group": r["grp"],
                 "phase": r["phase"],
                 "desk_reason": r["desk_reason"],
+                "also": cases.get(r["id"], [])[1:],
+                "overdue": bool(r["overdue"]),
+                "waits": r["waits"],
+                "guesses": guesses(r) if r["at_desk"] and r["desk_reason"] != "serious" else [],
+                "attempt_no": r["attempt_no"],
                 "failure_reason": r["reason_code"],
                 "language": r["language"],
                 "owner": None if r["owner"] == "bot" else words.person(r["owner"]),
@@ -108,8 +152,8 @@ def chat_list(conn: Connection, filters: dict[str, str], page: int) -> dict:
                 "maybe_stop": r["stop_check"],
                 "overridden": r["overridden"],
                 "since": r["since"].isoformat(),
-                "last_from_customer": r["last_sender"] == "customer",
-                "last_text": words.hide_phones(r["last_text"] or "")[:120],
+                "last_from_customer": from_customer(r),
+                "last_text": words.hide_phones((r["body"] if from_customer(r) else r["last_text"]) or "")[:120],
             }
             for r in rows
         ],
@@ -261,6 +305,41 @@ def _maybe_stop(conn: Connection, conv: dict) -> bool:
     return row["yes"]
 
 
+def _last_heard(conn: Connection, conv: dict) -> dict | None:
+    """The customer's message to look at, with its reading: the last one, or for a possible STOP the one that caused it."""
+    return conn.execute(
+        """SELECT m.body, r.status, r.why, r.signals FROM message m
+           LEFT JOIN message_reading r ON r.message_id = m.id
+           WHERE m.conversation_id = %s AND m.sender = 'customer'
+           ORDER BY (%s AND coalesce(r.status = 'pause' OR r.signals->>'stop_hint' = 'true', false)) DESC, m.seq DESC
+           LIMIT 1""",
+        (conv["id"], conv["desk_reason"] == "stop_check"),
+    ).fetchone()
+
+
+def untold(ctx: Context, conn: Connection, conv: dict) -> dict | None:
+    """A recorded change that the customer has not heard about, with words ready to send. Only while a person runs the
+    chat, because the bot tells its own results, and never while a STOP may be open."""
+    if conv["owner"] == "bot" or conv["suppressed"] or conv["stop_requested_at"] or _maybe_stop(conn, conv):
+        return None
+    done = conn.execute(
+        """SELECT e.id, e.detail->>'op' AS op FROM event e WHERE e.conversation_id = %(id)s AND e.kind = 'write_result'
+             AND e.detail->>'state' = 'succeeded' AND e.detail->>'op' <> 'opt_out'
+             AND e.id > coalesce((SELECT max(m.id) FROM event m WHERE m.conversation_id = %(id)s
+                                  AND m.kind IN ('bot_message', 'operator_message')), 0)
+           ORDER BY e.id DESC LIMIT 1""",
+        {"id": conv["id"]},
+    ).fetchone()
+    if done is None:
+        return None
+    body = conn.execute(
+        """SELECT body FROM tms_write WHERE conversation_id = %s AND op = %s AND state = 'succeeded'
+           ORDER BY settled_at DESC, revision DESC LIMIT 1""",
+        (conv["id"], done["op"]),
+    ).fetchone()["body"]
+    return {"id": done["id"], "text": ctx.chat.result_words(conn, conv["id"], done["op"], body)}
+
+
 def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session) -> dict | None:
     conv = conversations.get(conn, conversation_id)
     if conv is None:
@@ -278,6 +357,11 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
         (conversation_id,),
     ).fetchone()
 
+    last = _last_heard(conn, conv)
+    messages = _messages(conn, conversation_id)
+    waits = bool(messages) and messages[-1]["from"] == "customer"
+    about = handoffs.about(conn, conversation_id, "serious") if conv["desk_reason"] == "serious" else None
+    also = handoffs.reasons(conn, conversation_id)[1:]
     call = calls.current(conn, conversation_id)
     stop = None
     if conv["stop_requested_at"] and not conv["suppressed"]:
@@ -318,6 +402,7 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
             "maybe_stop": _maybe_stop(conn, conv),
             "override_by": words.person(overrode) if overrode else None,
             "customer_url": f"/c/{conv['public_token']}",
+            "unreadable": bool(last and last["why"] == "unreadable"),  # the bot could not go on from here
         },
         "customer": {
             "name": ndr["customer_name"],
@@ -335,8 +420,9 @@ def view(ctx: Context, conn: Connection, conversation_id: UUID, session: Session
         },
         "stop": stop,
         "call": call and {"by": call["answered_by"] and words.person(call["answered_by"])},
-        "messages": _messages(conn, conversation_id),
-        "card": card(conv, mine, read_back, overrode),
+        "messages": messages,
+        "untold": untold(ctx, conn, conv),
+        "card": card(conv, mine, read_back, overrode, also, about, last, waits),
         "reply_locked": why_locked(conn, conv, session),
         "booking": {
             "locked": why_no_booking(conv, session, writes),

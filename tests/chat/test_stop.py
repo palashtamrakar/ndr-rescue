@@ -194,16 +194,14 @@ def test_a_maybe_stop_shows_the_operator_a_banner_with_no_timer(chat, text):
 
 
 # ---- Hand-back
-def test_hand_back_waits_for_the_customer_and_forgets_the_old_yes(chat):
+def test_hand_back_sends_a_fresh_list_and_forgets_the_old_yes(chat):
     c = chat()
     c.say("tomorrow evening")
     c.take()
+    n = len(c.sent())
     c.hand_back()
-    assert (c.row["phase"], c.row["open_question"], c.row["current_proposal_id"]) == (
-        "AWAITING_CUSTOMER",
-        None,
-        None,
-    )
+    assert len(c.sent()) == n + 1 and c.row["open_question"]["kind"] == "choice"
+    assert (c.row["phase"], c.row["current_proposal_id"]) == ("AWAITING_CUSTOMER", None)
     assert c.say("yes").action_taken == "asked_again" and c.writes() == []
     assert c.say("tomorrow evening", "yes").phase == "BOOKED"
 
@@ -222,7 +220,9 @@ def test_hand_back_with_the_courier_down_or_silent_customer(chat, ctx):
     ctx.courier.down = True
     c.hand_back()
     assert c.row["phase"] == "AWAITING_CUSTOMER"
-    assert c.wait(minutes=44) == 0 and c.wait(minutes=1) == 1 and c.row["desk_reason"] == "no_reply"
+    # like any other question: the one reminder, then the desk
+    assert c.wait(minutes=44) == 0 and c.wait(minutes=1) == 1 and c.row["reminder_sent_at"]
+    assert c.wait(minutes=45) == 1 and c.row["desk_reason"] == "no_reply"
 
 
 @pytest.mark.usefixtures("overrides_on")
@@ -240,7 +240,9 @@ def test_hand_back_clears_a_maybe_stop(chat):
     c = chat()
     c.say("stop it")
     c.take()
+    n = len(c.sent())
     c.hand_back()
+    assert len(c.sent()) == n  # after a possible STOP the customer writes first
     assert not c.row["stop_check"] and c.say("tomorrow evening").phase == "AWAITING_CONFIRMATION"
 
 

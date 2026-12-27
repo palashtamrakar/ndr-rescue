@@ -93,7 +93,7 @@ def test_each_filter(desk, ctx, make_chat):
     assert listed(desk, brand="x' OR '1'='1") == []
 
     options = desk.get("/conversations").json()["options"]
-    assert set(options) == {"state", "desk_reason", "failure_reason", "brand", "language", "mode"}
+    assert set(options) == {"state", "desk_reason", "failure_reason", "brand", "language", "mode", "who"}
     assert ["Plum", "Plum"] in options["brand"] and ["COD_NOT_READY", "Cash not ready"] in options[
         "failure_reason"
     ]

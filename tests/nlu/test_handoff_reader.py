@@ -6,6 +6,7 @@ import pytest
 from nlu.reader import Reader
 
 EVENING = {"kind": "confirm", "pending": {"act": "request_slot", "day": "TOMORROW", "slot": "evening"}}
+ADDRESS = {"kind": "confirm", "pending": {"act": "fix_address"}}
 
 
 @pytest.fixture(scope="module")
@@ -25,7 +26,7 @@ NOT_A_YES = [
     "haan le lunga", "haan main le lunga", "haan mujhe bhej do", "return cancel karo", "return cancel kar do",
     "वापस क्यों", "रिटर्न कैसे करूं", "हाँ ले लूँगा", "रिटर्न कैंसल करो", "हाँ मुझे भेज दो",
     "ஏன் ரிட்டர்ன்", "ரிட்டர்ன் எப்படி", "சரி நான் வாங்கிக்கிறேன்", "ரிட்டர்ன் கேன்சல் பண்ணுங்க", "ரிட்டர்ன் பண்ணணுமா",
-    "en return pannanum", "eppadi return panradhu", "aama naan vaangikiren", "seri eduthukiren",
+    "ok bring it", "ok send it", "haan le aao", "en return pannanum", "eppadi return panradhu", "aama naan vaangikiren", "seri eduthukiren",
     "return cancel pannunga", "return pannanuma",
 ]  # fmt: skip
 A_YES = [
@@ -94,6 +95,24 @@ def test_a_real_refusal_still_is_one(reader, text):
 
 
 # ---- H19: a yes with a condition the courier cannot keep
+OPEN_BUT = [
+    "yes but", "ok but", "Sure, but", "yes, but...", "yes however", "haan lekin", "haan par", "theek hai par", "ji magar",
+    "हाँ लेकिन", "हाँ पर", "ठीक है मगर", "ஆமா ஆனா", "சரி ஆனால்", "aama aana", "seri aana", "aamaam aanal",
+]  # fmt: skip
+PLAIN = ["haan time par bhej do", "haan kal shaam ko aana", "haan kal shaam par theek hai", "yes that is right"]
+
+
+@pytest.mark.parametrize("text", OPEN_BUT)
+@pytest.mark.parametrize("asked", [EVENING, score.RETURN, ADDRESS], ids=["book", "return", "address"])
+def test_yes_but_is_never_a_plain_yes(reader, text, asked):
+    assert "confirm" not in reader.read(text, asked)["acts"]
+
+
+@pytest.mark.parametrize("text", PLAIN)
+def test_words_that_only_look_like_but_do_not_spoil_a_yes(reader, text):
+    assert reader.read(text, EVENING)["acts"] == ["confirm"]
+
+
 CONDITION = [
     "yes but after 8 pm", "ok but before 6 pm", "yes after 9 pm only", "ok but come after 7", "yes, 8 pm",
     "yes evening after 8", "yes but not before 7", "ok, but come by 6", "yes by 7 pm", "yes but after office",

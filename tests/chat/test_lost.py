@@ -2,7 +2,7 @@
 
 import pytest
 
-from chat import stop
+from chat import reminders, stop
 from core.types import WriteResult
 
 THU_EVENING = {"date": "2026-12-24", "slot": "evening"}
@@ -145,3 +145,19 @@ def test_no_job_is_left_after_a_normal_answer(chat):
     c.say("tomorrow evening", "what?", "yes")
     jobs = c.rows("SELECT state FROM job WHERE conversation_id = %s AND kind = 'finish_message'")
     assert jobs and {j["state"] for j in jobs} == {"cancelled"}
+
+
+def test_a_chat_without_a_timer_reaches_the_desk(chat, ctx):
+    """Its reminder is gone, so nothing would ever happen again. A chat with a timer is left alone."""
+    reminders.ensure_scheduled(ctx)
+    reminders.ensure_scheduled(ctx)  # two copies of the app start
+    lost, fine, owned = chat(), chat(), chat()
+    owned.take()
+    with ctx.db.tx() as conn:
+        conn.execute("DELETE FROM job WHERE conversation_id = ANY(%s)", ([lost.cid, owned.cid],))
+        assert len(conn.execute("SELECT 1 FROM job WHERE kind = 'find_lost'").fetchall()) == 1
+    lost.wait(minutes=11)
+    assert (lost.row["phase"], lost.row["desk_reason"]) == ("NEEDS_DESK", "bot_failed")
+    assert fine.row["desk_reason"] is None and owned.row["desk_reason"] is None
+    lost.wait(minutes=11)
+    assert len(lost.sent()) == 1, "it only tells the desk"

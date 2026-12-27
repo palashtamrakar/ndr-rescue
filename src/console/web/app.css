@@ -86,6 +86,12 @@ body.desk { display: flex; flex-direction: column; height: 100vh; height: 100dvh
   .msg .wrong { opacity: 0; }
   .msg:hover .wrong, .msg .wrong:focus-visible { opacity: 1; }
 }
+.untold { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 14px; background: var(--amber-bg); color: var(--amber); }
+.untold button { margin-left: auto; }
+.chat-head .actions .ask { flex-basis: 100%; margin: 0; font-weight: 600; }
+.heard { margin-bottom: 14px; }
+.heard blockquote { margin: 0 0 4px; border-left: 2px solid var(--line); padding-left: 9px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.heard p { margin: 0; font-size: 13px; }
 .composer { flex: none; padding: 10px 14px; background: var(--surface); border-top: 1px solid var(--line); }
 .composer textarea { display: block; width: 100%; resize: vertical; }
 .composer-bar { display: flex; align-items: center; gap: 10px; margin-top: 6px; }

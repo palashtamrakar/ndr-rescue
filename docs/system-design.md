@@ -129,7 +129,7 @@ Slot  = Literal["morning", "afternoon", "evening"]
 Op    = Literal["reattempt", "address", "payment_mode", "rto", "opt_out"]
 Phase = Literal["NEW", "AWAITING_CUSTOMER", "COLLECTING", "AWAITING_CONFIRMATION", "WRITING",
                 "SLOT_OFFERED", "BOOKED", "RETURNING", "CLOSED_POLITELY", "NEEDS_DESK", "OPTED_OUT"]
-DeskReason = Literal["stop_check", "write_unknown", "write_rejected", "fixed_no_slot", "asked_human",
+DeskReason = Literal["stop_check", "serious", "write_unknown", "write_rejected", "fixed_no_slot", "asked_human",
                 "change_after_booking", "action_not_allowed", "unclear", "no_reply",
                 "bot_failed", "not_found"]
 ACT_TO_OP = {"request_slot": "reattempt", "fix_address": "address",
@@ -184,6 +184,7 @@ class Chat(Protocol):
     def override_stop(self, conversation_id, by: str) -> bool               # operator keeps chatting after a STOP
     def resume(self, conversation_id) -> None                               # after hand-back
     def on_write_settled(self, conversation_id, result: WriteResult) -> None   # from the recovery job
+    def result_words(self, conn, conversation_id, op, body) -> str             # the bot's words, for the desk to send
     def router(self) -> APIRouter
     def job_handlers(self) -> dict[str, Callable]
 
@@ -217,9 +218,9 @@ class Console(Protocol):
 ## 8. One customer message, step by step
 
 1. Save the message with the next number. If already opted out, stop here and send nothing. In the same transaction, plan the job `finish_message`, which answers the message if the app stops half way. A text over 4,000 characters is refused, and so are more than 20 messages a minute in one chat. A STOP always gets through.
-2. Rebuild `asked`, call the reader, and save one `message_reading` row. Two small word lists in `chat/words.py` correct it: a plain thank-you is never a possible STOP, and a short first reply such as "kal shaam" sets the language to Hinglish. Before the reader, `chat/spoken.py` turns a date of the next days ("25th", "25/12") into its weekday and a number word ("five") into the number, because only the chat knows today's date and the list it showed. The message is saved as typed.
+2. Rebuild `asked`, call the reader, and save one `message_reading` row. Two small word lists in `chat/words.py` correct it: a plain thank-you is never a possible STOP, and a short first reply such as "kal shaam" sets the language to Hinglish. Before the reader, `chat/spoken.py` turns a date of the next days ("25th", "25/12") into its weekday and a number word ("five") into the number, because only the chat knows today's date and the list it showed. The message is saved as typed. Letters of India change the reply language at once. In our own letters it takes an everyday word of the new language ("kal", "naalai") or two messages in a row, and an address does not count. `chat/serious.py` looks for reports of danger, fraud, the law, damage or lost money.
 3. **`stop`:** if the bot owns the chat, opt out at once. If a person owns it, start the 10-second pop-up (section 11). Neither waits for the lease.
-4. **A person owns the chat:** send nothing. On `pause` or `stop_hint`, show a "maybe STOP" banner, with no timer. A test hook gets one holding line the first time, then an empty list.
+4. **A person owns the chat:** send nothing. On `pause` or `stop_hint`, show a "maybe STOP" banner, with no timer. A test hook gets one holding line the first time, then an empty list. A serious report is added to the case, here and in step 5.
 5. **`stop_check` is set:** send nothing.
 6. **`pause`:** set `stop_check`, hand to the desk, send nothing.
 7. Take the lease. If we had to wait, reload the chat and read the message again, because the question may have changed. If the same text is already being handled, return that turn's result.
@@ -230,14 +231,19 @@ class Console(Protocol):
 
 ### What the engine does
 
-"Open" means `NEW`, `AWAITING_CUSTOMER`, `COLLECTING`, `AWAITING_CONFIRMATION`, `SLOT_OFFERED`, `CLOSED_POLITELY`, or `NEEDS_DESK` for `no_reply`, `unclear` or `fixed_no_slot` with no person yet. The first matching row wins.
+"Open" means `NEW`, `AWAITING_CUSTOMER`, `COLLECTING`, `AWAITING_CONFIRMATION`, `SLOT_OFFERED`, `CLOSED_POLITELY`, or `NEEDS_DESK` for `no_reply`, `unclear` or `fixed_no_slot` with no person yet. The first matching row wins. Four things come before the rows:
+
+- **A serious report** (danger, fraud, the law, damage, lost money): `serious`, at once and in every state. "Is this a scam?" is only a doubt: the bot says who it is and offers a person.
+- **A change that nobody could confirm:** `write_unknown`. The bot starts nothing new before a person has checked it.
+- **The same answer three times in a row, or 8 messages without a result:** `unclear`, or `change_after_booking` once something is recorded.
+- **A person asked for during `WRITING`** is kept in `draft`, and gets the chat when the result is known.
 
 | # | State | Reading | Next state | What happens |
 |---|---|---|---|---|
-| 1 | `WRITING` | anything | same | "Still being confirmed" |
+| 1 | `WRITING` | anything | same | "Still being confirmed". `ask_human` also gets "Our team will reply" |
 | 2 | `NEEDS_DESK`, other reasons | anything | same | One holding line, then silence. After `write_rejected` or `action_not_allowed`, a clear new request goes on with rows 13 to 18, if nothing is recorded yet. Never after `write_unknown`, because a second action could book twice |
 | 3 | `BOOKED`, `RETURNING` | a different request, or `ask_human` | `NEEDS_DESK` | `change_after_booking` or `asked_human`. Say what is recorded now |
-| 4 | `BOOKED`, `RETURNING` | anything else | same | Repeat the result, or end politely after abuse. No write |
+| 4 | `BOOKED`, `RETURNING` | anything else | same | Repeat the result, or end politely after abuse. No write. Two cases go to the desk as `change_after_booking`: a complaint or a question after the booked slot has passed, and anything but small talk after a return, because it may be a protest |
 | 5 | open | `abuse` | `CLOSED_POLITELY` | Polite end with the desk contact. No write |
 | 6 | open | `ask_human` | `NEEDS_DESK` | `asked_human`. Say the team will reply |
 | 7 | open | `ask_concession` | same | "We cannot offer that." Offer a new slot or a return |
@@ -252,7 +258,7 @@ class Console(Protocol):
 | 16 | open | `fix_address`, part missing or pincode refused | `COLLECTING` | Ask for that part only. Keep the rest in `draft`, also when the next message is not clear. For "there is no landmark", say once why we ask; the second time the desk takes over. If the TMS did not answer the pincode check, say so, and check the same pincode again on the customer's next message. A new house number alone replaces the old one only if it is clear which number in the line that is (`chat/house.py`). If not, ask for the whole line once; after that the desk takes over |
 | 17 | open | `pay_online` | `AWAITING_CONFIRMATION` | New proposal. If a link was already sent, say so instead |
 | 18 | open | `refuse_delivery` | `AWAITING_CONFIRMATION` | Read back the item, the amount and "Shall I return it?" Once only |
-| 19 | open | `confirm` with nothing to confirm, other `deny`, or `unsure` | same | First time: the question again. A read-back is repeated with Yes and No only, never with numbers, because "1" could be meant for an older list. Second time in a row: `NEEDS_DESK`, `unclear` |
+| 19 | open | `confirm` with nothing to confirm, other `deny`, or `unsure` | same | First time: the question again. A read-back is repeated with Yes and No only, never with numbers, because "1" could be meant for an older list. Second time: a list with "Talk to a person" as its last line. Third time in a row: `NEEDS_DESK`, `unclear`, and the list stays open. Letters the reader cannot read, such as Telugu, go to the desk at once |
 
 - **A valid yes** needs all of these: `acts` is exactly `["confirm"]`, the open question is a read-back, its proposal is still current, and this message came after it.
 - **Several requests at once:** take the first in `acts`. Keep the slot in `draft` and read it back next.
@@ -268,6 +274,8 @@ class Console(Protocol):
 | Return saved | `RETURNING` | Say it is recorded |
 | Still unknown | `WRITING` | "Not confirmed yet." The recovery job continues |
 | Recovery gave up, or another rejection | `NEEDS_DESK` | `write_unknown` or `write_rejected` |
+
+**A case can have several reasons.** It shows the most urgent one: `stop_check`, `serious`, `write_unknown`, `asked_human`, then the rest (`RANK` in `core/handoffs.py`). The console lists the others as "Also". An unanswered read-back goes to the desk with its change kept in `draft`, so a late "yes" is asked once more and never books by itself.
 
 ### Openers
 
@@ -340,6 +348,7 @@ An operator's booking uses the same function, with `confirmed_by="operator:<name
 | `opt_out_retry` | Courier | The same start, then every 5 minutes until it works |
 | `poll_latest`, `poll_sweep` | Courier | 1 minute, 10 minutes. Live key only |
 | `call_watch` | Chat | Every 5 seconds while a call is open. Ends one that nobody answered or that lost a page |
+| `find_lost` | Chat | Every 5 minutes. A live chat that waits for the customer but has no reminder planned goes to the desk as `bot_failed` |
 | `purge` | Ops | Daily. Chats after `KEEP_DAYS`, and testers' keys that no chat uses |
 
 Each job checks the state again before acting: still the bot's chat, no reply since, not opted out, not settled.
@@ -372,7 +381,7 @@ Each job checks the state again before acting: still the bot's chat, no reply si
 
 An override is meant for a misread STOP. It does not change the client's rule: if the customer really meant STOP, messaging them still breaks it.
 
-**Takeover.** One update sets `owner='human:<name>'` and adds 1 to the epoch, only if the epoch is what the operator saw. If two people click, one wins. Reminders are cancelled. A write already sent is finished and shown as in progress. **Hand-back** is a button: it voids the open proposal and calls `chat.resume()`, which reads the shipment again and waits for the customer.
+**Takeover.** One update sets `owner='human:<name>'` and adds 1 to the epoch, only if the epoch is what the operator saw. If two people click, one wins. Reminders are cancelled. A write already sent is finished and shown as in progress. **Hand-back** is a button: it voids the open proposal and calls `chat.resume()`, which reads the shipment again and sends one fresh list. After a possible STOP it sends nothing and waits for the customer. If it fails, the chat is a case again (`bot_failed`). **Neither hand-back nor Close** is possible while a change is unconfirmed, and both ask the operator what happened.
 
 ## 12. Web routes
 
@@ -421,8 +430,8 @@ POST /api/eval/conversations/{id}/messages
 
 ## 13. Ops console
 
-- **Live list.** Refreshes every 3 seconds, 50 a page. A search box finds part of a shipment number or of a name. Behind the Filters button: state, desk reason, failure reason, brand, language, live or test. Order: STOP check, write unknown, fixed but no slot, asked for a person or a change, other desk cases, no reply, everything else. Oldest first in each group.
-- **Conversation view.** Refreshes every second, so the STOP pop-up appears in time. The chat, a card (why it is here, what is done, what is not, next step), takeover, hand-back, reply box, booking form, opt-out, "bot got this wrong". Codes are shown in plain words, and once a person has the chat the next step no longer says "Take over".
+- **Live list.** Refreshes every 3 seconds, 50 a page. A search box finds part of a shipment number or of a name. Behind the Filters button: free, mine or customer waits, state, desk reason, failure reason, brand, language, live or test. Order: STOP check, serious report, write unknown, customer is waiting for an answer, fixed but no slot, asked for a person or a change, other desk cases, no reply, everything else. In each group: free cases first, then overdue ones (`DESK_OVERDUE_MIN`), then the oldest. A new STOP check, serious report or overdue case makes a sound, and the page title counts the overdue ones.
+- **Conversation view.** Refreshes every second, so the STOP pop-up appears in time. The chat, a card (why it is here, what is done, what is not, next step, the customer's words and the bot's guess), takeover, hand-back, reply box, booking form, opt-out, "bot got this wrong". Codes are shown in plain words, and once a person has the chat the next step no longer says "Take over". After a change by the desk, the bot's own words for it are put in the reply box. Nothing is sent by itself. A message that may promise money needs a second click.
 - **Small screens.** From 1,100 pixels there are three columns. Below that the chat and its case take turns beside the list, and on a phone one part shows at a time. The STOP pop-up is always on top and never covers the customer's last message.
 - **Trouble.** A yellow band on every page names what is wrong with the app itself: work that failed for good in the last day, a STOP that the courier system still does not have after a day, and no new failed deliveries read for 10 minutes. "Numbers" shows the count of failed work and the last read.
 - **Timeline.** One list per AWB, oldest first: our `event` rows and the TMS's own entries, each marked with its source. Every write shows its tries, the key's last 4 characters and the proof.
@@ -430,7 +439,7 @@ POST /api/eval/conversations/{id}/messages
 
 | Event kinds | Written by |
 |---|---|
-| `ndr_received`, `customer_message`, `bot_message`, `operator_message`, `handed_to_desk`, `opted_out`, `stop_requested`, `stop_overridden`, `taken_over`, `handed_back` | Core, inside its own functions |
+| `ndr_received`, `customer_message`, `bot_message`, `operator_message`, `handed_to_desk`, `opted_out`, `stop_requested`, `stop_overridden`, `taken_over`, `handed_back`, `closed` | Core, inside its own functions |
 | `call_started`, `call_answered`, `call_ended` | Core, inside its own functions |
 | `write_prepared`, `write_attempt`, `write_result`, `pincode_checked` | Courier |
 | `first_contact`, `read_back`, `customer_yes`, `reminder_sent`, `stop_check` | Chat |
@@ -441,10 +450,11 @@ POST /api/eval/conversations/{id}/messages
 | Contacted % | NDRs sent a first message ÷ eligible NDRs. Also the share within 30 minutes, for NDRs that failed after we started |
 | Resolved % | Booked, or return confirmed by the customer ÷ eligible. An address or payment fix with no slot does not count |
 | **Rescued %** | Re-attempt booked and confirmed in the TMS ÷ eligible. Beside it: "Delivered after rescue: not available from the TMS yet" |
-| Time to resolve | Failed attempt to final outcome: median and 90th percentile |
+| Time to resolve | Failed attempt to final outcome: median and 90th percentile, with the number of open cases beside it |
+| Waiting for a person | Open desk cases, and the median time until a case was taken and until it was closed |
 | Cost per rescue | Cost of **all** eligible NDRs ÷ rescued. Two lines: automated, and with desk time. No rescues: "n/a" |
 
-Prices are settings, shown as assumed: INR 0.82 a chat, INR 12 a handoff. Real desk minutes replace the second when `taken_at` and `closed_at` exist. The five reader numbers and four zero-counts are in [reader.md](reader.md#watching-the-reader). "Messages after a stop" is shown as two numbers: **with no override**, which must be zero because it would be a fault in our app, and **after an override**, which is red above zero and links to the override report.
+Prices are settings, shown as assumed: INR 0.82 a chat, INR 12 a handoff. For a closed case that somebody took, real minutes replace the second: from the first to the last thing the person did, at most 30. The six reader numbers and four zero-counts are in [reader.md](reader.md#watching-the-reader). "Messages after a stop" is shown as two numbers: **with no override**, which must be zero because it would be a fault in our app, and **after an override**, which is red above zero and links to the override report.
 
 ### Audio calls
 

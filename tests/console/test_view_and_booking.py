@@ -163,6 +163,7 @@ def test_a_refused_commit_leaves_no_read_back_behind(desk, ctx, make_chat, world
         "state": "refused",
         "message": "Not sent: the chat changed hands or the customer opted out.",
         "payment_link": None,
+        "tell": None,
     }
     assert world.sql("SELECT status FROM proposal")[0]["status"] == "void"
 

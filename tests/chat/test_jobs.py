@@ -54,9 +54,9 @@ def test_a_yes_after_the_desk_has_it_writes_nothing(chat):
     c.say("tomorrow evening")
     c.wait(minutes=45), c.wait(minutes=45)
     assert c.row["phase"] == "NEEDS_DESK"
-    r = c.say("yes")
-    assert r.action_taken == "asked_again" and c.writes() == []
-    assert c.say("1", "yes").phase == "BOOKED"
+    r = c.say("yes")  # read back once more
+    assert r.action_taken == "read_back" and c.writes() == []
+    assert c.say("yes").phase == "BOOKED"
 
 
 def test_silence_after_a_fix_has_its_own_desk_reason(chat):
